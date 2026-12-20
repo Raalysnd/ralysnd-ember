@@ -351,7 +351,12 @@ class _RuleDialogState extends State<_RuleDialog> {
                 ),
           child: Text(
             AppLocalizations.of(context).emberRuleBuilderPageSave,
-            style: TextStyle(color: Ember.orange),
+            // Build 2227 (Low B-L2): disabled dims.
+            style: TextStyle(
+              color: _value.text.trim().isEmpty
+                  ? Ember.orange.withValues(alpha: 0.45)
+                  : Ember.orange,
+            ),
           ),
         ),
       ],

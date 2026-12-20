@@ -24,10 +24,26 @@ const _longRunCap = 192;
 // the quoted-key patterns own it whole — capping it
 // split a multi-word value at its space and leaked
 // the tail. Bare token runs cap whole.
-String _capLongRuns(String text) => text.replaceAllMapped(
-  _rx(r'\S{' + '${_longRunCap + 1}' + r',}'),
-  (m) => m[0]!.contains('"') ? m[0]! : '<redacted>',
-);
+String _capLongRuns(String text) =>
+    text.replaceAllMapped(_rx(r'\S{' + '${_longRunCap + 1}' + r',}'), (m) {
+      final run = m[0]!;
+      if (run.contains('"')) return run;
+      // Build 2227 (Medium C): a long bracket value
+      // ('password=[xxxx… hunter]') capped whole
+      // took the keyword+bracket with it, so the
+      // bracket scan never saw the value and the
+      // tail after the run leaked. Keep a short
+      // key+bracket prefix; the scan consumes the
+      // rest of the value from there.
+      final bracketAt = run.indexOf(RegExp(r'[\[{]'));
+      if (bracketAt > 0 && bracketAt <= 128) {
+        final head = run.substring(0, bracketAt);
+        if (head.contains('=') || head.contains(':')) {
+          return '${run.substring(0, bracketAt + 1)}<redacted>';
+        }
+      }
+      return '<redacted>';
+    });
 
 /// Build 2226 (rescan 2225 Low C-L8): known-secret
 /// redaction in ONE trie scan. The 2225 shape ran
@@ -41,55 +57,111 @@ String _capLongRuns(String text) => text.replaceAllMapped(
 /// needs token boundaries on both sides.
 String _redactKnownSecrets(String text, List<String> secrets) {
   if (secrets.isEmpty || text.isEmpty) return text;
-  // Trie node: [children, terminalLength].
-  final root = <Object?>[<int, List<Object?>>{}, 0];
-  var maxLen = 0;
+  // Build 2227 (rescan 2226 Low C-L9): Aho-Corasick.
+  // The 2226 trie walk restarted at every position
+  // and walked up to the longest secret (192) from
+  // each — secrets sharing a long prefix over a text
+  // repeating that prefix ('aaaa…' × 128 KB) made it
+  // quadratic again. The automaton scans the text
+  // ONCE; per node the longest terminal reachable
+  // through failure links (and the <4 terminal
+  // length mask) is precomputed, so each position
+  // costs O(1) amortized. Redaction is the UNION of
+  // the longest-match-ending-at-each-position
+  // intervals: every secret occurrence ends somewhere,
+  // and the longest match ending there starts at or
+  // before it, so the union covers every occurrence
+  // (a short <4 match still needs token boundaries,
+  // checked per candidate length at its end).
+  // Node: [children, fail, terminalLength,
+  // longestTerminal, shortMask].
+  final nodes = <List<Object?>>[
+    [<int, int>{}, 0, 0, 0, 0],
+  ];
   for (final secret in secrets) {
-    if (secret.length > maxLen) maxLen = secret.length;
-    var node = root;
+    var node = 0;
     for (var i = 0; i < secret.length; i++) {
-      final children = node[0] as Map<int, List<Object?>>;
-      node = children.putIfAbsent(
-        secret.codeUnitAt(i),
-        () => <Object?>[<int, List<Object?>>{}, 0],
-      );
+      final children = nodes[node][0] as Map<int, int>;
+      final c = secret.codeUnitAt(i);
+      var next = children[c];
+      if (next == null) {
+        next = nodes.length;
+        children[c] = next;
+        nodes.add([<int, int>{}, 0, 0, 0, 0]);
+      }
+      node = next;
     }
-    if (secret.length > (node[1] as int)) node[1] = secret.length;
+    if (secret.length > (nodes[node][2] as int)) {
+      nodes[node][2] = secret.length;
+    }
+  }
+  // Failure links, breadth-first; a node's longest /
+  // short-mask folds its failure node's (already
+  // final: failure targets are shallower).
+  final queue = <int>[];
+  for (final child in (nodes[0][0] as Map<int, int>).values) {
+    nodes[child][1] = 0;
+    queue.add(child);
+  }
+  for (var qi = 0; qi < queue.length; qi++) {
+    final node = queue[qi];
+    final fail = nodes[node][1] as int;
+    final terminal = nodes[node][2] as int;
+    final failLongest = nodes[fail][3] as int;
+    nodes[node][3] = terminal > failLongest ? terminal : failLongest;
+    var mask = nodes[fail][4] as int;
+    if (terminal > 0 && terminal < 4) mask |= 1 << terminal;
+    nodes[node][4] = mask;
+    for (final e in (nodes[node][0] as Map<int, int>).entries) {
+      var f = fail;
+      while (f != 0 && !(nodes[f][0] as Map<int, int>).containsKey(e.key)) {
+        f = nodes[f][1] as int;
+      }
+      nodes[e.value][1] = (nodes[f][0] as Map<int, int>)[e.key] ?? 0;
+      queue.add(e.value);
+    }
   }
   bool isAlnum(int c) =>
       (c >= 0x30 && c <= 0x39) ||
       (c >= 0x41 && c <= 0x5A) ||
       (c >= 0x61 && c <= 0x7A);
-  final out = StringBuffer();
-  var i = 0;
-  while (i < text.length) {
-    var node = root;
-    var best = 0;
-    final limit = i + maxLen <= text.length ? i + maxLen : text.length;
-    for (var j = i; j < limit; j++) {
-      final next = (node[0] as Map<int, List<Object?>>)[text.codeUnitAt(j)];
-      if (next == null) break;
-      node = next;
-      final terminal = node[1] as int;
-      if (terminal > 0) {
-        // A short secret redacts only on token
-        // boundaries, so a 1–2 char value does not
-        // shred every word containing it.
-        if (terminal >= 4 ||
-            ((i == 0 || !isAlnum(text.codeUnitAt(i - 1))) &&
-                (j + 1 >= text.length || !isAlnum(text.codeUnitAt(j + 1))))) {
-          best = terminal;
+  final intervals = <(int, int)>[];
+  var state = 0;
+  for (var i = 0; i < text.length; i++) {
+    final c = text.codeUnitAt(i);
+    while (state != 0 && !(nodes[state][0] as Map<int, int>).containsKey(c)) {
+      state = nodes[state][1] as int;
+    }
+    state = (nodes[state][0] as Map<int, int>)[c] ?? 0;
+    final longest = nodes[state][3] as int;
+    if (longest >= 4) {
+      intervals.add((i + 1 - longest, i + 1));
+    } else if (longest > 0) {
+      // Short candidates ending here: each length in
+      // the mask, boundary-checked at its own start.
+      final mask = nodes[state][4] as int;
+      for (var len = 3; len >= 1; len--) {
+        if (mask & (1 << len) == 0) continue;
+        final start = i + 1 - len;
+        if ((start == 0 || !isAlnum(text.codeUnitAt(start - 1))) &&
+            (i + 1 >= text.length || !isAlnum(text.codeUnitAt(i + 1)))) {
+          intervals.add((start, i + 1));
+          break;
         }
       }
     }
-    if (best > 0) {
-      out.write('<redacted>');
-      i += best;
-    } else {
-      out.writeCharCode(text.codeUnitAt(i));
-      i++;
-    }
   }
+  if (intervals.isEmpty) return text;
+  intervals.sort((a, b) => a.$1.compareTo(b.$1));
+  final out = StringBuffer();
+  var cursor = 0;
+  for (final (start, end) in intervals) {
+    if (end <= cursor) continue;
+    if (start > cursor) out.write(text.substring(cursor, start));
+    if (start >= cursor) out.write('<redacted>');
+    cursor = end;
+  }
+  if (cursor < text.length) out.write(text.substring(cursor));
   return out.toString();
 }
 
@@ -175,14 +247,29 @@ String _redactBracketValues(String text, RegExp prefix) {
   while (i < text.length) {
     final m = prefix.allMatches(text, i).firstOrNull;
     if (m == null) {
+      // Build 2227: mark consumed — the tail write
+      // below doubled the whole text when no prefix
+      // matched (spaced index shapes leaked their
+      // tail past the doubled copy).
       out.write(text.substring(i));
+      i = text.length;
       break;
     }
     final valueAt = m.end;
     out.write(text.substring(i, valueAt));
     out.write('<redacted>');
     // Balanced scan from the opening bracket.
-    var depth = 0;
+    // Build 2227 (rescan 2226 Medium C): NO 8 KB
+    // bound and no line-end stop — a multiline
+    // unbalanced value and a >8 KB balanced one
+    // both leaked everything past the bound. The
+    // scan is linear without a bound (each
+    // character is consumed once, whole), so an
+    // unbalanced value fails closed to the END of
+    // the text: its tail is secret-shaped either
+    // way. Bracket TYPE must match too — '[}'
+    // closing a '[' let the tail stand.
+    final stack = <int>[];
     var quote = 0;
     var j = valueAt;
     var closed = false;
@@ -197,35 +284,126 @@ String _redactBracketValues(String text, RegExp prefix) {
       } else if (c == 0x22 || c == 0x27) {
         quote = c;
       } else if (c == 0x5B || c == 0x7B) {
-        depth++;
+        stack.add(c);
       } else if (c == 0x5D || c == 0x7D) {
-        depth--;
-        if (depth == 0) {
+        final open = c == 0x5D ? 0x5B : 0x7B;
+        if (stack.isEmpty || stack.last != open) break;
+        stack.removeLast();
+        if (stack.isEmpty) {
           closed = true;
           j++;
           break;
         }
-        if (depth < 0) break;
       }
       j++;
-      // Bounded scan: a value that has not closed
-      // in 8 KB stops here (see below), so no
-      // keyword can make the scan quadratic.
-      if (j - valueAt > 8192) break;
     }
-    if (closed) {
-      i = j;
-    } else {
-      // Unbalanced: fail closed to the value's
-      // line end (the C1 tail rode the same line);
-      // a value already spanning lines redacts to
-      // the scanned bound instead.
-      final lineEnd = text.indexOf('\n', valueAt);
-      i = lineEnd < 0
-          ? text.length
-          : (lineEnd > valueAt && lineEnd < j ? lineEnd : j);
+    if (!closed) {
+      // Fail closed: nothing past an unbalanced
+      // secret bracket rides the share.
+      i = text.length;
+      break;
+    }
+    i = j;
+    // Build 2227 (Medium C + Low C-L8): an index
+    // shape — 'password [0]=hunter', 'token
+    // [abc.def]=hunter' — is not a bracket VALUE;
+    // the assignment after the index carries the
+    // secret. The Dart prefix used to guard this
+    // with a negative lookahead scanning to the
+    // line's ']' (quadratic on repeated 'password
+    // [' with no close, and absent in Kotlin, so
+    // Kotlin leaked the value). Now both scans
+    // take the index whole and, when [:=] follows,
+    // the assigned value with it — bracket,
+    // quoted, or bare token, fail closed.
+    if (text.codeUnitAt(valueAt) == 0x5B) {
+      var k = i;
+      while (k < text.length &&
+          (text.codeUnitAt(k) == 0x20 || text.codeUnitAt(k) == 0x09)) {
+        k++;
+      }
+      if (k < text.length &&
+          (text.codeUnitAt(k) == 0x3A || text.codeUnitAt(k) == 0x3D)) {
+        k++;
+        while (k < text.length &&
+            (text.codeUnitAt(k) == 0x20 || text.codeUnitAt(k) == 0x09)) {
+          k++;
+        }
+        if (k < text.length) {
+          final vc = text.codeUnitAt(k);
+          if (vc == 0x5B || vc == 0x7B) {
+            // A bracket assigned value: balanced-scan
+            // it whole (fail closed to the end when
+            // unbalanced, like the main scan).
+            final stack2 = <int>[];
+            var quote2 = 0;
+            var e = k;
+            var closed2 = false;
+            while (e < text.length) {
+              final cc = text.codeUnitAt(e);
+              if (quote2 != 0) {
+                if (cc == 0x5C) {
+                  e += 2;
+                  continue;
+                }
+                if (cc == quote2) quote2 = 0;
+              } else if (cc == 0x22 || cc == 0x27) {
+                quote2 = cc;
+              } else if (cc == 0x5B || cc == 0x7B) {
+                stack2.add(cc);
+              } else if (cc == 0x5D || cc == 0x7D) {
+                final open2 = cc == 0x5D ? 0x5B : 0x7B;
+                if (stack2.isEmpty || stack2.last != open2) break;
+                stack2.removeLast();
+                if (stack2.isEmpty) {
+                  closed2 = true;
+                  e++;
+                  break;
+                }
+              }
+              e++;
+            }
+            out.write(text.substring(i, k));
+            out.write('<redacted>');
+            i = closed2 ? e : text.length;
+            continue;
+          }
+          if (vc == 0x22 || vc == 0x27) {
+            var e = k + 1;
+            while (e < text.length && text.codeUnitAt(e) != vc) {
+              if (text.codeUnitAt(e) == 0x5C) e++;
+              e++;
+            }
+            out.write(text.substring(i, k));
+            out.write('<redacted>');
+            i = e < text.length ? e + 1 : text.length;
+            continue;
+          }
+          var e = k;
+          while (e < text.length) {
+            final cc = text.codeUnitAt(e);
+            if (cc == 0x20 ||
+                cc == 0x09 ||
+                cc == 0x0A ||
+                cc == 0x2C ||
+                cc == 0x3B ||
+                cc == 0x7D ||
+                cc == 0x5D) {
+              break;
+            }
+            e++;
+          }
+          if (e > k) {
+            out.write(text.substring(i, k));
+            out.write('<redacted>');
+            i = e;
+            continue;
+          }
+        }
+      }
     }
   }
+  if (i < text.length) out.write(text.substring(i));
   return out.toString();
 }
 
@@ -906,6 +1084,32 @@ const _deepScrubExemptKeys = <String>{
 String _normDeepKey(String key) =>
     key.toLowerCase().replaceAll(RegExp(r'[_-]'), '');
 
+/// Build 2227 (rescan 2226 Low C-L2): tombstone
+/// container keys in case/snake/kebab variants —
+/// DeletedProfileData / deleted_profile_data /
+/// deleted-profile-keys rode past the exact-name
+/// checks in scrub, extract and diagnostic alike,
+/// bare leaves and all.
+bool _isTombstoneDataKey(String key) =>
+    _normDeepKey(key) == 'deletedprofiledata';
+bool _isTombstoneKeysKey(String key) =>
+    _normDeepKey(key) == 'deletedprofilekeys' ||
+    _normDeepKey(key) == 'purgedprofilekeys';
+
+/// Build 2227 (Low C-L5): a JWK map in case
+/// variants — {'KTY': …, 'D': …} blanked nothing.
+bool _isJwkMap(Map<dynamic, dynamic> value) =>
+    value.keys.any((k) => _normDeepKey('$k') == 'kty');
+
+/// The tombstone-data entry of [map] under any
+/// case/snake variant spelling, as (key, value).
+(String, Object?)? _tombstoneDataEntry(Map<dynamic, dynamic> map) {
+  for (final e in map.entries) {
+    if (_isTombstoneDataKey('${e.key}')) return ('${e.key}', e.value);
+  }
+  return null;
+}
+
 /// Build 2221 (rescan 2220 Medium C-M3): header
 /// containers match by SUFFIX — requestHeaders /
 /// extraHeaders / customHeader carried credential
@@ -1071,7 +1275,7 @@ List<String> _unknownTextSecretTails(String text) {
       r'psk|pass|key)(?:[_./-]{0,2}\d+)?'
       // Build 2226 (Low C-L4): dot tails in the tail
       // scan too — cookie..2 / token.. values.
-      r'(?:[_./-]{1,2}(?:phrase|words?|answer|question)|[_./-]{0,2}(?:id|hash|code|value|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*(?:[_./-]{0,2}\d+)?(?:\.{1,2})?';
+      r'(?:[_./-]{1,2}(?:phrase|words?|answer|question)|[_./-]{0,2}(?:id|hash|code|value|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*(?:[_./-]{0,2}\d+)?(?:(?:\s*\.)+\d*)*';
   const index =
       r'(?:\s*\[[^\]]*\]|\s*\.{1,2}\s*(?:value|id|hash|code|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*';
   const quote =
@@ -1180,16 +1384,22 @@ List<String> _unknownTextSecretTails(String text) {
     '(?:\\[\\s*[\'"]?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[\'"]?\\s*\\]?|\\.\\s*[\'"]?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[\'"]?)?'
     r'(?:\s*[:=：]\s*|\s+)'
     r'(?!(?:required|missing|empty|none|failed|error|invalid|expired|is|the|a|an|not|check|verification|authentication|connected|disconnected|reset|recovery|change|update|field|input|prompt|dialog|screen|page|settings|setup|config|info|details|mode|type|enabled|disabled|header|headers|authorization|cookie)\b)'
-    r'([^\s,;}\]]+)',
+    // Build 2227 (Low C-L7): every word of the
+    // headers line is a known tail — repeated
+    // entries (headers: [a, b], name/value pairs)
+    // left the later values unknown.
+    r'([^\n]+)',
     caseSensitive: false,
   ).allMatches(text)) {
-    out.add(m[1]!);
+    for (final word in m[1]!.split(_rx(r'[^A-Za-z0-9._~+/=-]+'))) {
+      if (word.isNotEmpty) out.add(word);
+    }
   }
   // Build 2226 (Low C-L5/L7): bare-arrow labels and
   // every word of a cookie/auth keyword-then line
   // are diagnostic-known tails.
   for (final m in _rx(
-    r'(?:->|=>|→|⇒)\s*'
+    r'(?:->+|=>+|→|⇒|⟶|⟹|⟼|➜|➔|➙|➡|⮕|↦|⇨|⇾|⤇|—>|–>)\s*'
     r'(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|refused|closed|reset|down|up|ok|ready|unknown|missing|empty|none|invalid|check|tunnel|internet|network|proxy|direct|local|connection|code|settings|config|connected|disconnected|online|offline)\b)'
     r'([a-zA-Z][a-zA-Z0-9_-]*)',
     caseSensitive: false,
@@ -1197,7 +1407,7 @@ List<String> _unknownTextSecretTails(String text) {
     out.add(m[1]!);
   }
   for (final m in _rx(
-    r'\b(?:proxy[-_]?authorization|authorization|set-cookie|cookie)(?:[_./-]{0,2}\d+|[_./-]{0,2}(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*(?:\.{1,2})?s?\s+(?:is\s+)?'
+    r'\b[A-Za-z0-9_-]{0,64}?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[A-Za-z0-9_-]{0,32}?(?:[_./-]{0,2}\d+|[_./-]{0,2}(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*(?:(?:\s*\.)+\d*)*s?\s+(?:is\s+)?'
     r'(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|check|verification|authentication|header|headers|connected|disconnected|reset|recovery|change|update|field|input|prompt|dialog|screen|page|settings|setup|config|info|details|mode|type|enabled|disabled)\b)'
     r'([^\n}\]]+)',
     caseSensitive: false,
@@ -1252,15 +1462,14 @@ Object? _deepScrub(
     for (final e in value.entries) {
       final key = '${e.key}';
       final v = e.value;
-      if ((key == 'deletedProfileKeys' || key == 'purgedProfileKeys') &&
-          v is List) {
+      if (_isTombstoneKeysKey(key) && v is List) {
         // Build 2221 (Medium C-M2): tombstone keys hash
         // at rest/export — a legacy key embedded the
         // credential and rode every backup verbatim.
         out[key] = [
           for (final k in v) k is String ? migrateTombstoneKey(k) : k,
         ];
-      } else if (key == 'deletedProfileData' && v is Map) {
+      } else if (_isTombstoneDataKey(key) && v is Map) {
         // Build 2222 (Low C5): legacy + hashed twins
         // merge instead of last-wins.
         final mergedData = <String, dynamic>{};
@@ -1280,9 +1489,9 @@ Object? _deepScrub(
               : mergeTombstoneEntry(prior, scrubbed);
         }
         out[key] = mergedData;
-      } else if (key == 'deletedProfileData') {
+      } else if (_isTombstoneDataKey(key)) {
         out[key] = _scrubTombstone(v);
-      } else if (key == 'd' && value.containsKey('kty')) {
+      } else if (_normDeepKey(key) == 'd' && _isJwkMap(value)) {
         // Build 2225 (Low C-L6): JWK private exponent.
         out[key] = _blankDeep(v);
       } else if (_isHeaderContainerKey(key)) {
@@ -1357,7 +1566,7 @@ Object? _extractDeepSecrets(
     for (final e in value.entries) {
       final key = '${e.key}';
       final v = e.value;
-      if (key == 'deletedProfileData' && v is Map) {
+      if (_isTombstoneDataKey(key) && v is Map) {
         final folded = <String, Object?>{};
         for (final t in v.entries) {
           // Build 2221 (Medium C-M2): the folded key is
@@ -1385,9 +1594,9 @@ Object? _extractDeepSecrets(
           }
         }
         if (folded.isNotEmpty) out[key] = folded;
-      } else if (key == 'd' && value.containsKey('kty')) {
+      } else if (_normDeepKey(key) == 'd' && _isJwkMap(value)) {
         if (_deepNonEmpty(v)) out[key] = _deepCopyJson(v);
-      } else if (key == 'deletedProfileData') {
+      } else if (_isTombstoneDataKey(key)) {
         // Build 2225 (Low C-L7): a TOP-LEVEL non-Map
         // tombstone (string/list/number) — the scrub
         // redacts it, so extract must preserve it or
@@ -1472,14 +1681,13 @@ void _collectDeepDiagnosticSecrets(
         if (v is String && v.isNotEmpty) out.add(v);
         if (v is num) out.add('$v');
       }
-      if ((key == 'deletedProfileKeys' || key == 'purgedProfileKeys') &&
-          v is List) {
+      if (_isTombstoneKeysKey(key) && v is List) {
         // Build 2221 (Medium C-M2): a legacy tombstone
         // key's components stay scrub-known.
         for (final k in v) {
           if (k is String) out.addAll(tombstoneKeyComponents(k));
         }
-      } else if (key == 'deletedProfileData' && v is Map) {
+      } else if (_isTombstoneDataKey(key) && v is Map) {
         for (final t in v.entries) {
           out.addAll(tombstoneKeyComponents('${t.key}'));
           if (t.value is Map) {
@@ -1494,9 +1702,9 @@ void _collectDeepDiagnosticSecrets(
             _collectLeafStrings(t.value, out);
           }
         }
-      } else if (key == 'd' && value.containsKey('kty')) {
+      } else if (_normDeepKey(key) == 'd' && _isJwkMap(value)) {
         _collectLeafStrings(v, out);
-      } else if (key == 'deletedProfileData') {
+      } else if (_isTombstoneDataKey(key)) {
         // Build 2225 (Low C-L7): top-level non-Map
         // tombstone leaves are diagnostic-known too.
         _collectLeafStrings(v, out);
@@ -1687,9 +1895,10 @@ Map<String, dynamic> applyProfileSecrets(
   }
   // Medium C3: a damaged profile's top-level
   // non-Map tombstone restores from damagedDeep.
-  if (deepMap['deletedProfileData'] != null &&
-      !_deepNonEmpty(out['deletedProfileData'])) {
-    out['deletedProfileData'] = _deepCopyJson(deepMap['deletedProfileData']);
+  final deepTomb = _tombstoneDataEntry(deepMap);
+  final outTomb = _tombstoneDataEntry(out);
+  if (deepTomb != null && !_deepNonEmpty(outTomb?.$2)) {
+    out[outTomb?.$1 ?? deepTomb.$1] = _deepCopyJson(deepTomb.$2);
   }
   // Build 2221 (Medium C-M1): the TUIC method
   // password fills back (SS method never touched).
@@ -1778,7 +1987,7 @@ Map<String, Object?> extractSubscriptionSecrets(
   }
   final headers = _stringEntries(subscriptionJson['customHeaders']);
   if (headers.isNotEmpty) out['customHeaders'] = headers;
-  final deleted = subscriptionJson['deletedProfileData'];
+  final deleted = _tombstoneDataEntry(subscriptionJson)?.$2;
   if (deleted is Map) {
     final folded = <String, Object?>{};
     deleted.forEach((key, entry) {
@@ -1883,8 +2092,10 @@ Map<String, dynamic> applySubscriptionSecrets(
     out['customHeaders'] = _stringEntries(deepMap['customHeaders']);
   }
   final folded =
-      secrets[deletedProfileDataBlobKey] ?? deepMap[deletedProfileDataBlobKey];
-  final deleted = out['deletedProfileData'];
+      secrets[deletedProfileDataBlobKey] ?? _tombstoneDataEntry(deepMap)?.$2;
+  final deletedEntry = _tombstoneDataEntry(out);
+  final deletedKey = deletedEntry?.$1 ?? deletedProfileDataBlobKey;
+  final deleted = deletedEntry?.$2;
   if (folded is Map && deleted is Map) {
     final restored = <String, dynamic>{};
     deleted.forEach((key, entry) {
@@ -1922,7 +2133,7 @@ Map<String, dynamic> applySubscriptionSecrets(
           ? restoredEntry
           : mergeTombstoneEntry(prior, restoredEntry);
     });
-    out['deletedProfileData'] = restored;
+    out[deletedKey] = restored;
   }
   // Medium C3: a top-level non-Map tombstone the
   // scrub blanked restores from the vault fold /
@@ -1930,13 +2141,13 @@ Map<String, dynamic> applySubscriptionSecrets(
   if (deleted is! Map) {
     final topTomb =
         (folded is Map ? folded['__nonMapTombstone__'] : null) ??
-        deepMap['deletedProfileData'];
+        _tombstoneDataEntry(deepMap)?.$2;
     if (topTomb != null && !_deepNonEmpty(deleted)) {
-      out['deletedProfileData'] = _deepCopyJson(topTomb);
+      out[deletedKey] = _deepCopyJson(topTomb);
     }
   }
   // Tombstone key lists ride hashed (C-M2).
-  for (final field in ['deletedProfileKeys', 'purgedProfileKeys']) {
+  for (final field in out.keys.where(_isTombstoneKeysKey).toList()) {
     final v = out[field];
     if (v is List) {
       out[field] = [
@@ -2634,6 +2845,17 @@ String scrubDiagnosticText(
     'one-time',
     'one_time',
     'one time',
+    // Build 2227 (Low C-L1): installation/instance/
+    // vendor/bluetooth/wifi/ethernet/identifier
+    // stems rode no needle — 'installationId:
+    // hunter' skipped every stem pass whole.
+    'installation',
+    'instance',
+    'vendor',
+    'bluetooth',
+    'wifi',
+    'ethernet',
+    'identifier',
   ]);
   final hasMultiStem = hasAny(const [
     'mnemonic',
@@ -2684,6 +2906,14 @@ String scrubDiagnosticText(
     '->',
     '=>',
     '→',
+    '⟶',
+    '⟹',
+    '➜',
+    '➔',
+    '➡',
+    '⮕',
+    '↦',
+    '⇨',
   ]);
   // Build 2226 (Medium C2 + Low C-L8): private-key
   // and PuTTY blocks in a linear scan — the regex
@@ -2740,7 +2970,17 @@ String scrubDiagnosticText(
         r'serial|mac[\s_-]?(?:address|addr)|hardware[\s_-]?id|'
         r'advertising[\s_-]?(?:id|identifier)|gaid|idfa|idfv|'
         r'device[\s_-]?name|serial[\s_-]?number|imsi|iccid|ssid|bssid|'
-        r'private[\s_-]?exponent|proxy[\s_-]?authorization|jwk|'
+        r'private[\s_-]?exponent|proxy[\s_-]?authorization|authorization|jwk|'
+        // Build 2227 (Low C-L1): the :: family
+        // completes — installation/instance/vendor
+        // ids, bluetooth/wifi/ethernet mac, bare
+        // mac/macId and device/android serial
+        // leaked ('authorization::hunter' too: the
+        // auth stem never reached the separator).
+        r'installation[\s_-]?id|instance[\s_-]?id|vendor[\s_-]?id|'
+        r'identifier[\s_-]?for[\s_-]?vendor|bluetooth[\s_-]?mac|'
+        r'wifi[\s_-]?mac|ethernet[\s_-]?mac|device[\s_-]?serial|'
+        r'android[\s_-]?serial|mac(?:[\s_-]?(?:address|addr|id))?|'
         r'mnemonic[\s_-]?(?:phrase|words)|seed[\s_-]?(?:phrase|words)|'
         r'recovery[\s_-]?(?:phrase|words|seed|code)|backup[\s_-]?(?:phrase|words?|code)|'
         r'wallet[\s_-]?(?:words|seed)|secret[\s_-]?(?:phrase|words|answer|question)|'
@@ -2774,7 +3014,12 @@ String scrubDiagnosticText(
   // IPv6 literals (bracketed or bare, at least two colons).
   if (lowerOut.contains('['))
     out = out.replaceAll(
-      _rx(r'\[[0-9a-fA-F:]{2,}\](?::\d+)?'),
+      // Build 2227: a colon is required — '[abc]'
+      // is an index, not an IPv6 literal, and
+      // redacting it broke the indexed assign
+      // pattern behind it ('token[abc]=hunter'
+      // leaked the value).
+      _rx(r'\[[0-9a-fA-F]*:[0-9a-fA-F:]*\](?::\d+)?'),
       '<redacted-ip>',
     );
   // Build 2205 repair: a bare all-numeric colon triple is
@@ -2875,7 +3120,11 @@ String scrubDiagnosticText(
       // Build 2226 (Low C-L4): trailing dot tails —
       // token.. hunter / auth.. hunter / cookie..
       // hunter leaked whole.
-      r'(?:[_./-]{0,2}\d+)?(?:\.{1,2})?';
+      // Build 2227 (Low C-L6): dot tails of any
+      // length / dot-digit chains — 'token....
+      // hunter', 'token...2:' and 'token.. ..'
+      // leaked past the {1,2} cap.
+      r'(?:(?:\s*\.)+\d*)*';
   const secretSuffix = '$secretStem$secretTail';
   // Build 2225 (Low C-L4): a PLURAL stem is the same
   // credential in assignment shapes (passwords: x,
@@ -2949,9 +3198,11 @@ String scrubDiagnosticText(
       r'(?:[`)\]}*_>]*\s*[,;/|#@~+%&^$!?\\·・−<>*`•¶§→⇒]\s*|[`)\]}*_>]*\s*->\s*|'
       r'[`)\]}*_>]*\s*(?:::|=>|:=)\s*|'
       r'[`)\]}*_>]*\s*[-—–‐‑‒―]\s*|[`)\]}*_>]*\s*：\s*|'
-      r'[`)\]}*_>]*\.\s+|[`)\]}*_>]*\s*(?:[\(\{"'
+      // Build 2227 (Low C-L6): attached dot tails
+      // separate too — 'token....hunter'.
+      r'[`)\]}*_>]*\.+\s*|[`)\]}*_>]*\s*(?:[\(\{"'
       "'"
-      r']|\[(?![^\]\n]*\]\s*[:=]))\s*|'
+      r']|\[(?![^\]\n]{0,256}\]\s*[:=]))\s*|'
       r'[`)\]}*_>]*\s+(?:is\s+)?)';
   // Build 2225 (Low C-L3): the container family in
   // text completes — vault/box/table/row/column/x
@@ -2973,16 +3224,26 @@ String scrubDiagnosticText(
   // bracketValue regex was exponential on a quoted
   // brace nest (password={ {"a": x repeated) and
   // still leaked its tail.
+  // Build 2227 (Medium C + Low C-L7/L8): the
+  // index-shape negative lookahead is GONE (it
+  // scanned to the line's ']' per candidate —
+  // quadratic — and Kotlin never had it); the
+  // scan itself takes an index's assigned value.
+  // A bare container assignment (headers=[…],
+  // headers: [{…},{…}]) is a bracket prefix too —
+  // the whole-line container pattern stopped at
+  // the first '}' and the repeated entry leaked.
   if (hasStem || hasContainer)
     out = _redactBracketValues(
       out,
       _rx(
         '(?:[\'"]$secretKeywordAssign$indexSegment*[\'"]\\s*:\\s*'
         '|\\b$headerContainer(?:\\[\\s*[\'"]?|\\.\\s*[\'"]?)$secretKeywordAssign[\'"]?\\s*\\]?$indexSegment*\\s*[:=：]\\s*'
+        '|\\b$headerContainer\\s*[:=：]\\s*'
         '|$quotedSecretKeyAssign$indexSegment*\\s*[:=：]\\s*'
         '|\\b$secretKeywordIndexedAssign\\s*[:=：]\\s*'
         '|\\b$secretKeywordIndexed\\s+)'
-        '(?=[\\[{](?![^\\]\\n]*\\]\\s*[:=]))',
+        '(?=[\\[{])',
         caseSensitive: false,
       ),
     );
@@ -3042,7 +3303,10 @@ String scrubDiagnosticText(
   if (lowerOut.contains('kty'))
     out = out.replaceAllMapped(
       _rx(
-        '(\\{[^{}]*[\'"]kty[\'"]\\s*:\\s*[\'"][^\'"]*[\'"][^{}]*?[\'"]d[\'"]\\s*:\\s*)([\'"])[^\'"]*\\2',
+        // Build 2227 (Low C-L5): unquoted and
+        // backtick JWK members — {kty:EC,d:hunter}
+        // and {`kty`:`EC`,`d`:`hunter`} leaked.
+        '(\\{[^{}]*[\'"`]?kty[\'"`]?\\s*:\\s*[\'"`]?[^\'"`,}]*[\'"`]?[^{}]*?[\'"`]?d[\'"`]?\\s*:\\s*)([\'"`]?)[^\'"`,}]*\\2',
         caseSensitive: false,
       ),
       (m) => '${m[1]}${m[2]}<redacted>${m[2]}',
@@ -3050,7 +3314,7 @@ String scrubDiagnosticText(
   if (lowerOut.contains('kty'))
     out = out.replaceAllMapped(
       _rx(
-        '(\\{[^{}]*?[\'"]d[\'"]\\s*:\\s*)([\'"])[^\'"]*\\2([^{}]*[\'"]kty[\'"]\\s*:)',
+        '(\\{[^{}]*?[\'"`]?d[\'"`]?\\s*:\\s*)([\'"`]?)[^\'"`,}]*\\2([^{}]*[\'"`]?kty[\'"`]?\\s*:)',
         caseSensitive: false,
       ),
       (m) => '${m[1]}${m[2]}<redacted>${m[2]}${m[3]}',
@@ -3087,7 +3351,12 @@ String scrubDiagnosticText(
         // Proxy-Authorization and authorization/cookie
         // tails (authorizationValue:, cookie.2:) take
         // the whole header value too.
-        r'\b((?:proxy[-_]?authorization|authorization|set-cookie|cookie)(?:[_./-]{0,2}\d+|[_./-]{0,2}(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*(?:\.{1,2})?s?)(\s*[:=：]\s*)'
+        // Build 2227 (Low C-L4): compound forms —
+        // myCookie / sessionCookie / xAuthorization
+        // / cookiePolicy / authCookie took only the
+        // first word (or nothing); the whole line
+        // is the header value, prose values stay.
+        r'\b([A-Za-z0-9_-]{0,64}?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[A-Za-z0-9_-]{0,32}?(?:[_./-]{0,2}\d+|[_./-]{0,2}(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*(?:(?:\s*\.)+\d*)*s?)(\s*[:=：]\s*)'
         r'(?!\s*(?:required|missing|empty|none|failed|error|'
         r'invalid|expired)\b)'
         r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
@@ -3103,7 +3372,7 @@ String scrubDiagnosticText(
   if (hasAny(const ['authorization', 'cookie']))
     out = out.replaceAllMapped(
       _rx(
-        r'\b((?:proxy[-_]?authorization|authorization|set-cookie|cookie)(?:[_./-]{0,2}\d+|[_./-]{0,2}(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*(?:\.{1,2})?s?)(\s+(?:is\s+)?)'
+        r'\b([A-Za-z0-9_-]{0,64}?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[A-Za-z0-9_-]{0,32}?(?:[_./-]{0,2}\d+|[_./-]{0,2}(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*(?:(?:\s*\.)+\d*)*s?)(\s+(?:is\s+)?)'
         r'(?!(?:is|the|a|an|not|missing|empty|none|failed|'
         r'error|required|invalid|expired|check|'
         r'verification|authentication|header|headers|'
@@ -3395,10 +3664,29 @@ String scrubDiagnosticText(
   // Build 2226 (Low C-L5): a BARE arrow names its
   // destination — '=> myhost', '->myhost',
   // '→myhost' leaked whole.
-  if (hasAny(const ['->', '=>', '→', '⇒']))
+  if (hasAny(const [
+    '->',
+    '=>',
+    '→',
+    '⇒',
+    '⟶',
+    '⟹',
+    '➜',
+    '➔',
+    '➡',
+    '⮕',
+    '↦',
+    '⇨',
+    '—>',
+    '–>',
+  ]))
     out = out.replaceAllMapped(
       _rx(
-        r'(->|=>|→|⇒)(\s*)'
+        // Build 2227 (Low C-L3): arrow variants —
+        // ⟶ ⟹ ➜ ➔ ➙ ➡ ⮕ ↦ ⇨ ⇾ ⟼ ⤇, ->> and
+        // em/en-dash arrows named a destination
+        // the four-arrow set never saw.
+        r'(->+|=>+|→|⇒|⟶|⟹|⟼|➜|➔|➙|➡|⮕|↦|⇨|⇾|⤇|—>|–>)(\s*)'
         r'(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|settings|config|resolution|lookup|query|leak|over|connected|disconnected|online|offline)\b)'
         r'([a-zA-Z][a-zA-Z0-9_-]*)',
         caseSensitive: false,
@@ -3423,7 +3711,7 @@ String scrubDiagnosticText(
         // Build 2221 (Low C1 + C5): relay dash-attached /
         // backtick / 2: / #2-dash / hash-space shapes;
         // dns joins the destination keywords.
-        r"""\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|resolver|nameserver|hostname|fqdn|exit[-_]?node|node|bootstrap|remote[-_]?dns|local[-_]?dns|dns[-_]?server|relays?(?:[-_#]?\d+|\s*[\[(]\s*\d+\s*[\])])?|->|→)(\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|→\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)|\s*#\s*\d+\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)?|\s+\d+\s*[:=：]\s*|\s+\d+\s+|\s+)((?:['"`(\[]\s*)?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over|connected|disconnected|online|offline|resolver|nameserver|hostname|fqdn|bootstrap|exitnode|remotedns|localdns|dnsserver)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")`\]]?)""",
+        r"""\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|resolver|nameserver|hostname|fqdn|exit[-_]?node|node|bootstrap|remote[-_]?dns|local[-_]?dns|dns[-_]?server|relays?(?:[-_#]?\d+|\s*[\[(]\s*\d+\s*[\])])?|->+|→|⟶|⟹|➜|➔|➡|⮕|↦|⇨)(\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->+\s*|→\s*|⟶\s*|⟹\s*|➜\s*|➔\s*|➡\s*|⮕\s*|↦\s*|⇨\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)|\s*#\s*\d+\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->+\s*|→\s*|⟶\s*|⟹\s*|➜\s*|➔\s*|➡\s*|⮕\s*|↦\s*|⇨\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)?|\s+\d+\s*[:=：]\s*|\s+\d+\s+|\s+)((?:['"`(\[]\s*)?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over|connected|disconnected|online|offline|resolver|nameserver|hostname|fqdn|bootstrap|exitnode|remotedns|localdns|dnsserver)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")`\]]?)""",
         caseSensitive: false,
       ),
       (m) => '${m[1]}${m[2]}${m[3]}<redacted-host>${m[5]}',

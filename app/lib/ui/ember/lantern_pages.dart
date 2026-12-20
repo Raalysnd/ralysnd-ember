@@ -1409,7 +1409,12 @@ class _PrivateKeyRow extends StatelessWidget {
                       ? AppLocalizations.of(context).emberLanternPagesReplaceKey
                       : AppLocalizations.of(context).emberLanternPagesPasteKey),
                 ),
-                style: Ember.heading.copyWith(color: Ember.orange),
+                // Build 2227 (Low B-L2): disabled dims.
+                style: Ember.heading.copyWith(
+                  color: running
+                      ? Ember.orange.withValues(alpha: 0.45)
+                      : Ember.orange,
+                ),
               ),
             ),
             if (hasKey)

@@ -100,6 +100,11 @@ class _WarpCountryPageState extends State<WarpCountryPage>
   final Map<String, List<WarpCountryGateway>> _gateways = {};
   Map<String, WarpCountryProbe> _probes = const {};
   bool _pinging = false;
+  // Build 2227 (Low B-L5): a select in flight locks
+  // the rows — concurrent selects raced the apply
+  // and the slower answer won. UI only; the WARP
+  // engine is untouched.
+  bool _selecting = false;
   int _pingDone = 0;
   int _pingTotal = 0;
   int _pingStartedAtMs = 0;
@@ -335,8 +340,11 @@ class _WarpCountryPageState extends State<WarpCountryPage>
   }
 
   Future<void> _select(String selection) async {
-    if (_pinging || _hasIpv6 == false) return;
-    setState(() => _applyNote = null);
+    if (_pinging || _selecting || _hasIpv6 == false) return;
+    setState(() {
+      _selecting = true;
+      _applyNote = null;
+    });
     final cfwarp = await _slotController('cfwarp');
     final masque = await _slotController('masque');
     try {
@@ -363,6 +371,7 @@ class _WarpCountryPageState extends State<WarpCountryPage>
         ),
       );
     } finally {
+      if (mounted) setState(() => _selecting = false);
       if (widget.cfwarp == null) cfwarp.dispose();
       if (widget.masque == null) masque.dispose();
     }
@@ -589,7 +598,7 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                         ? l.warpCountrySelected
                         : '',
                     selected: _selection == kWarpCountryDirect,
-                    onTap: disabled || _pinging
+                    onTap: disabled || _pinging || _selecting
                         ? null
                         : () => unawaited(_select(kWarpCountryDirect)),
                   ),
@@ -604,7 +613,7 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                         ? l.warpCountrySelected
                         : '',
                     selected: _selection == kWarpCountryFastest,
-                    onTap: disabled || _pinging
+                    onTap: disabled || _pinging || _selecting
                         ? null
                         : () => unawaited(_select(kWarpCountryFastest)),
                   ),
@@ -676,7 +685,7 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                       selected:
                           _selection.toUpperCase() ==
                           country.code.toUpperCase(),
-                      onTap: disabled || _pinging
+                      onTap: disabled || _pinging || _selecting
                           ? null
                           : () =>
                                 unawaited(_select(country.code.toLowerCase())),

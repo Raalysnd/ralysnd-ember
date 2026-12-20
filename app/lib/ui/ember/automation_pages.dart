@@ -258,7 +258,15 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                                     )),
                                   ),
                                   selected: s.fallbackChain.contains(m),
-                                  dimWhenDisabled: false,
+                                  // Build 2227 (Low B-L1): the
+                                  // wrapper dim is conditional
+                                  // on the chain master — with
+                                  // the master ON, the disabled
+                                  // last-member chip rendered
+                                  // full-opacity. Dim centrally
+                                  // exactly when the wrapper
+                                  // does not.
+                                  dimWhenDisabled: s.fallbackChainEnabled,
                                   enabled:
                                       !(s.fallbackChain.contains(m) &&
                                           s.fallbackChain.length <= 1),

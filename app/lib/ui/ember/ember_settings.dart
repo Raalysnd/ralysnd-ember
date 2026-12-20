@@ -5270,8 +5270,11 @@ class _XraySection extends StatelessWidget {
                     },
               child: Text(
                 l.copyLink,
-                style: const TextStyle(
-                  color: Ember.orange,
+                // Build 2227 (Low B-L2): disabled dims.
+                style: TextStyle(
+                  color: !snap.hasData
+                      ? Ember.orange.withValues(alpha: 0.45)
+                      : Ember.orange,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.2,
                 ),
@@ -5381,7 +5384,12 @@ class _XraySection extends StatelessWidget {
               onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
               child: Text(
                 l.closeAction,
-                style: const TextStyle(color: Ember.dim),
+                // Build 2227 (Low B-L2): disabled dims.
+                style: TextStyle(
+                  color: busy
+                      ? Ember.dim.withValues(alpha: 0.45)
+                      : Ember.dim,
+                ),
               ),
             ),
             EmberButton(

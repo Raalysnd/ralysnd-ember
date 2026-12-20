@@ -82,11 +82,29 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
   /// sheet cannot be dismissed out from under it.
   bool _busy = false;
 
+  /// Build 2227 (Medium B): a failed prune shows
+  /// here instead of wedging the sheet busy.
+  String? _error;
+
   Future<void> _confirm(FastestPrunePlan plan) async {
+    // Build 2227 (Medium B): a throw from the
+    // delete wedged the sheet — _busy stayed true,
+    // PopScope blocked dismissal and Cancel was
+    // disabled, with no error shown. try/catch/
+    // finally: surface the failure, always reset.
     if (_busy) return;
-    setState(() => _busy = true);
-    final removed = await widget.onConfirm(plan);
-    if (mounted) Navigator.of(context).pop(removed);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final removed = await widget.onConfirm(plan);
+      if (mounted) Navigator.of(context).pop(removed);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not prune: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -148,7 +166,12 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                       ),
                       compact: true,
                       selected: _n == n,
-                      onTap: () => setState(() => _n = n),
+                      // Build 2227 (Low B-L3): chips lock
+                      // while the prune runs — changing
+                      // keep mid-delete lied about what
+                      // was being kept.
+                      enabled: !_busy,
+                      onTap: _busy ? null : () => setState(() => _n = n),
                     ),
                 ],
               ),
@@ -187,6 +210,10 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                         },
                 ),
               },
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: Ember.body.copyWith(color: Ember.red)),
+              ],
               const SizedBox(height: 8),
               Center(
                 child: TextButton(
@@ -195,7 +222,13 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                   onPressed: _busy ? null : () => Navigator.of(context).pop(),
                   child: Text(
                     AppLocalizations.of(context).emberShellCancel,
-                    style: Ember.body.copyWith(color: Ember.dim),
+                    style: Ember.body.copyWith(
+                      // Build 2227 (Low B-L2): the
+                      // disabled state dims too.
+                      color: _busy
+                          ? Ember.dim.withValues(alpha: 0.45)
+                          : Ember.dim,
+                    ),
                   ),
                 ),
               ),

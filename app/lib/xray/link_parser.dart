@@ -171,6 +171,19 @@ parseLinksDetailed(String text) {
 
 Profile? parseLink(String rawLink) {
   final parsed = _parseLinkRaw(rawLink);
+  // Build 2227 (Low A1): host plausibility on
+  // EVERY link route — VMess/SSH (and trojan/
+  // hy2/tuic/…) imported 'bad..example',
+  // 'host_name', '010.0.0.1' and dead IPv6 shapes
+  // as endpoints that can never dial; only the WG
+  // route checked. The URI zone form decodes
+  // first (A6). Tailscale carries no address.
+  if (parsed != null && parsed.address.trim().isNotEmpty) {
+    parsed.address = normalizeZoneHost(parsed.address.trim());
+    if (!wgEndpointHostPlausible(unbracketedHost(parsed.address))) {
+      return null;
+    }
+  }
   // Build 2095 (fourth-pass audit 4.1/2.1): the boundary
   // validation lives HERE, at the single-link choke
   // point, so every route that parses one link — paste,
@@ -440,8 +453,11 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
       // Build 2226 (Low A9): an INVALID domainName
       // (slash/space) masked a valid ipAddress —
       // the first VALID spelling wins.
+      // Build 2227 (Low A1): plausibility, not
+      // just slash/space — 'bad..example' as
+      // domainName masked a valid ipAddress.
       bool hostOk(String v) =>
-          v.isNotEmpty && !v.contains('/') && !v.contains(RegExp(r'\s'));
+          v.isNotEmpty && wgEndpointHostPlausible(unbracketedHost(v));
       final address = hostOk(domain) ? domain : ip;
       if (!hostOk(address)) continue;
       final bindings = server['portBindings'];
@@ -487,8 +503,11 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
                 .where((v) => v.isNotEmpty)
                 .toList();
         final validTransport = spellings.where((t) => t == 'tcp' || t == 'udp');
-        final anySpellingPresent = [binding['protocol'], binding['transport'], binding['network']]
-            .any((v) => v != null);
+        final anySpellingPresent = [
+          binding['protocol'],
+          binding['transport'],
+          binding['network'],
+        ].any((v) => v != null);
         if (anySpellingPresent && validTransport.isEmpty) continue;
         final p = Profile(
           id: newProfileId(),
@@ -596,12 +615,13 @@ Profile? _outboundToProfile(Map<String, dynamic> config) {
   if (profile == null) return null;
   // Build 2226 (Low A8): a padded JSON address
   // trims instead of refusing the whole profile.
-  profile.address = profile.address.trim();
+  profile.address = normalizeZoneHost(profile.address.trim());
   // Build 2225 (Low A3): a slash/space address is
   // not a host on any JSON outbound route.
+  // Build 2227 (Low A1): full host plausibility,
+  // like every other route.
   if (profile.address.isEmpty ||
-      profile.address.contains('/') ||
-      profile.address.contains(RegExp(r'\s'))) {
+      !wgEndpointHostPlausible(unbracketedHost(profile.address))) {
     return null;
   }
   final remarks = config['remarks'];
@@ -626,7 +646,9 @@ Profile? _outboundToProfile(Map<String, dynamic> config) {
   if (endpoint.startsWith('[')) {
     final close = endpoint.indexOf(']');
     if (close <= 1) return null;
-    final host = unbracketedHost(endpoint.substring(1, close));
+    final host = normalizeZoneHost(
+      unbracketedHost(endpoint.substring(1, close)),
+    );
     if (!plausibleHost(host)) return null;
     final tail = endpoint.substring(close + 1);
     if (tail.isEmpty) return (host, 51820);
@@ -635,14 +657,15 @@ Profile? _outboundToProfile(Map<String, dynamic> config) {
     return validPort(port) ? (host, port!) : null;
   }
   if (':'.allMatches(endpoint).length > 1) {
-    return plausibleHost(endpoint) ? (endpoint, 51820) : null;
+    final host = normalizeZoneHost(endpoint);
+    return plausibleHost(host) ? (host, 51820) : null;
   }
   final colon = endpoint.lastIndexOf(':');
   if (colon < 0) {
     return plausibleHost(endpoint) ? (endpoint, 51820) : null;
   }
   if (colon == 0) return null;
-  final host = endpoint.substring(0, colon);
+  final host = normalizeZoneHost(endpoint.substring(0, colon));
   final port = int.tryParse(endpoint.substring(colon + 1));
   return validPort(port) && plausibleHost(host) ? (host, port!) : null;
 }
@@ -700,22 +723,14 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         }
       }
       final sockopt = (stream['sockopt'] as Map?)?.cast<String, dynamic>();
-      // Build 2223 (Low A6): an EMPTY canonical value
-      // falls through to its alias — '' is not null,
-      // so ?? kept the empty and dropped the alias.
-      String firstNonEmpty(List<dynamic> values) {
-        for (final v in values) {
-          if (v is String && v.isNotEmpty) return v;
-        }
-        return '';
-      }
-
-      final rawDialMode = firstNonEmpty([
+      // Build 2227 (Low A2): invalid canonical
+      // falls back to a valid alias (JSON route).
+      final rawDialMode = _firstValid([
         sockopt?['dialMode'],
         sockopt?['dial-mode'],
         stream['dialMode'],
         stream['dial-mode'],
-      ]);
+      ], isValidDialModeShape);
       if (rawDialMode.isNotEmpty) profile.dialMode = rawDialMode;
       // Build 2215 (rescan 2214 A1): every stream block
       // applies only on its own network/security — the
@@ -728,25 +743,44 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       if (tls != null && profile.security == 'tls') {
         // Build 2226 (Low A7/A8): serverName
         // spellings + padded values trim.
-        profile.sni = _firstTrimmed([
+        profile.sni = _firstValid([
           tls['serverName'],
           tls['servername'],
           tls['server-name'],
           tls['sni'],
           tls['peer'],
-        ]);
+        ], isPlausibleSniHost);
         profile.alpn = (tls['alpn'] as List?)?.join(',') ?? '';
         // Build 2149 (diagnosis D3): a raw JSON's own
         // allowInsecure is honoured like a link's.
-        if (tls['allowInsecure'] == true) profile.allowInsecure = true;
+        // Build 2227 (Low A2): insecure spellings —
+        // an invalid canonical ('banana') must not
+        // mask a valid alias beside it.
+        final insecureSpellings = [
+          tls['allowInsecure'],
+          tls['insecure'],
+          tls['allow_insecure'],
+        ];
+        for (final v in insecureSpellings) {
+          if (v == true || (v is String && boolFlagValue(v)) || v == 1) {
+            profile.allowInsecure = true;
+            break;
+          }
+        }
         // 2211: verifyPeerCertByName is allowInsecure's
         // successor shape; its presence imports as the flag.
-        if (tls['verifyPeerCertByName'] is String &&
-            (tls['verifyPeerCertByName'] as String).isNotEmpty) {
+        final vcn = _firstValid([
+          tls['verifyPeerCertByName'],
+          tls['vcn'],
+        ], isPlausibleSniHost);
+        if (vcn.isNotEmpty) {
           profile.allowInsecure = true;
-          profile.verifyPeerCertByName = tls['verifyPeerCertByName'] as String;
+          profile.verifyPeerCertByName = vcn;
         }
-        profile.fingerprint = _firstTrimmed([tls['fingerprint'], tls['fp']]);
+        profile.fingerprint = _firstValid([
+          tls['fingerprint'],
+          tls['fp'],
+        ], isValidUtlsFingerprint);
         // Build 2222 (rescan 2221 Medium A-M1): the
         // builder emits tlsSettings.echConfigList /
         // cipherSuites (config_builder) but this import
@@ -756,11 +790,14 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         // (ech / cs) read too, canonical name first.
         // Build 2223 (Low A6): empty canonical falls
         // through to the alias (see dialMode above).
-        profile.echConfigList = firstNonEmpty([
+        profile.echConfigList = _firstValid([
           tls['echConfigList'],
           tls['ech'],
-        ]);
-        profile.cipherSuites = firstNonEmpty([tls['cipherSuites'], tls['cs']]);
+        ], isValidEchShape);
+        profile.cipherSuites = _firstValid([
+          tls['cipherSuites'],
+          tls['cs'],
+        ], isValidCipherSuites);
         // TLS certificate pin (build 2047): a raw core JSON
         // carrying a valid pin keeps it; anything else reads as
         // no pin, as before.
@@ -773,17 +810,17 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       final reality = (stream['realitySettings'] as Map?)
           ?.cast<String, dynamic>();
       if (reality != null && profile.security == 'reality') {
-        profile.sni = _firstTrimmed([
+        profile.sni = _firstValid([
           reality['serverName'],
           reality['servername'],
           reality['server-name'],
           reality['sni'],
           reality['peer'],
-        ]);
-        profile.fingerprint = _firstTrimmed([
+        ], isPlausibleSniHost);
+        profile.fingerprint = _firstValid([
           reality['fingerprint'],
           reality['fp'],
-        ]);
+        ], isValidUtlsFingerprint);
         profile.publicKey = _firstValid([
           reality['publicKey'],
           reality['pbk'],
@@ -983,11 +1020,11 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       } else {
         // Build 2223 (Low A6): an empty/absent
         // finalmask falls through to fm / finalMask.
-        final fm = firstNonEmpty([
+        final fm = _firstValid([
           stream['fm'],
           stream['finalMask'],
           stream['final-mask'],
-        ]);
+        ], isValidFinalMaskShape);
         if (fm.isNotEmpty) profile.finalMask = fm;
       }
       return profile;
@@ -1011,7 +1048,18 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         profile.port = vlessPort;
         profile.uuidOrPassword = user['id'] as String? ?? '';
         profile.flow = user['flow'] as String? ?? '';
-        profile.aid = (user['alterId'] as num?)?.toInt() ?? 0;
+        // Build 2227 (Low A5): fractional numerics
+        // refuse — alterId 1.5 truncated to 1.
+        final rawAid = user['alterId'];
+        if (rawAid is num && rawAid != rawAid.toInt()) continue;
+        if (rawAid is String &&
+            rawAid.trim().isNotEmpty &&
+            !RegExp(r'^[+-]?\d+$').hasMatch(rawAid.trim())) {
+          continue;
+        }
+        profile.aid = rawAid is num
+            ? rawAid.toInt()
+            : int.tryParse('${rawAid ?? ''}') ?? 0;
         profile.scy = user['security'] as String? ?? '';
         // VLESS Encryption (build 2046): a raw core JSON carrying
         // a valid encryption value keeps it; anything else reads
@@ -1075,7 +1123,7 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         // exports from other tools carry it, and the
         // generic format message hid a standard document.
         final profile = base(Protocol.wireguard);
-        profile.secretKey = settings['secretKey'] as String? ?? '';
+        profile.secretKey = (settings['secretKey'] as String? ?? '').trim();
         final addresses = settings['address'];
         if (addresses is List && addresses.isNotEmpty) {
           // Build 2220 (Low A4): keep EVERY local address
@@ -1085,7 +1133,16 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
               .where((e) => e.isNotEmpty)
               .join(',');
         }
-        profile.mtu = (settings['mtu'] as num?)?.toInt() ?? 1420;
+        final rawMtu = settings['mtu'];
+        if (rawMtu is num && rawMtu != rawMtu.toInt()) continue;
+        if (rawMtu is String &&
+            rawMtu.trim().isNotEmpty &&
+            !RegExp(r'^[+-]?\d+$').hasMatch(rawMtu.trim())) {
+          continue;
+        }
+        profile.mtu = rawMtu is num
+            ? rawMtu.toInt()
+            : int.tryParse('${rawMtu ?? ''}') ?? 1420;
         final reservedList = settings['reserved'];
         if (reservedList is List) {
           profile.reserved = reservedList
@@ -1098,18 +1155,31 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         (String, int)? parsedEndpoint;
         final peersRaw = settings['peers'];
         if (peersRaw is List) {
+          // Build 2227 (Low A3): the first COMPLETE
+          // peer wins — a valid endpoint with an
+          // empty/invalid public key masked a later
+          // complete peer. No complete peer: the
+          // first endpoint-valid one rides (editor).
+          Map<String, dynamic>? fallbackPeer;
+          (String, int)? fallbackEndpoint;
           for (final rawPeer in peersRaw) {
             if (rawPeer is! Map) continue;
             final candidate = rawPeer.cast<String, dynamic>();
             final ep = _wgJsonEndpoint(
               (candidate['endpoint'] as String? ?? '').trim(),
             );
-            if (ep != null) {
+            if (ep == null) continue;
+            fallbackPeer ??= candidate;
+            fallbackEndpoint ??= ep;
+            final key = (candidate['publicKey'] as String? ?? '').trim();
+            if (isValidWgKey(key)) {
               peer = candidate;
               parsedEndpoint = ep;
               break;
             }
           }
+          peer ??= fallbackPeer;
+          parsedEndpoint ??= fallbackEndpoint;
         }
         // Build 2222 (rescan 2221 Low A3): a malformed
         // endpoint SKIPS this outbound — it never
@@ -1121,9 +1191,13 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         // defaults (2221 A4); an explicit port must be
         // a real one, exactly like the link authority.
         if (peer == null || parsedEndpoint == null) continue;
-        profile.peerPublicKey = peer['publicKey'] as String? ?? '';
-        profile.preSharedKey = peer['preSharedKey'] as String? ?? '';
-        profile.keepAlive = (peer['keepAlive'] as num?)?.toInt() ?? 0;
+        profile.peerPublicKey = (peer['publicKey'] as String? ?? '').trim();
+        profile.preSharedKey = (peer['preSharedKey'] as String? ?? '').trim();
+        final rawKeepAlive = peer['keepAlive'];
+        if (rawKeepAlive is num && rawKeepAlive != rawKeepAlive.toInt()) {
+          continue;
+        }
+        profile.keepAlive = (rawKeepAlive as num?)?.toInt() ?? 0;
         profile.address = parsedEndpoint.$1;
         profile.port = parsedEndpoint.$2;
         final allowed = peer['allowedIPs'];
@@ -1317,6 +1391,8 @@ Map<String, String> _queryParams(String query) {
     ('udp_over_stream', 'udpOverStream'),
     ('disable_sni', 'disableSni'),
     ('type', 'net'),
+    // Build 2227 (Low A2): vcn alias spelling.
+    ('vcn', 'verifyPeerCertByName'),
   ]) {
     // Build 2225 (Low A1): whitespace-only is
     // empty for the fold (sni=%20&peer=real kept
@@ -1335,13 +1411,24 @@ Map<String, String> _queryParams(String query) {
         : (out[alias] ?? '');
     // Build 2226 (Low A6): an invalid canonical
     // falls back to a valid alias (pin/pbk/sid).
-    final validator = canonical == 'pbk'
-        ? _validRealityPublicKey
-        : canonical == 'sid'
-        ? _validRealityShortId
-        : canonical == 'pinSHA256'
-        ? isValidTlsCertPin
-        : null;
+    // Build 2227 (Low A2): the invalid-canonical
+    // fallback completes — sni/fp/cs/dial/fm/ech/
+    // vcn/insecure. An invalid canonical spelling
+    // (sni=bad/host, fp=banana, insecure=banana)
+    // masked the valid alias beside it.
+    final validator = switch (canonical) {
+      'pbk' => _validRealityPublicKey,
+      'sid' => _validRealityShortId,
+      'pinSHA256' => isValidTlsCertPin,
+      'sni' || 'vcn' => isPlausibleSniHost,
+      'fp' => (String v) => isValidUtlsFingerprint(v) || isValidTlsCertPin(v),
+      'cipherSuites' => isValidCipherSuites,
+      'dialMode' => isValidDialModeShape,
+      'finalMask' || 'final-mask' => isValidFinalMaskShape,
+      'echConfigList' => isValidEchShape,
+      'insecure' || 'allow_insecure' => isValidBoolFlag,
+      _ => null,
+    };
     if (validator != null &&
         value.trim().isNotEmpty &&
         !validator(value.trim()) &&
@@ -1593,6 +1680,21 @@ Profile? _hysteria2(String link) {
   // camelCase, the hyphenated form, and the plain
   // min/max packet names. Carried always; applied only
   // under the geckoPacketSizes setting (singbox_config).
+  // Build 2227 (Low A5): fractional hy2 numerics
+  // refuse — up=10.5 truncated/defaulted before.
+  for (final key in [
+    'up',
+    'down',
+    'geckoMinPacketSize',
+    'gecko-min-packet-size',
+    'minPacketSize',
+    'geckoMaxPacketSize',
+    'gecko-max-packet-size',
+    'maxPacketSize',
+  ]) {
+    final v = (q[key] ?? '').trim();
+    if (v.isNotEmpty && !RegExp(r'^[+-]?\d+$').hasMatch(v)) return null;
+  }
   int geckoSize(String a, String b, String c) =>
       int.tryParse(q[a] ?? q[b] ?? q[c] ?? '') ?? 0;
   p.geckoMinPacketSize = geckoSize(
@@ -1698,21 +1800,35 @@ Profile? _wireguard(String link) {
   // Build 2225 (Low A6): the link host validates
   // like the .conf endpoint — trailing dot, empty
   // zone and host..example dialled nothing.
-  if (a == null || !wgEndpointHostPlausible(a.host)) return null;
+  // Build 2227 (Low A6): URI zone form decodes.
+  if (a == null || !wgEndpointHostPlausible(normalizeZoneHost(a.host))) {
+    return null;
+  }
   final q = _queryParams(a.query);
   final p = Profile(
     id: newProfileId(),
     protocol: Protocol.wireguard,
     name: a.name,
-    address: a.host,
+    address: normalizeZoneHost(a.host),
     port: a.port,
-    secretKey: a.userInfo,
+    secretKey: a.userInfo.trim(),
   );
-  p.peerPublicKey = q['publickey'] ?? q['publicKey'] ?? '';
-  p.preSharedKey = q['presharedkey'] ?? q['preSharedKey'] ?? '';
+  // Build 2227 (Low A3): padded keys trim.
+  p.peerPublicKey = (q['publickey'] ?? q['publicKey'] ?? '').trim();
+  p.preSharedKey = (q['presharedkey'] ?? q['preSharedKey'] ?? '').trim();
   p.localAddress = q['address'] ?? '';
   p.reserved = q['reserved'] ?? '';
+  // Build 2227 (Low A5): a present fractional /
+  // non-integer MTU refuses, never defaults.
+  if ((q['mtu'] ?? '').trim().isNotEmpty &&
+      !RegExp(r'^[+-]?\d+$').hasMatch(q['mtu']!.trim())) {
+    return null;
+  }
   p.mtu = int.tryParse(q['mtu'] ?? '') ?? 1420;
+  if ((q['keepalive'] ?? '').trim().isNotEmpty &&
+      !RegExp(r'^[+-]?\d+$').hasMatch(q['keepalive']!.trim())) {
+    return null;
+  }
   p.keepAlive = int.tryParse(q['keepalive'] ?? '') ?? 0;
   // The .conf's split-tunnel list and DNS (build 2057, audit §6
   // WG .conf divergences): the codec writes them back under
@@ -1785,6 +1901,16 @@ Profile? _tuic(String link) {
   bool truthy(String? v) =>
       v == '1' || v?.toLowerCase() == 'true' || v?.toLowerCase() == 'yes';
   p.zeroRttHandshake = truthy(q['zero_rtt_handshake'] ?? q['zeroRttHandshake']);
+  // Build 2227 (Low A5): a fractional heartbeat
+  // refuses (heartbeat is whole seconds).
+  final rawHeartbeat = (q['heartbeat'] ?? '').trim();
+  final heartbeatNum = rawHeartbeat.endsWith('s')
+      ? rawHeartbeat.substring(0, rawHeartbeat.length - 1)
+      : rawHeartbeat;
+  if (heartbeatNum.isNotEmpty &&
+      !RegExp(r'^[+-]?\d+$').hasMatch(heartbeatNum)) {
+    return null;
+  }
   p.tuicHeartbeat = q['heartbeat'] ?? '';
   p.udpOverStream = truthy(q['udp_over_stream'] ?? q['udpOverStream']);
   p.disableSni = truthy(q['disable_sni'] ?? q['disableSni']);
@@ -1880,6 +2006,11 @@ Profile? _snell(String link) {
     uuidOrPassword: a.userInfo,
   );
   final q = _queryParams(a.query);
+  // Build 2227 (Low A5): version=4.5 refuses.
+  if ((q['version'] ?? '').trim().isNotEmpty &&
+      !RegExp(r'^[+-]?\d+$').hasMatch(q['version']!.trim())) {
+    return null;
+  }
   p.snellVersion = int.tryParse(q['version'] ?? '') ?? 4;
   p.obfs = q['obfs'] ?? '';
   p.obfsPassword = q['obfs-host'] ?? q['obfs_host'] ?? q['obfsHost'] ?? '';
@@ -2446,7 +2577,14 @@ Profile? _ssh(String link) {
     port: a.port,
     sshUser: cut >= 0 ? ui.substring(0, cut) : ui,
     sshPassword: cut >= 0 ? ui.substring(cut + 1) : '',
-    sshHostKeyPin: _queryParams(a.query)['host_key'] ?? '',
+    // Build 2227 (Low A4): pin aliases + trim.
+    sshHostKeyPin: _firstTrimmed([
+      _queryParams(a.query)['host_key'],
+      _queryParams(a.query)['hostKey'],
+      _queryParams(a.query)['host-key'],
+      _queryParams(a.query)['sshHostKeyPin'],
+      _queryParams(a.query)['hostKeyPin'],
+    ]),
     dialMode: _queryParams(a.query)['dialMode'] ?? '',
     finalMask: _queryParams(a.query)['fm'] ?? '',
   );
@@ -2590,6 +2728,14 @@ Profile? _vmess(String link) {
         ? 443
         : _jsonPortStrict(rawVmessPort);
     if (vmessPort == null) return null;
+    // Build 2227 (Low A5): fractional aid refuses.
+    final rawAid = j['aid'];
+    if (rawAid is num && rawAid != rawAid.toInt()) return null;
+    if (rawAid is String &&
+        rawAid.trim().isNotEmpty &&
+        !RegExp(r'^[+-]?\d+$').hasMatch(rawAid.trim())) {
+      return null;
+    }
     final p = Profile(
       id: newProfileId(),
       protocol: Protocol.vmess,
@@ -2607,27 +2753,34 @@ Profile? _vmess(String link) {
       security: (j['tls'] as String? ?? '').trim().toLowerCase(),
       // Build 2226 (Low A2): alias spellings +
       // whitespace trim (sni/fp/pin padded stored).
-      sni: _firstTrimmed([
+      // Build 2227 (Low A2): invalid canonical
+      // falls back to a valid alias (VMess route).
+      sni: _firstValid([
         j['sni'],
         j['peer'],
         j['servername'],
         j['serverName'],
         j['server_name'],
         j['custom_sni'],
-      ]),
+      ], isPlausibleSniHost),
       alpn: j['alpn'] as String? ?? '',
-      fingerprint: _firstTrimmed([j['fp'], j['fingerprint']]),
-      // Build 2223 (Low A6): empty canonical falls
-      // through to its alias, and vice versa.
-      cipherSuites: (j['cipherSuites'] as String? ?? '').isNotEmpty
-          ? j['cipherSuites'] as String
-          : j['cs'] as String? ?? '',
-      dialMode: (j['dialMode'] as String? ?? '').isNotEmpty
-          ? j['dialMode'] as String
-          : j['dial-mode'] as String? ?? '',
-      finalMask: (j['finalMask'] as String? ?? '').isNotEmpty
-          ? j['finalMask'] as String
-          : j['fm'] as String? ?? '',
+      fingerprint: _firstValid([
+        j['fp'],
+        j['fingerprint'],
+      ], isValidUtlsFingerprint),
+      cipherSuites: _firstValid([
+        j['cipherSuites'],
+        j['cs'],
+      ], isValidCipherSuites),
+      dialMode: _firstValid([
+        j['dialMode'],
+        j['dial-mode'],
+      ], isValidDialModeShape),
+      finalMask: _firstValid([
+        j['finalMask'],
+        j['fm'],
+        j['final-mask'],
+      ], isValidFinalMaskShape),
       // VMess aid/scy/ech (build 2057, audit §6 codec drops):
       // the JSON's own fields — `aid` may be a number or a
       // string in the wild, and an absent one is 0, NOT the
@@ -2638,9 +2791,10 @@ Profile? _vmess(String link) {
           ? (j['aid'] as num).toInt()
           : int.tryParse('${j['aid'] ?? ''}') ?? 0,
       scy: j['scy'] as String? ?? '',
-      echConfigList: (j['echConfigList'] as String? ?? '').isNotEmpty
-          ? j['echConfigList'] as String
-          : j['ech'] as String? ?? '',
+      echConfigList: _firstValid([
+        j['echConfigList'],
+        j['ech'],
+      ], isValidEchShape),
     );
     if (p.network == 'grpc') {
       p.serviceName = p.path;
@@ -2661,9 +2815,13 @@ Profile? _vmess(String link) {
     p.flow = j['flow'] as String? ?? '';
     // Build 2149 (diagnosis D3): the vmess JSON's own
     // allowInsecure / insecure are honoured like a link's.
-    final vmessInsecure = j['allowInsecure'] ?? j['insecure'];
-    if (vmessInsecure == true || vmessInsecure == '1' || vmessInsecure == 1) {
-      p.allowInsecure = true;
+    // Build 2227 (Low A2): an invalid canonical
+    // insecure spelling must not mask the alias.
+    for (final v in [j['allowInsecure'], j['insecure'], j['allow_insecure']]) {
+      if (v == true || v == 1 || (v is String && boolFlagValue(v))) {
+        p.allowInsecure = true;
+        break;
+      }
     }
     // TLS certificate pin (build 2047): the vmess JSON carries
     // the core's own field name; a valid value is kept, anything
@@ -2685,17 +2843,25 @@ Profile? _vmess(String link) {
     // into the VMess JSON read back here.
     if (j['extra'] is String) p.xhttpExtra = j['extra'] as String;
     final vmessEd = j['ed'];
+    if (vmessEd is num && vmessEd != vmessEd.toInt()) return null;
     if (vmessEd is num && vmessEd > 0) p.wsEarlyData = vmessEd.toInt();
     if (j['headers'] is String) {
       p.transportHeaders = j['headers'] as String;
     }
     final vmessMux = j['mux'];
     if (vmessMux == 'on' || vmessMux == 'off') p.muxOverride = vmessMux;
-    if (j['vcn'] is String && (j['vcn'] as String).isNotEmpty) {
-      p.verifyPeerCertByName = j['vcn'] as String;
+    final vmessVcn = _firstValid([
+      j['vcn'],
+      j['verifyPeerCertByName'],
+    ], isPlausibleSniHost);
+    if (vmessVcn.isNotEmpty) {
+      p.verifyPeerCertByName = vmessVcn;
       p.allowInsecure = true;
     }
     final vmessMuxConc = j['muxConcurrency'];
+    if (vmessMuxConc is num && vmessMuxConc != vmessMuxConc.toInt()) {
+      return null;
+    }
     if (vmessMuxConc is num && vmessMuxConc > 0) {
       p.muxConcurrency = vmessMuxConc.toInt().clamp(1, 16);
     }

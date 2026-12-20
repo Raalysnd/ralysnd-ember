@@ -716,8 +716,15 @@ class _ModeSwitch extends StatelessWidget {
       return Semantics(
         button: true,
         label: localizeEngineMessage(AppLocalizations.of(context), (m.label)),
+        // Build 2227 (Low B-L4): the tooltip rides
+        // as the hint — excludeSemantics swallowed
+        // the Tooltip node whole; and the CHOSEN
+        // option is selected, not disabled.
+        hint: m.tooltip.isEmpty
+            ? null
+            : localizeEngineMessage(AppLocalizations.of(context), (m.tooltip)),
         selected: chosen,
-        enabled: onSelected != null && !chosen,
+        enabled: onSelected != null,
         onTap: onSelected == null || chosen ? null : () => onSelected(m.value),
         excludeSemantics: true,
         child: child,

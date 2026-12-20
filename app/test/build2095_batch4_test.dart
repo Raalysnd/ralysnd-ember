@@ -96,7 +96,7 @@ void main() {
       // localized now — ARB key emberServersTheLocationDidNot
       // (en preserved: 'The location did not change: {value}').
       expect(dart, contains('emberServersTheLocationDidNot'));
-      expect(dart, contains("onTap: () => _pick('')"));
+      expect(dart, contains("onTap: _picking ? null : () => _pick('')"));
       expect(dart, contains('l.recommendedLocation'));
     });
   });

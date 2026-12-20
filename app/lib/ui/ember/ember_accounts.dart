@@ -2334,233 +2334,419 @@ Future<void> showAddSubscriptionSheet(
               cleartextConfirmedUrls.contains(address);
         }
 
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            18,
-            18,
-            18,
-            18 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (editing
-                        ? AppLocalizations.of(context)
-                              .emberAccountsEditSubscription
-                        : l.addSubscription),
-                  ),
-                  style: Ember.heading,
-                ),
-                const SizedBox(height: 13),
-                TextField(
-                  enabled: !busy,
-                  controller: url,
-                  style: Ember.body,
-                  textDirection: TextDirection.ltr,
-                  keyboardType: TextInputType.url,
-                  decoration: emberField(context, 'https://\u2026'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  enabled: !busy,
-                  controller: name,
-                  style: Ember.body,
-                  decoration: emberField(context, l.subNameHint),
-                ),
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: busy
-                        ? null
-                        : () =>
-                              setSheetState(() => showAdvanced = !showAdvanced),
-                    child: Text(
-                      localizeEngineMessage(
-                        AppLocalizations.of(context),
-                        (showAdvanced
-                            ? AppLocalizations.of(context)
-                                  .emberAccountsAdvancedU25b4
-                            : AppLocalizations.of(context)
-                                  .emberAccountsAdvancedU25be),
-                      ),
-                      style: Ember.caption.copyWith(color: Ember.orange),
-                    ),
-                  ),
-                ),
-                if (showAdvanced) ...[
-                  TextField(
-                    enabled: !busy,
-                    controller: hwid,
-                    style: Ember.body,
-                    textDirection: TextDirection.ltr,
-                    decoration: emberField(
-                      context,
-                      AppLocalizations.of(context)
-                          .emberAccountsDeviceIdHwidOnly,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    enabled: !busy,
-                    controller: fallbackUrl,
-                    style: Ember.body,
-                    textDirection: TextDirection.ltr,
-                    keyboardType: TextInputType.url,
-                    decoration: emberField(
-                      context,
-                      AppLocalizations.of(context)
-                          .emberAccountsFallbackUrlTriedWhen,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    enabled: !busy,
-                    controller: headers,
-                    style: Ember.body,
-                    textDirection: TextDirection.ltr,
-                    keyboardType: TextInputType.multiline,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: emberField(
-                      context,
-                      AppLocalizations.of(context)
-                          .emberAccountsExtraHeadersOnePer,
-                    ),
-                  ),
-                  TextField(
-                    enabled: !busy,
-                    controller: certPin,
-                    style: Ember.body,
-                    textDirection: TextDirection.ltr,
-                    decoration: emberField(
-                      context,
-                      AppLocalizations.of(context)
-                          .emberAccountsCertificatePinSha256,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  // Build 2105 (provider DNS): a DoH URL or a
-                  // resolver address; used only while the
-                  // Provider DNS switch (Settings) is on.
-                  TextField(
-                    enabled: !busy,
-                    controller: dns,
-                    style: Ember.body,
-                    textDirection: TextDirection.ltr,
-                    keyboardType: TextInputType.url,
-                    decoration: emberField(
-                      context,
-                      AppLocalizations.of(context)
-                          .emberAccountsProviderDnsForThis,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                if (errorText != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: Ember.red.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Ember.red.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Text(
-                      localizeEngineMessage(
-                        AppLocalizations.of(context),
-                        (errorText!),
-                      ),
-                      style: Ember.caption.copyWith(color: Ember.text),
-                    ),
-                  ),
-                ],
-                if (offeredPin != null) ...[
-                  const SizedBox(height: 10),
+        // Build 2227 (Low B-L7): dismissal blocks
+        // while the add/update fetch runs — a swipe
+        // or back mid-fetch orphaned the result.
+        return PopScope(
+          canPop: !busy,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              18,
+              18,
+              18 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
                     localizeEngineMessage(
                       AppLocalizations.of(context),
-                      (AppLocalizations.of(context)
-                          .emberAccountsCertificateSha256(
-                            (offeredPin).toString(),
-                          )),
+                      (editing
+                          ? AppLocalizations.of(context)
+                                .emberAccountsEditSubscription
+                          : l.addSubscription),
                     ),
-                    style: Ember.caption,
-                    textDirection: TextDirection.ltr,
+                    style: Ember.heading,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 13),
+                  TextField(
+                    enabled: !busy,
+                    controller: url,
+                    style: Ember.body,
+                    textDirection: TextDirection.ltr,
+                    keyboardType: TextInputType.url,
+                    decoration: emberField(context, 'https://\u2026'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    enabled: !busy,
+                    controller: name,
+                    style: Ember.body,
+                    decoration: emberField(context, l.subNameHint),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setSheetState(
+                              () => showAdvanced = !showAdvanced,
+                            ),
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (showAdvanced
+                              ? AppLocalizations.of(context)
+                                    .emberAccountsAdvancedU25b4
+                              : AppLocalizations.of(context)
+                                    .emberAccountsAdvancedU25be),
+                        ),
+                        // Build 2227 (Low B-L2): disabled dims.
+                        style: Ember.caption.copyWith(
+                          color: busy
+                              ? Ember.orange.withValues(alpha: 0.45)
+                              : Ember.orange,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (showAdvanced) ...[
+                    TextField(
+                      enabled: !busy,
+                      controller: hwid,
+                      style: Ember.body,
+                      textDirection: TextDirection.ltr,
+                      decoration: emberField(
+                        context,
+                        AppLocalizations.of(context)
+                            .emberAccountsDeviceIdHwidOnly,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      enabled: !busy,
+                      controller: fallbackUrl,
+                      style: Ember.body,
+                      textDirection: TextDirection.ltr,
+                      keyboardType: TextInputType.url,
+                      decoration: emberField(
+                        context,
+                        AppLocalizations.of(context)
+                            .emberAccountsFallbackUrlTriedWhen,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      enabled: !busy,
+                      controller: headers,
+                      style: Ember.body,
+                      textDirection: TextDirection.ltr,
+                      keyboardType: TextInputType.multiline,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: emberField(
+                        context,
+                        AppLocalizations.of(context)
+                            .emberAccountsExtraHeadersOnePer,
+                      ),
+                    ),
+                    TextField(
+                      enabled: !busy,
+                      controller: certPin,
+                      style: Ember.body,
+                      textDirection: TextDirection.ltr,
+                      decoration: emberField(
+                        context,
+                        AppLocalizations.of(context)
+                            .emberAccountsCertificatePinSha256,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    // Build 2105 (provider DNS): a DoH URL or a
+                    // resolver address; used only while the
+                    // Provider DNS switch (Settings) is on.
+                    TextField(
+                      enabled: !busy,
+                      controller: dns,
+                      style: Ember.body,
+                      textDirection: TextDirection.ltr,
+                      keyboardType: TextInputType.url,
+                      decoration: emberField(
+                        context,
+                        AppLocalizations.of(context)
+                            .emberAccountsProviderDnsForThis,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  if (errorText != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(
+                        color: Ember.red.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Ember.red.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (errorText!),
+                        ),
+                        style: Ember.caption.copyWith(color: Ember.text),
+                      ),
+                    ),
+                  ],
+                  if (offeredPin != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberAccountsCertificateSha256(
+                              (offeredPin).toString(),
+                            )),
+                      ),
+                      style: Ember.caption,
+                      textDirection: TextDirection.ltr,
+                    ),
+                    const SizedBox(height: 8),
+                    EmberButton(
+                      label: busy
+                          ? l.working
+                          : AppLocalizations.of(context)
+                                .emberAccountsTrustThisCertificateAnd,
+                      icon: Icons.verified_user_rounded,
+                      onTap: busy
+                          ? null
+                          : () async {
+                              final parsedHeaders = readHeaders();
+                              if (parsedHeaders == null) return;
+                              // Build 2206 (rescan B5): the URL
+                              // may have been edited since the
+                              // submit-time confirm — a different
+                              // http address needs its own
+                              // confirm before the pin retry.
+                              // Build 2207 (rescan LB-1): the
+                              // fallback field is read fresh
+                              // here too — an http fallback
+                              // edited in since submit needs
+                              // its own confirm, exactly like
+                              // an edited primary.
+                              if (!await confirmCleartextFor([
+                                url.text,
+                                fallbackUrl.text,
+                              ])) {
+                                return;
+                              }
+                              // Build 2220 (rescan 2219 Low B1):
+                              // the confirm await can outlive
+                              // the sheet.
+                              if (!sheetContext.mounted) return;
+                              setSheetState(() => busy = true);
+                              try {
+                                if (editing) {
+                                  await xray.editSubscription(
+                                    existing,
+                                    name: name.text.trim(),
+                                    url: url.text.trim(),
+                                    certPin: offeredPin!,
+                                    hwid: hwid.text.trim(),
+                                    fallbackUrl: fallbackUrl.text.trim(),
+                                    dns: dns.text.trim(),
+                                    customHeaders: parsedHeaders,
+                                    // Build 2206 (rescan B5): the
+                                    // confirm covers exactly the
+                                    // address it was given for.
+                                    allowCleartext: cleartextAllowedFor(
+                                      url.text,
+                                    ),
+                                    allowCleartextFallback: cleartextAllowedFor(
+                                      fallbackUrl.text,
+                                    ),
+                                  );
+                                } else {
+                                  await xray.addSubscription(
+                                    url.text.trim(),
+                                    name: name.text.trim(),
+                                    certPin: offeredPin!,
+                                    hwid: hwid.text.trim(),
+                                    fallbackUrl: fallbackUrl.text.trim(),
+                                    dns: dns.text.trim(),
+                                    customHeaders: parsedHeaders,
+                                    allowCleartext: cleartextAllowedFor(
+                                      url.text,
+                                    ),
+                                    allowCleartextFallback: cleartextAllowedFor(
+                                      fallbackUrl.text,
+                                    ),
+                                  );
+                                }
+                                if (sheetContext.mounted) {
+                                  Navigator.of(sheetContext).pop();
+                                }
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        localizeEngineMessage(
+                                          AppLocalizations.of(context),
+                                          (editing
+                                              ? AppLocalizations.of(
+                                                  context,
+                                                ).emberAccountsSubscriptionUpdated
+                                              : l.subAdded),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              } catch (e) {
+                                if (sheetContext.mounted) {
+                                  setSheetState(() {
+                                    busy = false;
+                                    errorText = subFailureText2159(
+                                      e,
+                                      resilient:
+                                          xray.settings.subResilientDownload,
+                                      fallback: l.subUpdateFailed,
+                                      host:
+                                          Uri.tryParse(url.text.trim())?.host ??
+                                          '',
+                                    );
+                                    offeredPin =
+                                        e is SubFetchException &&
+                                            e.kind ==
+                                                SubFetchErrorKind.certificate
+                                        ? e.certSha256
+                                        : null;
+                                  });
+                                }
+                              }
+                            },
+                    ),
+                  ],
+                  if (!editing) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberAccountsFreeVerifiedPoolsV2go),
+                      ),
+                      style: Ember.heading,
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberAccountsPublicConfigsTheV2go),
+                      ),
+                      style: Ember.caption,
+                    ),
+                    const SizedBox(height: 9),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: [
+                        for (final preset in v2goPresets)
+                          EmberChip(
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (preset.name.replaceFirst(
+                                AppLocalizations.of(context)
+                                    .emberAccountsV2goU2014,
+                                '',
+                              )),
+                            ),
+                            // Build 2225 (Low B1): busy dims
+                            // + announces disabled (2224
+                            // EmberChip rule).
+                            enabled: !busy,
+                            onTap: busy
+                                ? null
+                                : () => setSheetState(() {
+                                    url.text = preset.url;
+                                    name.text = preset.name;
+                                  }),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
                   EmberButton(
                     label: busy
                         ? l.working
-                        : AppLocalizations.of(context)
-                              .emberAccountsTrustThisCertificateAnd,
-                    icon: Icons.verified_user_rounded,
+                        : editing
+                        ? AppLocalizations.of(context).emberAccountsSaveChanges
+                        : l.addSubscription,
+                    icon: Icons.add_rounded,
                     onTap: busy
                         ? null
                         : () async {
+                            // Build 2098 (post-2097 audit L21):
+                            // an empty URL used to submit as a
+                            // silent no-op — the tap looked dead.
+                            if (url.text.trim().isEmpty) {
+                              setSheetState(
+                                () =>
+                                    errorText = AppLocalizations.of(context)
+                                        .emberAccountsEnterTheSubscriptionUrl,
+                              );
+                              return;
+                            }
                             final parsedHeaders = readHeaders();
                             if (parsedHeaders == null) return;
-                            // Build 2206 (rescan B5): the URL
-                            // may have been edited since the
-                            // submit-time confirm — a different
-                            // http address needs its own
-                            // confirm before the pin retry.
-                            // Build 2207 (rescan LB-1): the
-                            // fallback field is read fresh
-                            // here too — an http fallback
-                            // edited in since submit needs
-                            // its own confirm, exactly like
-                            // an edited primary.
+                            // Build 2095 (audit 5-6): cleartext
+                            // needs the explicit opt-in first.
+                            // Build 2207 (rescan LB-1): primary
+                            // AND fallback http addresses each
+                            // get their own exact-address
+                            // confirm (2206 B5 bound the
+                            // primary only).
                             if (!await confirmCleartextFor([
                               url.text,
                               fallbackUrl.text,
                             ])) {
                               return;
                             }
-                            // Build 2220 (rescan 2219 Low B1):
-                            // the confirm await can outlive
-                            // the sheet.
+                            final allowCleartext = cleartextAllowedFor(
+                              url.text,
+                            );
+                            final allowCleartextFallback = cleartextAllowedFor(
+                              fallbackUrl.text,
+                            );
+                            // Build 2220 (Low B1): see above.
                             if (!sheetContext.mounted) return;
-                            setSheetState(() => busy = true);
+                            setSheetState(() {
+                              busy = true;
+                              errorText = null;
+                              offeredPin = null;
+                            });
                             try {
                               if (editing) {
                                 await xray.editSubscription(
                                   existing,
                                   name: name.text.trim(),
                                   url: url.text.trim(),
-                                  certPin: offeredPin!,
+                                  certPin: certPin.text.trim(),
                                   hwid: hwid.text.trim(),
                                   fallbackUrl: fallbackUrl.text.trim(),
                                   dns: dns.text.trim(),
                                   customHeaders: parsedHeaders,
-                                  // Build 2206 (rescan B5): the
-                                  // confirm covers exactly the
-                                  // address it was given for.
-                                  allowCleartext: cleartextAllowedFor(url.text),
-                                  allowCleartextFallback: cleartextAllowedFor(
-                                    fallbackUrl.text,
-                                  ),
+                                  allowCleartext: allowCleartext,
+                                  allowCleartextFallback:
+                                      allowCleartextFallback,
                                 );
                               } else {
                                 await xray.addSubscription(
                                   url.text.trim(),
                                   name: name.text.trim(),
-                                  certPin: offeredPin!,
+                                  certPin: certPin.text.trim(),
                                   hwid: hwid.text.trim(),
                                   fallbackUrl: fallbackUrl.text.trim(),
                                   dns: dns.text.trim(),
                                   customHeaders: parsedHeaders,
-                                  allowCleartext: cleartextAllowedFor(url.text),
-                                  allowCleartextFallback: cleartextAllowedFor(
-                                    fallbackUrl.text,
-                                  ),
+                                  allowCleartext: allowCleartext,
+                                  allowCleartextFallback:
+                                      allowCleartextFallback,
                                 );
                               }
                               if (sheetContext.mounted) {
@@ -2586,6 +2772,9 @@ Future<void> showAddSubscriptionSheet(
                               if (sheetContext.mounted) {
                                 setSheetState(() {
                                   busy = false;
+                                  // Build 2050 (audit C-2): the
+                                  // fetcher's specific words, in the
+                                  // sheet — never a generic failure.
                                   errorText = subFailureText2159(
                                     e,
                                     resilient:
@@ -2607,173 +2796,7 @@ Future<void> showAddSubscriptionSheet(
                           },
                   ),
                 ],
-                if (!editing) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    localizeEngineMessage(
-                      AppLocalizations.of(context),
-                      (AppLocalizations.of(context)
-                          .emberAccountsFreeVerifiedPoolsV2go),
-                    ),
-                    style: Ember.heading,
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    localizeEngineMessage(
-                      AppLocalizations.of(context),
-                      (AppLocalizations.of(context)
-                          .emberAccountsPublicConfigsTheV2go),
-                    ),
-                    style: Ember.caption,
-                  ),
-                  const SizedBox(height: 9),
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: [
-                      for (final preset in v2goPresets)
-                        EmberChip(
-                          label: localizeEngineMessage(
-                            AppLocalizations.of(context),
-                            (preset.name.replaceFirst(
-                              AppLocalizations.of(context)
-                                  .emberAccountsV2goU2014,
-                              '',
-                            )),
-                          ),
-                          // Build 2225 (Low B1): busy dims
-                          // + announces disabled (2224
-                          // EmberChip rule).
-                          enabled: !busy,
-                          onTap: busy
-                              ? null
-                              : () => setSheetState(() {
-                                  url.text = preset.url;
-                                  name.text = preset.name;
-                                }),
-                        ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 14),
-                EmberButton(
-                  label: busy
-                      ? l.working
-                      : editing
-                      ? AppLocalizations.of(context).emberAccountsSaveChanges
-                      : l.addSubscription,
-                  icon: Icons.add_rounded,
-                  onTap: busy
-                      ? null
-                      : () async {
-                          // Build 2098 (post-2097 audit L21):
-                          // an empty URL used to submit as a
-                          // silent no-op — the tap looked dead.
-                          if (url.text.trim().isEmpty) {
-                            setSheetState(
-                              () =>
-                                  errorText = AppLocalizations.of(context)
-                                      .emberAccountsEnterTheSubscriptionUrl,
-                            );
-                            return;
-                          }
-                          final parsedHeaders = readHeaders();
-                          if (parsedHeaders == null) return;
-                          // Build 2095 (audit 5-6): cleartext
-                          // needs the explicit opt-in first.
-                          // Build 2207 (rescan LB-1): primary
-                          // AND fallback http addresses each
-                          // get their own exact-address
-                          // confirm (2206 B5 bound the
-                          // primary only).
-                          if (!await confirmCleartextFor([
-                            url.text,
-                            fallbackUrl.text,
-                          ])) {
-                            return;
-                          }
-                          final allowCleartext = cleartextAllowedFor(url.text);
-                          final allowCleartextFallback = cleartextAllowedFor(
-                            fallbackUrl.text,
-                          );
-                          // Build 2220 (Low B1): see above.
-                          if (!sheetContext.mounted) return;
-                          setSheetState(() {
-                            busy = true;
-                            errorText = null;
-                            offeredPin = null;
-                          });
-                          try {
-                            if (editing) {
-                              await xray.editSubscription(
-                                existing,
-                                name: name.text.trim(),
-                                url: url.text.trim(),
-                                certPin: certPin.text.trim(),
-                                hwid: hwid.text.trim(),
-                                fallbackUrl: fallbackUrl.text.trim(),
-                                dns: dns.text.trim(),
-                                customHeaders: parsedHeaders,
-                                allowCleartext: allowCleartext,
-                                allowCleartextFallback: allowCleartextFallback,
-                              );
-                            } else {
-                              await xray.addSubscription(
-                                url.text.trim(),
-                                name: name.text.trim(),
-                                certPin: certPin.text.trim(),
-                                hwid: hwid.text.trim(),
-                                fallbackUrl: fallbackUrl.text.trim(),
-                                dns: dns.text.trim(),
-                                customHeaders: parsedHeaders,
-                                allowCleartext: allowCleartext,
-                                allowCleartextFallback: allowCleartextFallback,
-                              );
-                            }
-                            if (sheetContext.mounted) {
-                              Navigator.of(sheetContext).pop();
-                            }
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    localizeEngineMessage(
-                                      AppLocalizations.of(context),
-                                      (editing
-                                          ? AppLocalizations.of(
-                                              context,
-                                            ).emberAccountsSubscriptionUpdated
-                                          : l.subAdded),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            if (sheetContext.mounted) {
-                              setSheetState(() {
-                                busy = false;
-                                // Build 2050 (audit C-2): the
-                                // fetcher's specific words, in the
-                                // sheet — never a generic failure.
-                                errorText = subFailureText2159(
-                                  e,
-                                  resilient: xray.settings.subResilientDownload,
-                                  fallback: l.subUpdateFailed,
-                                  host:
-                                      Uri.tryParse(url.text.trim())?.host ?? '',
-                                );
-                                offeredPin =
-                                    e is SubFetchException &&
-                                        e.kind == SubFetchErrorKind.certificate
-                                    ? e.certSha256
-                                    : null;
-                              });
-                            }
-                          }
-                        },
-                ),
-              ],
+              ),
             ),
           ),
         );

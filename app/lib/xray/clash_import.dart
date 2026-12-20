@@ -107,6 +107,21 @@ int? _strictPort(Object? v) {
 
 bool _portPresent(Object? v) => v != null && !(v is String && v.trim().isEmpty);
 
+/// Build 2227 (Low A5): a present fractional /
+/// non-integer numeric refuses the entry — aid,
+/// mtu, hy2 bandwidth, snell version and tuic
+/// heartbeat truncated silently before.
+bool _fractionalPresent(Object? v) {
+  if (v is num) return v != v.toInt();
+  if (v is String) {
+    // A fractional numeric head ('1.5', '10.5 Mbps')
+    // refuses; an absurd integer digit run and a
+    // unit suffix ride the existing clamps.
+    return RegExp(r'^\s*[+-]?(?:\d+\.\d*|\.\d+)').hasMatch(v);
+  }
+  return false;
+}
+
 bool _validPbk(String v) {
   if (v.isEmpty) return false;
   try {
@@ -241,12 +256,13 @@ String _clashEch(Map<String, dynamic> e) {
     final m = ech.cast<String, dynamic>();
     if (m['enable'] == false) return '';
     final config = _s(m, 'config');
-    if (config.isNotEmpty) return config;
+    if (config.isNotEmpty && isValidEchShape(config)) return config;
     // Build 2223 (Low A6): an empty config falls
     // through to the flat alias spellings.
   }
-  final flat = _s(e, 'echConfigList');
-  return flat.isNotEmpty ? flat : _s(e, 'ech');
+  // Build 2227 (Low A2): invalid canonical ech
+  // falls back to a valid alias.
+  return _firstValidClash(e, ['echConfigList', 'ech'], isValidEchShape);
 }
 
 /// Build 2223 (rescan 2222 Low A4): the SNI under
@@ -255,11 +271,15 @@ String _clashEch(Map<String, dynamic> e) {
 /// the other name imported with no SNI.
 String _clashSni(Map<String, dynamic> e) {
   // Build 2226 (Low A7): every serverName spelling.
-  for (final k in ['sni', 'servername', 'serverName', 'server-name', 'peer']) {
-    final v = _s(e, k);
-    if (v.isNotEmpty) return v;
-  }
-  return '';
+  // Build 2227 (Low A2): an invalid canonical
+  // falls back to a valid alias.
+  return _firstValidClash(e, [
+    'sni',
+    'servername',
+    'serverName',
+    'server-name',
+    'peer',
+  ], isPlausibleSniHost);
 }
 
 /// One Clash proxy entry → a profile, or null when the
@@ -311,6 +331,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
     case 'vmess':
       final p = base(Protocol.vmess);
       p.uuidOrPassword = _s(e, 'uuid');
+      if (_fractionalPresent(e['alterId'])) return null;
       p.aid = _i(e, 'alterId');
       p.scy = _s(e, 'cipher');
       if (e['tls'] == true) p.security = 'tls';
@@ -323,6 +344,15 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       final p = base(Protocol.vless);
       p.uuidOrPassword = _s(e, 'uuid');
       p.flow = _s(e, 'flow');
+      final clashVcn = _firstValidClash(e, [
+        'vcn',
+        'verifyPeerCertByName',
+        'verify-peer-cert-by-name',
+      ], isPlausibleSniHost);
+      if (clashVcn.isNotEmpty) {
+        p.verifyPeerCertByName = clashVcn;
+        p.allowInsecure = true;
+      }
       final reality = e['reality-opts'];
       if (reality is Map) {
         final m = reality.cast<String, dynamic>();
@@ -337,9 +367,10 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
           'shortId',
           'sid',
         ], _validSid);
-        final rfp = _s(m, 'fingerprint').isNotEmpty
-            ? _s(m, 'fingerprint')
-            : _s(m, 'fp');
+        final rfp = _firstValidClash(m, [
+          'fingerprint',
+          'fp',
+        ], isValidUtlsFingerprint);
         if (rfp.isNotEmpty) p.fingerprint = rfp;
       } else if (e['tls'] == true) {
         p.security = 'tls';
@@ -353,7 +384,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       final p = base(Protocol.trojan);
       p.uuidOrPassword = _c(e, 'password');
       p.security = 'tls';
-      p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
+      p.sni = _clashSni(e);
       p.alpn = _joinList(e['alpn']);
       p.echConfigList = _clashEch(e);
       _applyClashTransport(p, e);
@@ -364,6 +395,9 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.uuidOrPassword = _c(e, 'password');
       p.obfs = _s(e, 'obfs');
       p.obfsPassword = _c(e, 'obfs-password');
+      if (_fractionalPresent(e['up']) || _fractionalPresent(e['down'])) {
+        return null;
+      }
       p.upMbps = _mbps(e['up']);
       p.downMbps = _mbps(e['down']);
       // Build 2095 (audit 3.4): the hopping port list is
@@ -394,7 +428,14 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.disableSni = e['disable-sni'] == true;
       p.zeroRttHandshake = e['reduce-rtt'] == true;
       p.udpOverStream = e['udp-over-stream'] == true;
-      final heartbeat = _s(e, 'heartbeat-interval');
+      final heartbeatRaw = _s(e, 'heartbeat-interval');
+      final heartbeatNum = heartbeatRaw.endsWith('s')
+          ? heartbeatRaw.substring(0, heartbeatRaw.length - 1)
+          : heartbeatRaw;
+      if (heartbeatNum.isNotEmpty && int.tryParse(heartbeatNum) == null) {
+        return null;
+      }
+      final heartbeat = heartbeatRaw;
       if (heartbeat.isNotEmpty) {
         p.tuicHeartbeat = heartbeat.endsWith('s') ? heartbeat : '${heartbeat}s';
       }
@@ -407,10 +448,13 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       if (_portPresent(e['port']) && _strictPort(e['port']) == null) {
         return null;
       }
+      if (_fractionalPresent(e['mtu'])) return null;
       final p = base(Protocol.wireguard);
-      p.secretKey = _c(e, 'private-key');
+      // Build 2227 (Low A3): padded WG keys trim
+      // (base64 keys carry no edge spaces).
+      p.secretKey = _c(e, 'private-key').trim();
       p.peerPublicKey = _s(e, 'public-key');
-      p.preSharedKey = _c(e, 'pre-shared-key');
+      p.preSharedKey = _c(e, 'pre-shared-key').trim();
       // Build 2223 (rescan 2222 Low A5): mihomo's
       // peers[] shape — server/port/public-key/
       // pre-shared-key/allowed-ips/keepalive ride
@@ -422,23 +466,35 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       Map<String, dynamic>? wgPeer;
       final peersRaw = e['peers'];
       if (peersRaw is List) {
+        // Build 2226 (Low A9): first FULLY valid
+        // peer wins — an invalid first peer masked
+        // a valid later one.
+        // Build 2227 (Low A3): COMPLETE means a
+        // valid public key too (top-level or the
+        // peer's own) — an endpoint-only first peer
+        // masked a complete later one. No complete
+        // peer: first usable rides.
+        Map<String, dynamic>? fallbackPeer;
         for (final raw in peersRaw) {
           if (raw is! Map) continue;
           final m = raw.cast<String, dynamic>();
-          // Build 2226 (Low A9): first FULLY valid
-          // peer wins — an invalid first peer masked
-          // a valid later one.
-          final peerServer = _s(m, 'server');
+          final peerServer = normalizeZoneHost(_s(m, 'server'));
           final serverOk = p.address.isNotEmpty
               ? (peerServer.isEmpty || wgEndpointHostPlausible(peerServer))
               : wgEndpointHostPlausible(peerServer);
           final portOk =
               !_portPresent(m['port']) || _strictPort(m['port']) != null;
-          if (serverOk && portOk) {
+          if (!serverOk || !portOk) continue;
+          fallbackPeer ??= m;
+          final peerKey = _s(m, 'public-key').isNotEmpty
+              ? _s(m, 'public-key')
+              : _s(m, 'publicKey');
+          if (isValidWgKey(p.peerPublicKey) || isValidWgKey(peerKey)) {
             wgPeer = m;
             break;
           }
         }
+        wgPeer ??= fallbackPeer;
       }
       if (wgPeer != null) {
         if (p.address.isEmpty) p.address = _s(wgPeer, 'server');
@@ -451,7 +507,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
               : _s(wgPeer, 'publicKey');
         }
         if (p.preSharedKey.isEmpty) {
-          p.preSharedKey = _c(wgPeer, 'pre-shared-key');
+          p.preSharedKey = _c(wgPeer, 'pre-shared-key').trim();
         }
       }
       final ip = _s(e, 'ip');
@@ -494,6 +550,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
     case 'snell':
       final p = base(Protocol.snell);
       p.uuidOrPassword = _c(e, 'psk');
+      if (_fractionalPresent(e['version'])) return null;
       p.snellVersion = _i(e, 'version', 4);
       final obfs = e['obfs-opts'];
       if (obfs is Map) {
@@ -559,7 +616,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.username = _c(e, 'username');
       p.uuidOrPassword = _c(e, 'password');
       p.security = 'tls';
-      p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
+      p.sni = _clashSni(e);
       if (e['skip-cert-verify'] == true) p.allowInsecure = true;
       final opts = <String, dynamic>{
         if (e['quic'] == true) 'quic': true,
@@ -586,7 +643,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       final p = base(Protocol.anytls);
       p.uuidOrPassword = _c(e, 'password');
       p.security = 'tls';
-      p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
+      p.sni = _clashSni(e);
       p.alpn = _joinList(e['alpn']);
       p.echConfigList = _clashEch(e);
       return p;
@@ -595,7 +652,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.username = _c(e, 'username');
       p.uuidOrPassword = _c(e, 'password');
       p.security = 'tls';
-      p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
+      p.sni = _clashSni(e);
       p.alpn = _joinList(e['alpn']);
       p.echConfigList = _clashEch(e);
       return p;
@@ -607,7 +664,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.sshPrivateKeyPassphrase = _c(e, 'private-key-passphrase');
       final hostKeys = e['host-key'];
       if (hostKeys is List && hostKeys.isNotEmpty) {
-        p.sshHostKeyPin = hostKeys.first.toString();
+        p.sshHostKeyPin = hostKeys.first.toString().trim();
       } else {
         p.sshHostKeyPin = _s(e, 'host-key');
       }
@@ -680,19 +737,24 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // is not a host; a WireGuard server validates
   // like the .conf endpoint (trailing dot, empty
   // zone, host..example refuse).
-  if (p.address.contains('/') || p.address.contains(RegExp(r'\s'))) {
-    return null;
-  }
-  if (p.protocol == Protocol.wireguard && !wgEndpointHostPlausible(p.address)) {
+  // Build 2227 (Low A1): host plausibility on
+  // every Clash type, not only WireGuard.
+  p.address = normalizeZoneHost(p.address.trim());
+  if (p.address.isNotEmpty &&
+      !wgEndpointHostPlausible(unbracketedHost(p.address))) {
     return null;
   }
   // client-fingerprint is set by panels for every TLS
   // type; the raw mapping never read it, so every
   // Clash-imported TLS profile fell back to the core
   // default where the panel intended a pinned one.
-  final fp = _s(e, 'client-fingerprint').isNotEmpty
-      ? _s(e, 'client-fingerprint')
-      : _s(e, 'fp');
+  // Build 2227 (Low A2): invalid canonical fp
+  // falls back to a valid alias.
+  final fp = _firstValidClash(e, [
+    'client-fingerprint',
+    'fp',
+    'fingerprint',
+  ], (v) => isValidUtlsFingerprint(v) || isValidTlsCertPin(v));
   if (fp.isNotEmpty && !isValidTlsCertPin(fp)) p.fingerprint = fp;
   // Build 2226 (Low A7): pin aliases cross-type.
   if (p.tlsCertPin.isEmpty) {
@@ -705,9 +767,11 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // Build 2223 (Low A9): cipher suites cross-type
   // like the fingerprint — a hy2/socks/http entry
   // carrying cs dropped it whole.
-  final cs = _s(e, 'cipher-suites').isNotEmpty
-      ? _s(e, 'cipher-suites')
-      : _s(e, 'cs');
+  final cs = _firstValidClash(e, [
+    'cipher-suites',
+    'cipherSuites',
+    'cs',
+  ], isValidCipherSuites);
   if (cs.isNotEmpty) p.cipherSuites = cs;
   // Build 2210: dialMode exact text (Decoy222.<domain> /
   // oob.0 / ttl.10), under the camelCase name the link
@@ -719,12 +783,20 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // it, not only the stream types.
   // Build 2223 (Low A6): an EMPTY canonical falls
   // through to the alias spelling.
+  // Build 2227 (Low A2): invalid canonical
+  // dialMode falls back to a valid alias; exact
+  // text otherwise (never trimmed).
+  String? firstDial;
   for (final rawDialMode in [e['dialMode'], e['dial-mode']]) {
     if (rawDialMode is String && rawDialMode.isNotEmpty) {
-      p.dialMode = rawDialMode;
-      break;
+      firstDial ??= rawDialMode;
+      if (isValidDialModeShape(rawDialMode)) {
+        firstDial = rawDialMode;
+        break;
+      }
     }
   }
+  if (firstDial != null) p.dialMode = firstDial;
   // Build 2217 (rescan 2216 Low A2): fm / finalMask /
   // final-mask import cross-type like dialMode — a Clash
   // entry carrying the mask (string JSON, or the map/list
@@ -733,17 +805,28 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // text the model field carries everywhere else.
   // Build 2223 (Low A6): empty fm falls through to
   // finalMask / final-mask (string or YAML shape).
+  // Build 2227 (Low A2): invalid canonical fm
+  // falls back to a valid alias (map/list YAML
+  // shapes are valid by construction).
+  String? firstFm;
   for (final rawFm in [e['fm'], e['finalMask'], e['final-mask']]) {
+    final String? candidate;
     if (rawFm is String && rawFm.isNotEmpty) {
-      p.finalMask = rawFm;
-      break;
-    }
-    if ((rawFm is Map && rawFm.isNotEmpty) ||
+      candidate = rawFm;
+    } else if ((rawFm is Map && rawFm.isNotEmpty) ||
         (rawFm is List && rawFm.isNotEmpty)) {
-      p.finalMask = jsonEncode(rawFm);
+      candidate = jsonEncode(rawFm);
+    } else {
+      candidate = null;
+    }
+    if (candidate == null) continue;
+    firstFm ??= candidate;
+    if (isValidFinalMaskShape(candidate)) {
+      firstFm = candidate;
       break;
     }
   }
+  if (firstFm != null) p.finalMask = firstFm;
   // Build 2198 (2197 audit, Clash field loss):
   // skip-cert-verify is set by panels for every TLS
   // type; only the TrustTunnel branch read it, so a
@@ -751,7 +834,21 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // entry imported with full verification and could
   // never connect. TUIC's flag rides its own field
   // (the sidecar emitter reads tuicAllowInsecure).
-  if (e['skip-cert-verify'] == true) {
+  // Build 2227 (Low A2): insecure spellings — an
+  // invalid canonical must not mask a valid alias.
+  var clashInsecure = false;
+  for (final v in [
+    e['skip-cert-verify'],
+    e['allowInsecure'],
+    e['insecure'],
+    e['allow_insecure'],
+  ]) {
+    if (v == true || v == 1 || (v is String && boolFlagValue(v))) {
+      clashInsecure = true;
+      break;
+    }
+  }
+  if (clashInsecure) {
     p.allowInsecure = true;
     if (p.protocol == Protocol.tuic) p.tuicAllowInsecure = true;
   }

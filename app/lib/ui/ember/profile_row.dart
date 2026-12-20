@@ -468,7 +468,12 @@ class DenseProfileRow extends StatelessWidget {
         children: [
           Semantics(
             button: true,
-            selected: selected || (multiSelect && checked),
+            // Build 2227 (Low B-L6): multi-select
+            // checked is its own state — folding it
+            // into selected conflated batch-check
+            // with the active profile.
+            selected: multiSelect ? checked : selected,
+            checked: multiSelect ? checked : null,
             excludeSemantics: true,
             onTap: selectTap,
             // Round-3 (scan 92): long-press multi-select

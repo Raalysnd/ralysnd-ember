@@ -157,10 +157,18 @@ object CrashLog {
         val key = (if (ignoreCase) "i|" else "s|") + pattern
         return synchronized(rxCache) {
             rxCache.getOrPut(key) {
+                // Build 2227 (rescan 2226 HIGH C): the
+                // plain branch called itself —
+                // itself — so every non-ignoreCase
+                // pattern recursed until the stack
+                // died and scrub was dead on arrival
+                // (the first call is the long-run cap).
+                // Compile directly; a host test now
+                // executes scrub (CrashLogScrubTest).
                 if (ignoreCase) {
                     Regex(pattern, RegexOption.IGNORE_CASE)
                 } else {
-                    rx(pattern)
+                    Regex(pattern)
                 }
             }
         }
@@ -220,15 +228,17 @@ object CrashLog {
         if (!text.contains('[') && !text.contains('{')) return text
         val out = StringBuilder()
         var i = 0
-        while (i < text.length) {
-            val m = prefix.find(text, i) ?: break
-            val valueAt = m.range.last + 1
-            out.append(text.substring(i, valueAt))
-            out.append("<redacted>")
-            var depth = 0
+        // Balanced scan from [from]; returns the index
+        // just past the matching close, or -1 when
+        // unbalanced/mismatched. Build 2227 (Medium
+        // C): no 8 KB bound, no line-end stop — a
+        // multiline unbalanced or >8 KB value leaked
+        // its tail; the scan is linear unbounded and
+        // fails closed to the end. Dart mirror.
+        fun scanBalanced(from: Int): Int {
+            val stack = ArrayDeque<Char>()
             var quote = 0.toChar()
-            var j = valueAt
-            var closed = false
+            var j = from
             while (j < text.length) {
                 val c = text[j]
                 if (quote != 0.toChar()) {
@@ -240,27 +250,74 @@ object CrashLog {
                 } else if (c == '"' || c == '\'') {
                     quote = c
                 } else if (c == '[' || c == '{') {
-                    depth++
+                    stack.addLast(c)
                 } else if (c == ']' || c == '}') {
-                    depth--
-                    if (depth == 0) {
-                        closed = true
-                        j++
-                        break
-                    }
-                    if (depth < 0) break
+                    val open = if (c == ']') '[' else '{'
+                    if (stack.isEmpty() || stack.last() != open) return -1
+                    stack.removeLast()
+                    if (stack.isEmpty()) return j + 1
                 }
                 j++
-                if (j - valueAt > 8192) break
             }
-            i = if (closed) {
-                j
-            } else {
-                val lineEnd = text.indexOf('\n', valueAt)
-                when {
-                    lineEnd < 0 -> text.length
-                    lineEnd > valueAt && lineEnd < j -> lineEnd
-                    else -> j
+            return -1
+        }
+        while (i < text.length) {
+            val m = prefix.find(text, i) ?: break
+            val valueAt = m.range.last + 1
+            out.append(text.substring(i, valueAt))
+            out.append("<redacted>")
+            val closedAt = scanBalanced(valueAt)
+            if (closedAt < 0) {
+                // Fail closed to the end.
+                i = text.length
+                break
+            }
+            i = closedAt
+            // Build 2227 (Medium C + Low C-L8): index
+            // shape — 'password [0]=hunter' — the
+            // assigned value after the index is the
+            // secret (Kotlin had no guard at all and
+            // leaked it; Dart's lookahead was
+            // quadratic). Dart mirror.
+            if (text[valueAt] == '[') {
+                var k = i
+                while (k < text.length && (text[k] == ' ' || text[k] == '\t')) k++
+                if (k < text.length && (text[k] == ':' || text[k] == '=')) {
+                    k++
+                    while (k < text.length && (text[k] == ' ' || text[k] == '\t')) k++
+                    if (k < text.length) {
+                        val vc = text[k]
+                        if (vc == '[' || vc == '{') {
+                            val end2 = scanBalanced(k)
+                            out.append(text.substring(i, k))
+                            out.append("<redacted>")
+                            i = if (end2 < 0) text.length else end2
+                            continue
+                        }
+                        if (vc == '"' || vc == '\'') {
+                            var e = k + 1
+                            while (e < text.length && text[e] != vc) {
+                                if (text[e] == '\\') e++
+                                e++
+                            }
+                            out.append(text.substring(i, k))
+                            out.append("<redacted>")
+                            i = if (e < text.length) e + 1 else text.length
+                            continue
+                        }
+                        var e = k
+                        while (e < text.length &&
+                            text[e] !in " \t\n,;}]"
+                        ) {
+                            e++
+                        }
+                        if (e > k) {
+                            out.append(text.substring(i, k))
+                            out.append("<redacted>")
+                            i = e
+                            continue
+                        }
+                    }
                 }
             }
         }
@@ -272,7 +329,23 @@ object CrashLog {
         // Build 2225 (Medium C3): cap long runs whole
         // before any pattern pass scans inside them.
         var out = text.replace(rx("\\S{193,}")) { m ->
-            if (m.value.contains('"')) m.value else "<redacted>"
+            val run = m.value
+            if (run.contains('"')) {
+                run
+            } else {
+                // Build 2227 (Medium C): keep a short
+                // key+bracket prefix so the bracket
+                // scan still consumes the value tail.
+                val bracketAt = run.indexOfFirst { it == '[' || it == '{' }
+                if (bracketAt in 1..128 &&
+                    (run.substring(0, bracketAt).contains('=') ||
+                        run.substring(0, bracketAt).contains(':'))
+                ) {
+                    run.substring(0, bracketAt + 1) + "<redacted>"
+                } else {
+                    "<redacted>"
+                }
+            }
         }
         // Build 2223 (rescan 2222 Low C6): the private-
         // key BLOCK rule — Kotlin had none, so a key
@@ -320,7 +393,13 @@ object CrashLog {
                     "mac[\\s_-]?(?:address|addr)|hardware[\\s_-]?id|" +
                     "advertising[\\s_-]?(?:id|identifier)|gaid|idfa|idfv|" +
                     "device[\\s_-]?name|serial[\\s_-]?number|imsi|iccid|ssid|bssid|" +
-                    "private[\\s_-]?exponent|proxy[\\s_-]?authorization|jwk|" +
+                    "private[\\s_-]?exponent|proxy[\\s_-]?authorization|authorization|jwk|" +
+                    // Build 2227 (Low C-L1): :: family
+                    // completes — Dart mirror.
+                    "installation[\\s_-]?id|instance[\\s_-]?id|vendor[\\s_-]?id|" +
+                    "identifier[\\s_-]?for[\\s_-]?vendor|bluetooth[\\s_-]?mac|" +
+                    "wifi[\\s_-]?mac|ethernet[\\s_-]?mac|device[\\s_-]?serial|" +
+                    "android[\\s_-]?serial|mac(?:[\\s_-]?(?:address|addr|id))?|" +
                     "mnemonic[\\s_-]?(?:phrase|words)|seed[\\s_-]?(?:phrase|words)|" +
                     "recovery[\\s_-]?(?:phrase|words|seed|code)|" +
                     "backup[\\s_-]?(?:phrase|words?|code)|wallet[\\s_-]?(?:words|seed)|" +
@@ -338,7 +417,9 @@ object CrashLog {
             "<redacted-uuid>",
         )
         out = out.replace(rx("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"), "<redacted-email>")
-        out = out.replace(rx("\\[[0-9a-fA-F:]{2,}\\]"), "<redacted-ip>")
+        // Build 2227: colon required — '[abc]'
+            // is an index, not IPv6. Dart mirror.
+            out = out.replace(rx("\\[[0-9a-fA-F]*:[0-9a-fA-F:]*\\]"), "<redacted-ip>")
         // Build 2212 (rescan 2211 M4): bare (unbracketed)
         // IPv6 — only the bracketed form was caught, so
         // "dial fe80::1 failed" kept the address. Same
@@ -429,7 +510,9 @@ object CrashLog {
         // only (secretSuffixAssign); keyword-then
         // prose ('passwords hunter') stays.
         val secretTail =
-            "(?:[_./-]{0,2}\\d+|[_./-]{0,2}(?:id|hash|code|value|material|phrase|words?|answer|question|text|string|data|info|content|raw|blob|field|entry|item|list|array))*(?:\\.{1,2})?"
+            // Build 2227 (Low C-L6): dot tails any
+            // length — Dart mirror.
+            "(?:[_./-]{0,2}\\d+|[_./-]{0,2}(?:id|hash|code|value|material|phrase|words?|answer|question|text|string|data|info|content|raw|blob|field|entry|item|list|array))*(?:(?:\\s*\\.)+\\d*)*"
         val secretSuffix = secretStem + secretTail
         val secretSuffixAssign = secretStem + "s?" + secretTail
         val secretKeyword =
@@ -477,10 +560,13 @@ object CrashLog {
             // Build 2225 (Low C-L5): < > * backtick,
             // unicode hyphens, arrows, bullet,
             // pilcrow, section — Dart mirror.
-            "(?:[`)\\]}*_>]*\\s*[,;/|#@~+%&^$!?\\\\·・−<>*`•¶§]\\s*|[`)\\]}*_>]*\\s*(?:->|→|⇒)\\s*|" +
+            "(?:[`)\\]}*_>]*\\s*[,;/|#@~+%&^$!?\\\\·・−<>*`•¶§]\\s*|[`)\\]}*_>]*\\s*(?:->+|→|⇒|⟶|⟹|➜|➔|➡|⮕|↦|⇨)\\s*|" +
                 "[`)\\]}*_>]*\\s*(?:::|=>|:=)\\s*|" +
                 "[`)\\]}*_>]*\\s*[-—–\\u2010\\u2011\\u2012\\u2015]\\s*|[`)\\]}*_>]*\\s*：\\s*|" +
-                "[`)\\]}*_>]*\\.\\s+|[`)\\]}*_>]*\\s*(?:[\\({\"'']|\\[(?![^\\]\\n]*\\]\\s*[:=]))\\s*|" +
+                // Build 2227 (Low C-L6 + Medium C):
+                // attached dot separator; the index
+                // lookahead is bounded — Dart mirror.
+                "[`)\\]}*_>]*\\.+\\s*|[`)\\]}*_>]*\\s*(?:[\\({\"'']|\\[(?![^\\]\\n]{0,256}\\]\\s*[:=]))\\s*|" +
                 "[`)\\]}*_>]*\\s+(?:is\\s+)?)"
         // Build 2225 (Low C-L3): container family —
         // vault/box/table/row/column/X/list variants,
@@ -500,6 +586,9 @@ object CrashLog {
             rx(
                 "(?:['\"]$secretKeywordAssign$indexSegment*['\"]\\s*:\\s*" +
                     "|\\b$headerContainer(?:\\[\\s*['\"]?|\\.\\s*['\"]?)$secretKeywordAssign['\"]?\\s*\\]?$indexSegment*\\s*[:=：]\\s*" +
+                    // Build 2227 (Low C-L7): bare
+                    // container bracket value.
+                    "|\\b$headerContainer\\s*[:=：]\\s*" +
                     "|$quotedSecretKeyAssign$indexSegment*\\s*[:=：]\\s*" +
                     "|\\b$secretKeywordIndexedAssign\\s*[:=：]\\s*" +
                     "|\\b$secretKeywordIndexed\\s+)" +
@@ -532,13 +621,15 @@ object CrashLog {
         // JWK — Dart mirror.
         out = out.replace(
             rx(
-                "(\\{[^{}]*['\"]kty['\"]\\s*:\\s*['\"][^'\"]*['\"][^{}]*?['\"]d['\"]\\s*:\\s*)(['\"])[^'\"]*\\2",
+                // Build 2227 (Low C-L5): unquoted/
+                // backtick JWK — Dart mirror.
+                "(\\{[^{}]*['\"`]?kty['\"`]?\\s*:\\s*['\"`]?[^'\"`,}]*['\"`]?[^{}]*?['\"`]?d['\"`]?\\s*:\\s*)(['\"`]?)[^'\"`,}]*\\2",
                 true,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>${m.groupValues[2]}" }
         out = out.replace(
             rx(
-                "(\\{[^{}]*?['\"]d['\"]\\s*:\\s*)(['\"])[^'\"]*\\2([^{}]*['\"]kty['\"]\\s*:)",
+                "(\\{[^{}]*?['\"`]?d['\"`]?\\s*:\\s*)(['\"`]?)[^'\"`,}]*\\2([^{}]*['\"`]?kty['\"`]?\\s*:)",
                 true,
             ),
         ) { m ->
@@ -563,7 +654,9 @@ object CrashLog {
         // or parameter list), prose values stay.
         out = out.replace(
             rx(
-                "\\b((?:proxy[-_]?)?authorizations?|set-cookies?|cookies?)(?:[_./-]?\\d+|[_./-]?(?:value|text|list|array|string|data|info|content|raw|blob|field|entry|item))*(\\s*[:=：]\\s*)" +
+                // Build 2227 (Low C-L4): compound
+                // cookie/auth — Dart mirror.
+                "\\b([A-Za-z0-9_-]{0,64}?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[A-Za-z0-9_-]{0,32}?(?:[_./-]{0,2}\\d+|[_./-]{0,2}(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*(?:(?:\\s*\\.)+\\d*)*s?)(\\s*[:=：]\\s*)" +
                     "(?!\\s*(?:required|missing|empty|none|failed|error|" +
                     "invalid|expired)\\b)" +
                     "(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^\\n}\\]]+)",
@@ -574,7 +667,7 @@ object CrashLog {
         // keyword-then whole rest of line.
         out = out.replace(
             rx(
-                "\\b((?:proxy[-_]?authorization|authorization|set-cookie|cookie)(?:[_./-]{0,2}\\d+|[_./-]{0,2}(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*(?:\\.{1,2})?s?)(\\s+(?:is\\s+)?)" +
+                "\\b([A-Za-z0-9_-]{0,64}?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[A-Za-z0-9_-]{0,32}?(?:[_./-]{0,2}\\d+|[_./-]{0,2}(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*(?:(?:\\s*\\.)+\\d*)*s?)(\\s+(?:is\\s+)?)" +
                     "(?!(?:is|the|a|an|not|missing|empty|none|failed|" +
                     "error|required|invalid|expired|check|" +
                     "verification|authentication|header|headers|" +
@@ -716,7 +809,9 @@ object CrashLog {
         // destination — Dart mirror.
         out = out.replace(
             rx(
-                "(->|=>|→|⇒)(\\s*)" +
+                // Build 2227 (Low C-L3): arrow
+                // variants — Dart mirror.
+                "(->+|=>+|→|⇒|⟶|⟹|⟼|➜|➔|➙|➡|⮕|↦|⇨|⇾|⤇|—>|–>)(\\s*)" +
                     "(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|settings|config|resolution|lookup|query|leak|over|connected|disconnected|online|offline)\\b)" +
                     "([a-zA-Z][a-zA-Z0-9_-]*)",
                 true,
@@ -734,7 +829,7 @@ object CrashLog {
                 // Build 2218 (Low C4): relays/relay2/
                 // relay-2, relay (x), relay [x], relay
                 // -> x, relay->x — Dart mirror.
-                "\\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|resolver|nameserver|hostname|fqdn|exit[-_]?node|node|bootstrap|remote[-_]?dns|local[-_]?dns|dns[-_]?server|relays?(?:[-_#]?\\d+|\\s*[\\[(]\\s*\\d+\\s*[\\])])?|->|→)" +
+                "\\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|resolver|nameserver|hostname|fqdn|exit[-_]?node|node|bootstrap|remote[-_]?dns|local[-_]?dns|dns[-_]?server|relays?(?:[-_#]?\\d+|\\s*[\\[(]\\s*\\d+\\s*[\\])])?|->+|→|⟶|⟹|➜|➔|➡|⮕|↦|⇨)" +
                     "(\\s*(?:=+\\s*>\\s*|:=\\s*|[:=：]\\s*|->\\s*|→\\s*|[-—–]\\s*|[/|#@~+%&^$!?]\\s*)|\\s+#\\s*\\d+\\s*(?:=+\\s*>\\s*|:=\\s*|[:=：]\\s*|->\\s*|[-—–]\\s*|[/|#@~+%&^$!?]\\s*)?|\\s*#\\s*\\d+\\s*(?:=+\\s*>\\s*|:=\\s*|[:=：]\\s*|->\\s*|[-—–]\\s*|[/|#@~+%&^$!?]\\s*)?|\\s+\\d+\\s*[:=：]\\s*|\\s+\\d+\\s+|\\s+)((?:['\"`(\\[]\\s*)?)" +
                     "(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over|connected|disconnected|online|offline|resolver|nameserver|hostname|fqdn|bootstrap|exitnode|remotedns|localdns|dnsserver)\\b)" +
                     "([a-zA-Z][a-zA-Z0-9_-]*)(['\")`\\]]?)",

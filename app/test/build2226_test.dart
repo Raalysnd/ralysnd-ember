@@ -593,7 +593,9 @@ void main() {
           reason: shape,
         );
       }
-      expect(_kt(), contains("['\\\"]kty"));
+      // Build 2227 (Low C-L5): unquoted/backtick
+      // JWK too — the needle widened with it.
+      expect(_kt(), contains("['\\\"`]?kty"));
     });
 
     test('L7 cookie/auth keyword rest of line', () {
@@ -630,8 +632,13 @@ void main() {
       expect(out, isNot(contains('secretvalue1999')));
       expect(sw.elapsedMilliseconds, lessThan(3000));
       final kt = _kt();
-      // Only the cache factory constructs a Regex.
-      expect('Regex('.allMatches(kt).length, 1);
+      // Build 2227 (HIGH C): the 'Regex(' count
+      // lock is DROPPED — it locked in the
+      // recursive rx(pattern) factory that made
+      // scrub dead. The factory compiles directly
+      // now and CrashLogScrubTest executes scrub.
+      expect(kt, contains('Regex(pattern)'));
+      expect(kt, isNot(contains('rx(pattern)')));
       expect(kt, contains('redactKeyBlocks'));
       expect(kt, contains('redactBracketValues'));
     });
@@ -657,10 +664,10 @@ void main() {
       );
     });
 
-    test('pubspec is 2.2.0+2226', () {
+    test('pubspec is 2.2.0+2227', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 2.2.0+2226'),
+        contains('version: 2.2.0+2227'),
       );
     });
   });

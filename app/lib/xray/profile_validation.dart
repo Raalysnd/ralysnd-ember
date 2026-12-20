@@ -262,6 +262,22 @@ Profile sanitizeImportedProfile(Profile p) {
   p.fingerprint = p.fingerprint.trim();
   p.publicKey = p.publicKey.trim();
   p.shortId = p.shortId.trim();
+  // Build 2227 (Low A3/A4): padded WG keys, host,
+  // path and SSH pin trim — none is exact-text.
+  // The UUID slot trims only where it IS a UUID
+  // (vless/vmess/tuic); a password keeps its edge
+  // spaces verbatim (protocol-scoped).
+  p.secretKey = p.secretKey.trim();
+  p.peerPublicKey = p.peerPublicKey.trim();
+  p.preSharedKey = p.preSharedKey.trim();
+  p.host = p.host.trim();
+  p.path = p.path.trim();
+  p.sshHostKeyPin = p.sshHostKeyPin.trim();
+  if (p.protocol == Protocol.vless ||
+      p.protocol == Protocol.vmess ||
+      p.protocol == Protocol.tuic) {
+    p.uuidOrPassword = p.uuidOrPassword.trim();
+  }
   p.congestionControl = p.congestionControl.trim().toLowerCase();
   p.udpRelayMode = p.udpRelayMode.trim().toLowerCase();
   p.muxOverride = p.muxOverride.trim().toLowerCase();
@@ -481,6 +497,17 @@ bool wgEndpointHostPlausible(String host) {
         !RegExp(r'^[A-Za-z0-9._~-]+$').hasMatch(zoneParts[1])) {
       return false;
     }
+    // Build 2227 (Low A6): the URI-encoded zone
+    // separator '%25' (fe80::1%25eth0) is not a
+    // dialable zone as stored — the engine reads
+    // the zone name '25eth0' and binds nothing.
+    // Routes that accept the URI form decode it
+    // before this check (see normalizeZoneHost).
+    if (zoneParts.length == 2 &&
+        (zoneParts[1] == '25' ||
+            RegExp(r'^25[A-Za-z]').hasMatch(zoneParts[1]))) {
+      return false;
+    }
     final addr = zoneParts.first;
     if (addr.contains(':::')) return false;
     final compressions = '::'.allMatches(addr).length;
@@ -538,6 +565,16 @@ bool wgEndpointHostPlausible(String host) {
   )) {
     return false;
   }
+  // Build 2227 (Low A6): hex IPv4 spellings
+  // (0x7f.0.0.1, 0x7f000001) — resolvers that
+  // honour them dial a different address than the
+  // name reads as; a hex label beside a real TLD
+  // (0xdead.example) stays a hostname.
+  bool hexLabel(String l) => RegExp(r'^0[xX][0-9A-Fa-f]+$').hasMatch(l);
+  if (labels.any(hexLabel) &&
+      labels.every((l) => hexLabel(l) || RegExp(r'^\d+$').hasMatch(l))) {
+    return false;
+  }
   if (labels.every((l) => RegExp(r'^\d+$').hasMatch(l))) {
     return labels.length == 4 &&
         labels.every(
@@ -546,4 +583,101 @@ bool wgEndpointHostPlausible(String host) {
         );
   }
   return true;
+}
+
+/// Build 2227 (Low A6): decode the URI zone form
+/// fe80::1%25eth0 → fe80::1%eth0, the stored form
+/// the engines dial. Anything else rides verbatim.
+String normalizeZoneHost(String host) {
+  final m = RegExp(r'^(.+)%25([A-Za-z0-9._~-]+)$').firstMatch(host);
+  if (m == null || !m.group(1)!.contains(':')) return host;
+  return '${m.group(1)}%${m.group(2)}';
+}
+
+/// Build 2227 (Low A2): alias-fallback validity —
+/// an INVALID canonical must not mask a valid
+/// alias (the 2226 pin/pbk/sid rule, completed
+/// for sni/fp/cs/dial/fm/ech/vcn/insecure).
+bool isPlausibleSniHost(String v) {
+  final t = v.trim();
+  return t.isNotEmpty && wgEndpointHostPlausible(unbracketedHost(t));
+}
+
+const _utlsFingerprints = {
+  'chrome',
+  'firefox',
+  'safari',
+  'ios',
+  'android',
+  'edge',
+  '360',
+  'qq',
+  'random',
+  'randomized',
+};
+
+bool isValidUtlsFingerprint(String v) =>
+    _utlsFingerprints.contains(v.trim().toLowerCase());
+
+/// Cipher suites: colon-separated suite names.
+bool isValidCipherSuites(String v) {
+  final t = v.trim();
+  if (t.isEmpty) return false;
+  return t
+      .split(':')
+      .every((part) => RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(part.trim()));
+}
+
+/// dialMode shapes the core reads: Decoy222.<domain>,
+/// oob/ttl desync forms. Whitespace/control/slash
+/// is never a mode.
+bool isValidDialModeShape(String v) {
+  final t = v.trim();
+  if (t.isEmpty || t != v) return false;
+  if (RegExp(r'[\s/\\]').hasMatch(t)) return false;
+  return RegExp(r'^(?:Decoy222\.[A-Za-z0-9.-]+|oob(?:\.[0-9_,]+)?|ttl\.\d+)$')
+      .hasMatch(t);
+}
+
+/// finalMask is a JSON object/list text.
+bool isValidFinalMaskShape(String v) {
+  final t = v.trim();
+  if (t.isEmpty) return false;
+  try {
+    final decoded = jsonDecode(t);
+    return decoded is Map || decoded is List;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// ECH config list: base64 text or domain+resolver.
+bool isValidEchShape(String v) {
+  final t = v.trim();
+  if (t.isEmpty || RegExp(r'\s').hasMatch(t)) return false;
+  return RegExp(r'^[A-Za-z0-9+/=_.-]+(\+[A-Za-z0-9.:/-]+)?$').hasMatch(t);
+}
+
+/// A boolean flag spelling a link/document carries.
+bool isValidBoolFlag(String v) => const {
+  '1',
+  '0',
+  'true',
+  'false',
+  'yes',
+  'no',
+}.contains(v.trim().toLowerCase());
+
+bool boolFlagValue(String v) =>
+    const {'1', 'true', 'yes'}.contains(v.trim().toLowerCase());
+
+/// A WireGuard key: 32 bytes, base64 (44 chars).
+bool isValidWgKey(String v) {
+  final t = v.trim();
+  if (t.length != 44) return false;
+  try {
+    return base64.decode(t).length == 32;
+  } catch (_) {
+    return false;
+  }
 }

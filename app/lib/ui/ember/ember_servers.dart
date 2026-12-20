@@ -153,6 +153,10 @@ class _MozillaServersState extends State<_MozillaServers> {
   List<Location> _locations = [];
   bool _loading = true;
   bool _pinging = false;
+  // Build 2227 (Low B-L5): a pick in flight locks
+  // the rows — two quick taps raced setLocation
+  // and the slower answer won.
+  bool _picking = false;
   String _query = '';
 
   // Build 2074 (audit item 17): a failed load is its own
@@ -287,6 +291,8 @@ class _MozillaServersState extends State<_MozillaServers> {
   }
 
   Future<void> _pick(String code) async {
+    if (_picking) return;
+    setState(() => _picking = true);
     try {
       await widget.core.call((api) => api.setLocation(code));
       await widget.core.refresh();
@@ -311,8 +317,9 @@ class _MozillaServersState extends State<_MozillaServers> {
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _picking = false);
     }
-    if (mounted) setState(() {});
   }
 
   @override
@@ -409,7 +416,7 @@ class _MozillaServersState extends State<_MozillaServers> {
                     _SubRow(
                       selected: selection == 'fastest',
                       semanticsLabel: '${l.smartPick}, ${l.optimalChip}',
-                      onTap: () => _pick('fastest'),
+                      onTap: _picking ? null : () => _pick('fastest'),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 10,
@@ -458,7 +465,7 @@ class _MozillaServersState extends State<_MozillaServers> {
                       semanticsLabel:
                           '${l.recommendedLocation}, '
                           '${l.useRecommendedLocation}',
-                      onTap: () => _pick(''),
+                      onTap: _picking ? null : () => _pick(''),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 10,
@@ -549,7 +556,7 @@ class _MozillaServersState extends State<_MozillaServers> {
                     selected:
                         selection == shown[i].code ||
                         (selection.isEmpty && shown[i].recommended),
-                    onTap: () => _pick(shown[i].code),
+                    onTap: _picking ? null : () => _pick(shown[i].code),
                     divider: i < shown.length - 1,
                     stale: _pingsStale,
                   ),
@@ -646,7 +653,8 @@ class _LocationRow extends StatelessWidget {
   });
   final Location location;
   final bool selected;
-  final VoidCallback onTap;
+  // Build 2227 (Low B-L5): null while a pick runs.
+  final VoidCallback? onTap;
 
   /// A hairline under an UNSELECTED row (unselected rows wear no
   /// box in sample 5 — dividers on the sheet instead).
@@ -749,6 +757,7 @@ class _LocationRow extends StatelessWidget {
     return Semantics(
       button: true,
       selected: false,
+      enabled: onTap != null,
       label: localizeEngineMessage(
         AppLocalizations.of(context),
         (semanticsLabel),
@@ -1546,6 +1555,14 @@ class _V2rayServersState extends State<_V2rayServers> {
             !xray.subscriptions.any((s) => 'sub:${s.id}' == sel0)) {
           _groupSel = null;
         }
+        // Build 2227 (Low B-L6): stale multi-select
+        // ids (deleted/refreshed away) prune — the
+        // batch count read _multiSel.length and
+        // overstated what the actions would touch.
+        if (_multiSel.isNotEmpty) {
+          final liveIds = xray.profiles.map((p) => p.id).toSet();
+          _multiSel.retainWhere(liveIds.contains);
+        }
         final fingerprint = _profileFingerprint();
         final items = _flatItemsCached(fingerprint);
         final hasRows = items.any((i) => i is _ServersProfileItem);
@@ -2215,7 +2232,7 @@ class _V2rayServersState extends State<_V2rayServers> {
                           children: [
                             Text(
                               AppLocalizations.of(context).emberServersSelected(
-                                (latDigits(_multiSel.length)).toString(),
+                                (latDigits(_multiProfiles.length)).toString(),
                               ),
                               style: const TextStyle(
                                 fontSize: Ember.fontBody,
@@ -2246,11 +2263,20 @@ class _V2rayServersState extends State<_V2rayServers> {
                                   : () => unawaited(_multiDelete()),
                               child: Text(
                                 AppLocalizations.of(context).emberServersDelete,
-                                style: TextStyle(color: Ember.red),
+                                // Build 2227 (Low B-L2):
+                                // disabled dims.
+                                style: TextStyle(
+                                  color: _multiBusy
+                                      ? Ember.red.withValues(alpha: 0.45)
+                                      : Ember.red,
+                                ),
                               ),
                             ),
                             Semantics(
                               button: true,
+                              // Build 2227 (Low B-L6):
+                              // busy state announced.
+                              enabled: !_multiBusy,
                               label: localizeEngineMessage(
                                 AppLocalizations.of(context),
                                 (AppLocalizations.of(context)
@@ -2575,39 +2601,53 @@ class _GroupHeader extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      if (flagCode != null) ...[
-        FlagCircle(code: flagCode!, size: 26),
-        const SizedBox(width: 8),
-      ],
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              localizeEngineMessage(
-                AppLocalizations.of(context),
-                (title.toUpperCase()),
+  // Build 2227 (Low B-L8): TalkBack gets a header
+  // node — title + count as one label, navigable
+  // by headings; the visual texts are excluded.
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    label: localizeEngineMessage(
+      AppLocalizations.of(context),
+      ('$title, ${latDigits(count)}'),
+    ),
+    excludeSemantics: true,
+    child: Row(
+      children: [
+        if (flagCode != null) ...[
+          FlagCircle(code: flagCode!, size: 26),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (title.toUpperCase()),
+                ),
+                style: const TextStyle(
+                  // Build 2136 (visual review V-30): the 11sp
+                  // floor applies to group titles too.
+                  fontSize: Ember.fontMicro,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.6,
+                  color: MapUi.dim,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
-              style: const TextStyle(
-                // Build 2136 (visual review V-30): the 11sp
-                // floor applies to group titles too.
-                fontSize: Ember.fontMicro,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.6,
-                color: MapUi.dim,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-      Text(
-        localizeEngineMessage(AppLocalizations.of(context), (latDigits(count))),
-        style: Ember.caption,
-      ),
-    ],
+        Text(
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (latDigits(count)),
+          ),
+          style: Ember.caption,
+        ),
+      ],
+    ),
   );
 }
 

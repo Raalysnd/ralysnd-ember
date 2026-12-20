@@ -616,7 +616,18 @@ WgConfResult parseWgConf(
   // value — it reads as absent (the 1420 default) instead
   // of riding the profile into the serializer's mtu>0
   // skip and the engine's fallback lottery.
-  final parsedMtu = int.tryParse(iface['mtu'] ?? '') ?? 0;
+  // Build 2227 (Low A5): a present fractional /
+  // non-integer MTU refuses the conf, never the
+  // silent 1420 default.
+  final rawMtu = (iface['mtu'] ?? '').trim();
+  if (rawMtu.isNotEmpty && !RegExp(r'^[+-]?\d+$').hasMatch(rawMtu)) {
+    return const WgConfResult(
+      profiles: [],
+      amnezia: false,
+      error: 'MTU is not a whole number',
+    );
+  }
+  final parsedMtu = int.tryParse(rawMtu) ?? 0;
   final mtu = parsedMtu > 0 ? parsedMtu : 1420;
 
   // AmneziaWG parameters (build 2033): they live in the
@@ -722,8 +733,8 @@ WgConfResult parseWgConf(
         address: host,
         port: port,
         secretKey: privateKey,
-        peerPublicKey: publicKey,
-        preSharedKey: peer['presharedkey'] ?? '',
+        peerPublicKey: publicKey.trim(),
+        preSharedKey: (peer['presharedkey'] ?? '').trim(),
         localAddress: addresses,
         mtu: mtu,
         // Build 2198: a negative keepalive is malformed;
@@ -821,8 +832,10 @@ WgConfResult parseWgConf(
   }
   final port = int.tryParse(portText) ?? 0;
   if (port <= 0 || port > 65535) return ('', 0);
-  if (!wgEndpointHostPlausible(host)) return ('', 0);
-  return (host, port);
+  // Build 2227 (Low A6): URI zone form decodes.
+  final normalized = normalizeZoneHost(host);
+  if (!wgEndpointHostPlausible(normalized)) return ('', 0);
+  return (normalized, port);
 }
 
 /// Serializes one profile back to `.conf` text (build 2095,

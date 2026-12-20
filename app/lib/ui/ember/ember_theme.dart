@@ -1003,7 +1003,9 @@ class EmberChip extends StatelessWidget {
         ),
         excludeSemantics: true,
         child: Opacity(
-          opacity: dimWhenDisabled ? 0.45 : 1,
+          // Build 2227 (Low B-L1): dim is the
+          // disabled state's, explicitly.
+          opacity: !enabled && dimWhenDisabled ? 0.45 : 1,
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: compact ? 13 : 11),
             child: chip,
