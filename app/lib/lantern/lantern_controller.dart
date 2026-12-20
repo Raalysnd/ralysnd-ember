@@ -21,6 +21,25 @@ import 'lantern_private.dart';
 /// core does not have).
 const lanternConnectBudget = Duration(seconds: 240);
 
+/// Build 2228 (owner report 2026-12-20: Lantern «وصل
+/// نمیشه درست خیلی طول میکشه»): a core that publishes an
+/// error while still "running" used to be waited out for
+/// the whole 240 s budget — the give-up branch required
+/// `!running`. A sustained published error with no
+/// connection for this long is a failed connect: tear
+/// down and surface the core's own error instead of
+/// spinning for four minutes. Transient errors during
+/// the server-list fetch clear well inside the window.
+const lanternSustainedErrorGiveUp = Duration(seconds: 12);
+
+/// Build 2228: after the core reports connected, the
+/// proof wait held the connecting state for 20 s when no
+/// traffic moved (idle phone). 8 s is enough for counters
+/// to move on a live session; a session still unproven
+/// after it stays up and surfaces as Unproven, exactly
+/// as before — only the spinner is shorter.
+const lanternProofWait = Duration(seconds: 8);
+
 /// Build 2159 (S-3): the SecretStore vault key holding the
 /// Lantern private-server key (the lantern:// link token —
 /// the owner's most sensitive single-server secret). Before
@@ -900,6 +919,7 @@ class LanternController extends ChangeNotifier {
       smartOn: smartRouting,
     );
     final started = DateTime.now();
+    DateTime? errorSince;
     while (true) {
       await Future<void>.delayed(const Duration(milliseconds: 600));
       if (gen != _startGen) {
@@ -917,7 +937,7 @@ class LanternController extends ChangeNotifier {
       // counter that may simply be idle) but surfaces as
       // unproven, never as a plain success.
       if (_state.connected) {
-        final proofDeadline = DateTime.now().add(const Duration(seconds: 20));
+        final proofDeadline = DateTime.now().add(lanternProofWait);
         while (!_state.proven &&
             _state.connected &&
             DateTime.now().isBefore(proofDeadline)) {
@@ -944,6 +964,20 @@ class LanternController extends ChangeNotifier {
         // next tap a disconnect instead of a retry.
         await LanternPlatform.stop();
         throw StateError(_state.error!);
+      }
+      // Build 2228: sustained published error, still
+      // "running", never connected — fail with the core's
+      // error after the grace window instead of waiting
+      // out the 240 s budget (see lanternSustainedErrorGiveUp).
+      if (_state.error != null && !_state.connected) {
+        errorSince ??= DateTime.now();
+        if (DateTime.now().difference(errorSince) >=
+            lanternSustainedErrorGiveUp) {
+          await LanternPlatform.stop();
+          throw StateError(_state.error!);
+        }
+      } else {
+        errorSince = null;
       }
       if (DateTime.now().difference(started) >= lanternConnectBudget) {
         await LanternPlatform.stop();
