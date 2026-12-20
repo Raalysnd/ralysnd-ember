@@ -13,9 +13,10 @@ String _enc(String s) => Uri.encodeComponent(s);
 /// export→import round-trip produces an unparseable link — the
 /// parser requires brackets for v6. Every codec branch builds
 /// its authority through here; the builder already brackets.
-String _authorityOf(Profile p) => p.address.contains(':')
-    ? '[${p.address}]:${p.port}'
-    : '${p.address}:${p.port}';
+/// Build 2221 (Low A1): authorityHost is the one
+/// bracketing rule — a bracketed stored address no
+/// longer exports [[..]].
+String _authorityOf(Profile p) => '${authorityHost(p.address)}:${p.port}';
 
 Map<String, String> _transportParams(Profile p) {
   final q = <String, String>{};
@@ -162,6 +163,34 @@ String _dialModeFmQuery(Profile p) {
   return q.isEmpty ? '' : '?${_query(q)}';
 }
 
+/// Build 2221 (rescan 2220 Medium A-M1): a SOCKS/HTTP
+/// profile's TLS hop rides its share link — security
+/// + SNI (and the TLS shaping set) as query
+/// parameters the parser reads back. Before, a stored
+/// UR HTTPS profile exported as plain http with no
+/// SNI and re-imported unencrypted. A plain profile
+/// writes nothing new (byte-identical export).
+String _proxyTlsQuery(Profile p) {
+  final q = <String, String>{};
+  if (p.security == 'tls') {
+    q['security'] = 'tls';
+    if (p.sni.isNotEmpty) q['sni'] = p.sni;
+    if (p.alpn.isNotEmpty) q['alpn'] = p.alpn;
+    if (p.fingerprint.isNotEmpty) q['fp'] = p.fingerprint;
+    if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
+    if (isValidTlsCertPin(p.tlsCertPin)) {
+      q['pinnedPeerCertSha256'] = p.tlsCertPin;
+    }
+    if (p.allowInsecure) q['allowInsecure'] = '1';
+    if (p.verifyPeerCertByName.isNotEmpty) {
+      q['vcn'] = p.verifyPeerCertByName;
+    }
+  }
+  _addDialMode(q, p);
+  _addFinalMask(q, p);
+  return q.isEmpty ? '' : '?${_query(q)}';
+}
+
 String profileToLink(Profile p) {
   final name = _enc(p.name);
   switch (p.protocol) {
@@ -183,7 +212,7 @@ String profileToLink(Profile p) {
       final j = <String, dynamic>{
         'v': '2',
         'ps': p.name,
-        'add': p.address,
+        'add': unbracketedHost(p.address),
         'port': p.port.toString(),
         'id': p.uuidOrPassword,
         // VMess aid/scy (build 2057, audit §6 codec drop): the
@@ -425,17 +454,17 @@ String profileToLink(Profile p) {
         final cred = base64Url
             .encode(utf8.encode('${p.username}:${p.uuidOrPassword}'))
             .replaceAll('=', '');
-        return 'socks://$cred@${_authorityOf(p)}${_dialModeFmQuery(p)}#$name';
+        return 'socks://$cred@${_authorityOf(p)}${_proxyTlsQuery(p)}#$name';
       }
-      return 'socks://${_authorityOf(p)}${_dialModeFmQuery(p)}#$name';
+      return 'socks://${_authorityOf(p)}${_proxyTlsQuery(p)}#$name';
     case Protocol.http:
       // HTTP proxy (build 2057, audit §6 codec drop): the same
       // userinfo@authority shape as SOCKS, under the http scheme.
       if (p.username.isNotEmpty || p.uuidOrPassword.isNotEmpty) {
         final cred = '${_enc(p.username)}:${_enc(p.uuidOrPassword)}';
-        return 'http://$cred@${_authorityOf(p)}${_dialModeFmQuery(p)}#$name';
+        return 'http://$cred@${_authorityOf(p)}${_proxyTlsQuery(p)}#$name';
       }
-      return 'http://${_authorityOf(p)}${_dialModeFmQuery(p)}#$name';
+      return 'http://${_authorityOf(p)}${_proxyTlsQuery(p)}#$name';
     case Protocol.naive:
       // NaiveProxy (build 2075): the project's own link form,
       // the same one the parser reads.

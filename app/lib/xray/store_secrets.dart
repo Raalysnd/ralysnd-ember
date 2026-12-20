@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'sha256.dart';
+
 /// Build 2159 (S-1): the store document's profile, warp and
 /// subscription secrets — pure helpers over JSON maps.
 ///
@@ -155,15 +157,130 @@ const subscriptionSecretStringFields = <String>{'url', 'fallbackUrl', 'hwid'};
 /// deletedProfileData shape.
 const deletedProfileDataBlobKey = 'deletedProfileData';
 
+/// Build 2221 (rescan 2220 Low C6): an exotic id
+/// ('a/b', 'a:b' — a restored or hand-edited store)
+/// sanitizes to the SAME native vault file name as its
+/// twin, so the two owners shared one blob and each
+/// save overwrote the other's secrets. An id carrying
+/// a character outside the vault file alphabet now
+/// rides a hash suffix — collision-proof, stable, and
+/// itself inside the alphabet. Ordinary ids keep the
+/// exact pre-2221 key; the legacy exotic key is read
+/// as a migration fallback and deleted after the
+/// first write under the new key (xray_controller).
+String _vaultKeyFor(String prefix, String id) {
+  if (!RegExp(r'[^A-Za-z0-9._-]').hasMatch(id)) return '$prefix$id';
+  final sanitized = id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  final hash = sha256Hex(utf8.encode(id)).substring(0, 16);
+  return '$prefix${sanitized}_$hash';
+}
+
+/// The pre-2221 vault key (migration fallback only).
+String legacyProfileSecretsVaultKey(String profileId) =>
+    'profile_secrets_$profileId';
+
+/// The pre-2221 vault key (migration fallback only).
+String legacySubscriptionSecretsVaultKey(String subscriptionId) =>
+    'subscription_secrets_$subscriptionId';
+
 /// The vault key a profile's secrets ride under.
-String profileSecretsVaultKey(String profileId) => 'profile_secrets_$profileId';
+String profileSecretsVaultKey(String profileId) =>
+    _vaultKeyFor('profile_secrets_', profileId);
 
 /// The vault key the warp profile's secrets ride under.
 const warpProfileSecretsVaultKey = 'warp_profile_secrets';
 
 /// The vault key a subscription's secrets ride under.
 String subscriptionSecretsVaultKey(String subscriptionId) =>
-    'subscription_secrets_$subscriptionId';
+    _vaultKeyFor('subscription_secrets_', subscriptionId);
+
+/// Build 2221 (rescan 2220 Medium C-M2): tombstone keys
+/// at rest. The pre-2221 key embedded the credential
+/// itself (a WireGuard secretKey/PSK, an SS
+/// method|password, SOCKS user|pass, a uuid) and rode
+/// state.json and every backup forever — the deep
+/// scrub passed the known keys verbatim. The stored
+/// key is now `tk2|protocol|sha256-of-legacy-key|
+/// address|port`: stable (the same profile
+/// always hashes to the same key, so refresh
+/// suppression and dedupe semantics are unchanged),
+/// non-reversible, and still carrying the endpoint
+/// fields the recycle bin lists. Legacy keys migrate
+/// through [migrateTombstoneKey] at every boundary
+/// (Subscription.fromJson, the deep scrub, the vault
+/// fold) — a legacy key and its migration hash the
+/// same, so suppression survives the upgrade.
+String hashedTombstoneKey(
+  String legacyKey, {
+  String protocol = '',
+  String address = '',
+  int port = 0,
+}) =>
+    'tk2|$protocol|${sha256Hex(utf8.encode(legacyKey))}|$address|$port';
+
+/// A stored tombstone key in the 2221 hashed shape.
+/// Already-hashed keys pass through; a legacy key's
+/// protocol/address/port are read from its tail (the
+/// tombstone shape's fixed positions, or the identity
+/// shape's) so the bin listing survives migration.
+String migrateTombstoneKey(String key) {
+  if (key.startsWith('tk2|')) return key;
+  final parts = key.split('|');
+  var protocol = '';
+  var address = '';
+  var port = 0;
+  if (parts.length >= 10) {
+    protocol = parts.first;
+    address = parts[parts.length - 8];
+    port = int.tryParse(parts[parts.length - 7]) ?? 0;
+  } else if (parts.length >= 4) {
+    protocol = parts.first;
+    address = parts[parts.length - 2];
+    port = int.tryParse(parts[parts.length - 1]) ?? 0;
+  }
+  return hashedTombstoneKey(
+    key,
+    protocol: protocol,
+    address: address,
+    port: port,
+  );
+}
+
+/// Every component a tombstone key carries, for the
+/// diagnostic retention (build 2221, C-M2): a legacy
+/// key's credential/path/host components must stay
+/// scrub-known after the key itself is hashed or
+/// purged — the logs written before the migration
+/// still name them.
+List<String> tombstoneKeyComponents(String key) => [
+  key,
+  migrateTombstoneKey(key),
+  ...key.split('|').where((c) => c.isNotEmpty),
+];
+
+/// Build 2221 (rescan 2220 Medium C-M1): a TUIC
+/// profile's `method` IS its password (link_parser /
+/// clash_import / the sidecar builders). It was
+/// scrubbed/vaulted only on a DAMAGED entry; a live or
+/// tombstoned TUIC profile rode state.json, backups
+/// and logs with the password in plaintext. The
+/// protocol read trims and case-folds — a damaged
+/// ' tuic ' entry leaked past the exact compare.
+/// Shadowsocks' method is a cipher name, never a
+/// secret, and is untouched everywhere below.
+bool isTuicProfileJson(Map<String, dynamic> json) {
+  final protocol = json['protocol'];
+  return protocol is String && protocol.trim().toLowerCase() == 'tuic';
+}
+
+/// The TUIC method password of a profile JSON map, as
+/// a diagnostic-known value (empty for every other
+/// protocol — SS method included).
+List<String> diagnosticTuicMethod(Map<String, dynamic> json) {
+  if (!isTuicProfileJson(json)) return const [];
+  final method = json['method'];
+  return method is String && method.isNotEmpty ? [method] : const [];
+}
 
 /// Build 2208 (rescan LB7-2): the vault key the direct-
 /// exit baseline IP rides under. It is the user's own
@@ -190,7 +307,62 @@ Map<String, Object?> extractProfileSecrets(Map<String, dynamic> profileJson) {
     final v = profileJson[field];
     if (_nonEmptyString(v)) out[field] = v;
   }
+  // Build 2221 (Medium C-M1): the TUIC method password
+  // vaults with the rest — live and tombstone alike
+  // (the subscription fold calls this per tombstone).
+  if (isTuicProfileJson(profileJson) &&
+      _nonEmptyString(profileJson['method'])) {
+    out['method'] = profileJson['method'];
+  }
   return out;
+}
+
+/// Build 2221 (Low C2): merge two vault blobs without
+/// losing a conflicting value — duplicate damaged
+/// entries sharing an id used to overwrite each
+/// other's secrets field by field. A conflict keeps
+/// BOTH values under a `__dup__` list (preservation
+/// is the vault's job; the apply side reads the first
+/// scalar it finds, see [_firstScalar]).
+Map<String, Object?> mergeDamagedVaultBlobs(
+  Map<String, Object?> a,
+  Map<String, Object?> b,
+) {
+  final out = Map<String, Object?>.of(a);
+  for (final e in b.entries) {
+    final existing = out[e.key];
+    if (existing == null || existing == e.value) {
+      out[e.key] = e.value;
+    } else if (existing is Map && e.value is Map) {
+      out[e.key] = mergeDamagedVaultBlobs(
+        existing.cast<String, Object?>(),
+        (e.value as Map).cast<String, Object?>(),
+      );
+    } else {
+      final prior = existing is Map && existing['__dup__'] is List
+          ? (existing['__dup__'] as List)
+          : [existing];
+      final incoming = e.value is Map && (e.value as Map)['__dup__'] is List
+          ? ((e.value as Map)['__dup__'] as List)
+          : [e.value];
+      out[e.key] = {
+        '__dup__': [
+          ...prior,
+          for (final v in incoming)
+            if (!prior.contains(v)) v,
+        ],
+      };
+    }
+  }
+  return out;
+}
+
+Object? _firstScalar(Object? v) {
+  if (v is Map && v['__dup__'] is List) {
+    final list = v['__dup__'] as List;
+    return list.isEmpty ? null : _firstScalar(list.first);
+  }
+  return v;
 }
 
 /// Build 2220 (rescan 2219 Medium C-M1): deep scrub of
@@ -400,13 +572,14 @@ const _deepScrubExemptKeys = <String>{
 String _normDeepKey(String key) =>
     key.toLowerCase().replaceAll(RegExp(r'[_-]'), '');
 
-bool _isHeaderContainerKey(String key) => const {
-  'headers',
-  'customheaders',
-  'transportheaders',
-  'tcpheaderheaders',
-  'header',
-}.contains(_normDeepKey(key));
+/// Build 2221 (rescan 2220 Medium C-M3): header
+/// containers match by SUFFIX — requestHeaders /
+/// extraHeaders / customHeader carried credential
+/// values past the exact-name set.
+bool _isHeaderContainerKey(String key) {
+  final n = _normDeepKey(key);
+  return n == 'header' || n.endsWith('headers') || n.endsWith('header');
+}
 
 bool _isSensitiveDeepKey(String key, Set<String> secretFields) {
   if (secretFields.contains(key)) return true;
@@ -429,6 +602,10 @@ bool _isSensitiveDeepKey(String key, Set<String> secretFields) {
 final _secretAssignmentPattern = RegExp(
   r'\b([A-Za-z0-9_-]*(?:password|passwd|passphrase|passcode|pwd|'
   r'private[_-]?key|api[_-]?key|access[_-]?token|refresh[_-]?token|'
+  // Build 2221 (Medium C-M3 + Low C1): credential /
+  // cred / login / bearer / basic / signature / seed /
+  // otp assignments leaked whole.
+  r'credential|cred|login|bearer|basic|signature|seed|otp|'
   r'token|secret|session|auth|cookie|username|user|uuid|pin|psk|'
   r'pass|key)[A-Za-z0-9_-]*\s*[:=]\s*)'
   '("[^"\\n]*"|\'[^\'\\n]*\'|[^\\s,;}\\]]+)',
@@ -456,26 +633,56 @@ String _scrubUnknownText(String text) {
       // Not JSON after all — fall through to text rules.
     }
   }
-  var out = text.replaceAllMapped(
-    RegExp(
-      r'\b(authorization|set-cookie|cookie)(\s*[:=]\s*)[^\n}]+',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  out = out.replaceAllMapped(
-    _secretAssignmentPattern,
-    (m) => '${m[1]}<redacted>',
-  );
-  out = out.replaceAllMapped(
-    RegExp(r'([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@]+@'),
-    (m) => '${m[1]}<redacted>@',
-  );
-  out = out.replaceAllMapped(
-    RegExp(r'\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+', caseSensitive: false),
-    (m) => '${m[1]} <redacted>',
-  );
-  return out;
+  // Build 2221 (Medium C-M3): unknown-context text
+  // scrubs through the full diagnostic scrubber — the
+  // hand pattern set here missed the indexed
+  // (password[0]=), dotted (password.value=), quoted
+  // and keyword-then (token hunter) shapes the
+  // diagnostic patterns already close. Known-schema
+  // strings never reach this (unknown context only),
+  // and plain prose without a credential shape or a
+  // host/token shape survives it.
+  return scrubDiagnosticText(text);
+}
+
+/// The secret values an unknown-context string carries
+/// (build 2221, Medium C-M3): assignment tails plus
+/// the indexed/dotted/quoted/keyword-then shapes, so
+/// diagnosticDamagedSecrets knows what the scrub
+/// above removed.
+List<String> _unknownTextSecretTails(String text) {
+  final out = <String>{..._assignmentTails(text)};
+  const keyword =
+      r'(?:password|passwd|passphrase|passcode|pwd|credential|cred|'
+      r'login|bearer|basic|signature|seed|otp|token|secret|session|'
+      r'auth|cookie|username|user|uuid|pin|psk|pass|key)';
+  const index =
+      r'(?:\s*\[[^\]]*\]|\s*\.{1,2}\s*(?:value|id|hash|code|material))*';
+  const quote = "['" '"' r'`]?';
+  for (final m in RegExp(
+    '$quote$keyword$index$quote'
+    r'\s*[:=]\s*' '$quote' r'([^\s,;}\]]+)',
+    caseSensitive: false,
+  ).allMatches(text)) {
+    out.add(m[1]!);
+  }
+  const prose =
+      'is|the|a|an|not|missing|empty|none|failed|error|required|'
+      'invalid|expired|mismatch|check|verification|authentication|'
+      'connected|disconnected|reset|recovery|change|changed|update|'
+      'updated|field|input|prompt|dialog|screen|page|settings|setup|'
+      'config|info|information|details|mode|type|token|password|'
+      'secret|auth|key|user|username|session|cookie|pin|uuid|pass|'
+      'psk|bearer|basic|credential|login|otp|seed|signature|value|values';
+  for (final m in RegExp(
+    '$quote$keyword$index$quote'
+    r'(?:\s*[,;]\s*|\s*[-—–]\s*|\.\s+|\s+\(\s*|\s+(?:is\s+)?)'
+    '(?!($prose)\\b)$quote' r'([A-Za-z0-9._~+/=-]+)',
+    caseSensitive: false,
+  ).allMatches(text)) {
+    out.add(m[2]!);
+  }
+  return out.where((t) => t.isNotEmpty).toList();
 }
 
 List<String> _assignmentTails(String text) => [
@@ -519,10 +726,18 @@ Object? _deepScrub(
     for (final e in value.entries) {
       final key = '${e.key}';
       final v = e.value;
-      if (key == 'deletedProfileData' && v is Map) {
+      if ((key == 'deletedProfileKeys' || key == 'purgedProfileKeys') &&
+          v is List) {
+        // Build 2221 (Medium C-M2): tombstone keys hash
+        // at rest/export — a legacy key embedded the
+        // credential and rode every backup verbatim.
+        out[key] = [
+          for (final k in v) k is String ? migrateTombstoneKey(k) : k,
+        ];
+      } else if (key == 'deletedProfileData' && v is Map) {
         out[key] = {
           for (final t in v.entries)
-            '${t.key}': t.value is Map
+            migrateTombstoneKey('${t.key}'): t.value is Map
                 ? scrubProfileJson((t.value as Map).cast<String, dynamic>())
                 : _scrubTombstone(t.value),
         };
@@ -593,6 +808,10 @@ Object? _extractDeepSecrets(
       if (key == 'deletedProfileData' && v is Map) {
         final folded = <String, Object?>{};
         for (final t in v.entries) {
+          // Build 2221 (Medium C-M2): the folded key is
+          // the hashed shape the scrubbed document
+          // carries, so apply-back finds its entry.
+          final foldedKey = migrateTombstoneKey('${t.key}');
           final got = t.value is Map
               ? _extractDeepSecrets(
                   t.value,
@@ -600,7 +819,7 @@ Object? _extractDeepSecrets(
                   knownKeys: _knownProfileJsonKeys,
                 )
               : (_deepNonEmpty(t.value) ? _deepCopyJson(t.value) : null);
-          if (got != null) folded['${t.key}'] = got;
+          if (got != null) folded[foldedKey] = got;
         }
         if (folded.isNotEmpty) out[key] = folded;
       } else if (_isHeaderContainerKey(key) ||
@@ -649,7 +868,7 @@ void _collectLeafStrings(Object? value, Set<String> out) {
     }
   } else if (value is String && value.isNotEmpty) {
     out.add(value);
-    out.addAll(_assignmentTails(value).where((t) => t.isNotEmpty));
+    out.addAll(_unknownTextSecretTails(value));
   } else if (value is num) {
     out.add('$value');
   }
@@ -674,9 +893,16 @@ void _collectDeepDiagnosticSecrets(
         if (v is String && v.isNotEmpty) out.add(v);
         if (v is num) out.add('$v');
       }
-      if (key == 'deletedProfileData' && v is Map) {
+      if ((key == 'deletedProfileKeys' || key == 'purgedProfileKeys') &&
+          v is List) {
+        // Build 2221 (Medium C-M2): a legacy tombstone
+        // key's components stay scrub-known.
+        for (final k in v) {
+          if (k is String) out.addAll(tombstoneKeyComponents(k));
+        }
+      } else if (key == 'deletedProfileData' && v is Map) {
         for (final t in v.entries) {
-          out.add('${t.key}');
+          out.addAll(tombstoneKeyComponents('${t.key}'));
           if (t.value is Map) {
             _collectDeepDiagnosticSecrets(
               t.value,
@@ -719,7 +945,9 @@ void _collectDeepDiagnosticSecrets(
       );
     }
   } else if (value is String && unknownContext) {
-    out.addAll(_assignmentTails(value).where((t) => t.isNotEmpty));
+    // Build 2221 (Medium C-M3): indexed/dotted/quoted/
+    // keyword-then tails join the assignment tails.
+    out.addAll(_unknownTextSecretTails(value));
     final trimmed = value.trim();
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
@@ -757,12 +985,10 @@ List<String> diagnosticDamagedSecrets(
   );
   if (!subscription) {
     out.addAll(diagnosticProfileIdentifiers(entry));
-    // A damaged TUIC entry's method is its password.
-    final protocol = entry['protocol'];
-    if (protocol is String && protocol.toLowerCase() == 'tuic') {
-      final method = entry['method'];
-      if (method is String && method.isNotEmpty) out.add(method);
-    }
+    // Build 2221 (Medium C-M1): a TUIC entry's method
+    // is its password — trimmed/case-folded protocol
+    // read (' tuic ' leaked past the exact compare).
+    out.addAll(diagnosticTuicMethod(entry));
   }
   return out.where((v) => v.isNotEmpty).toList();
 }
@@ -782,10 +1008,9 @@ Map<String, Object?> extractDamagedProfileSecrets(Map<String, dynamic> entry) {
   final merged = <String, Object?>{
     if (deep is Map) ...deep.cast<String, Object?>(),
   };
-  final protocol = entry['protocol'];
-  if (protocol is String && protocol.toLowerCase() == 'tuic') {
-    final method = entry['method'];
-    if (method is String && method.isNotEmpty) merged['method'] = method;
+  // Build 2221 (Medium C-M1): trimmed protocol read.
+  if (isTuicProfileJson(entry) && _nonEmptyString(entry['method'])) {
+    merged['method'] = entry['method'];
   }
   if (merged.isNotEmpty) blob['damagedDeep'] = merged;
   return blob;
@@ -814,25 +1039,29 @@ Map<String, Object?> extractDamagedSubscriptionSecrets(
 Map<String, dynamic> scrubProfileJson(Map<String, dynamic> profileJson) {
   // Build 2220 (Medium C-M1): deep — unknown/nested
   // secret fields blank too, not only the known set.
-  return _deepScrub(
+  final out = _deepScrub(
     profileJson,
     secretFields: profileSecretFields,
     knownKeys: _knownProfileJsonKeys,
   ) as Map<String, dynamic>;
+  // Build 2221 (Medium C-M1): a TUIC profile's method
+  // is its password — blanked live and tombstoned
+  // (the tombstone scrub recurses through here).
+  // Shadowsocks' method (a cipher name) stays.
+  if (isTuicProfileJson(profileJson) && out.containsKey('method')) {
+    out['method'] = '';
+  }
+  return out;
 }
 
 /// Build 2220 (Medium C-M1): a damaged profile entry
 /// re-emitted into state.json / a backup — deep-scrubbed
 /// like [scrubProfileJson], plus a TUIC entry's method
 /// (its password) blanked.
-Map<String, dynamic> scrubDamagedProfileJson(Map<String, dynamic> entry) {
-  final out = scrubProfileJson(entry);
-  final protocol = entry['protocol'];
-  if (protocol is String && protocol.toLowerCase() == 'tuic') {
-    if (out.containsKey('method')) out['method'] = '';
-  }
-  return out;
-}
+Map<String, dynamic> scrubDamagedProfileJson(Map<String, dynamic> entry) =>
+    // Build 2221 (Medium C-M1): scrubProfileJson itself
+    // blanks a TUIC method now (trimmed protocol read).
+    scrubProfileJson(entry);
 
 /// A copy of a profile JSON map with the vault blob's
 /// values filled in — only into fields the map carries
@@ -844,10 +1073,28 @@ Map<String, dynamic> applyProfileSecrets(
   Map<String, Object?> secrets,
 ) {
   final out = Map<String, dynamic>.of(profileJson);
+  // Build 2221 (Low C6): damagedDeep is no longer
+  // write-only — the deep blob's known fields apply
+  // back into empty slots exactly like the top-level
+  // blob (a damaged entry that later decodes, or a
+  // tombstone restore, recovers its credentials).
+  // Unknown deep fields stay vault-only: they have no
+  // model slot to land in, and the blob remains the
+  // documented recoverable copy.
+  final deep = secrets['damagedDeep'];
+  final deepMap = deep is Map ? deep.cast<String, Object?>() : const {};
   for (final field in profileSecretFields) {
-    final v = secrets[field];
+    final v = _firstScalar(secrets[field] ?? deepMap[field]);
     if (_nonEmptyString(v) && !_nonEmptyString(out[field])) {
       out[field] = v;
+    }
+  }
+  // Build 2221 (Medium C-M1): the TUIC method
+  // password fills back (SS method never touched).
+  if (isTuicProfileJson(out)) {
+    final v = _firstScalar(secrets['method'] ?? deepMap['method']);
+    if (_nonEmptyString(v) && !_nonEmptyString(out['method'])) {
+      out['method'] = v;
     }
   }
   return out;
@@ -935,7 +1182,9 @@ Map<String, Object?> extractSubscriptionSecrets(
     deleted.forEach((key, entry) {
       if (key is String && entry is Map) {
         final secrets = extractProfileSecrets(entry.cast<String, dynamic>());
-        if (secrets.isNotEmpty) folded[key] = secrets;
+        // Build 2221 (Medium C-M2): folded under the
+        // hashed key the document carries.
+        if (secrets.isNotEmpty) folded[migrateTombstoneKey(key)] = secrets;
       }
     });
     if (folded.isNotEmpty) out[deletedProfileDataBlobKey] = folded;
@@ -993,13 +1242,33 @@ Map<String, dynamic> applySubscriptionSecrets(
       _stringEntries(out['customHeaders']).isEmpty) {
     out['customHeaders'] = storedHeaders;
   }
-  final folded = secrets[deletedProfileDataBlobKey];
+  // Build 2221 (Low C6): a damaged subscription's
+  // deep blob applies back like the profile twin.
+  final deep = secrets['damagedDeep'];
+  final deepMap = deep is Map ? deep.cast<String, Object?>() : const {};
+  for (final field in subscriptionSecretStringFields) {
+    final v = _firstScalar(deepMap[field]);
+    if (_nonEmptyString(v) && !_nonEmptyString(out[field])) {
+      out[field] = v;
+    }
+  }
+  if (_stringEntries(out['customHeaders']).isEmpty &&
+      _stringEntries(deepMap['customHeaders']).isNotEmpty) {
+    out['customHeaders'] = _stringEntries(deepMap['customHeaders']);
+  }
+  final folded = secrets[deletedProfileDataBlobKey] ??
+      deepMap[deletedProfileDataBlobKey];
   final deleted = out['deletedProfileData'];
   if (folded is Map && deleted is Map) {
     final restored = <String, dynamic>{};
     deleted.forEach((key, entry) {
-      final entrySecrets = folded[key];
-      restored['$key'] = entry is Map && entrySecrets is Map
+      // Build 2221 (Medium C-M2): the blob folds under
+      // the hashed key; a legacy document key migrates
+      // to meet it, and the restored map carries the
+      // hashed shape.
+      final migrated = migrateTombstoneKey('$key');
+      final entrySecrets = folded[migrated] ?? folded[key];
+      restored[migrated] = entry is Map && entrySecrets is Map
           ? applyProfileSecrets(
               entry.cast<String, dynamic>(),
               entrySecrets.cast<String, Object?>(),
@@ -1007,6 +1276,15 @@ Map<String, dynamic> applySubscriptionSecrets(
           : entry;
     });
     out['deletedProfileData'] = restored;
+  }
+  // Tombstone key lists ride hashed (C-M2).
+  for (final field in ['deletedProfileKeys', 'purgedProfileKeys']) {
+    final v = out[field];
+    if (v is List) {
+      out[field] = [
+        for (final k in v) k is String ? migrateTombstoneKey(k) : k,
+      ];
+    }
   }
   return out;
 }
@@ -1224,6 +1502,17 @@ bool _diagnosticSecretKey(String key) {
     'cookie',
     'psk',
     'userid',
+    // Build 2221 (rescan 2220 Medium C-M3): credential
+    // / cred / login / bearer / signature / seed / otp
+    // named credentials this test missed (a blob leaf
+    // {"credential":…} rode shares whole).
+    'credential',
+    'cred',
+    'login',
+    'bearer',
+    'signature',
+    'seed',
+    'otp',
   ];
   if (stems.any(k.contains)) return true;
   return k.endsWith('password') ||
@@ -1516,7 +1805,13 @@ String scrubDiagnosticText(
   const secretSuffix =
       r'(?:passphrase|password|passwd|passcode|pwd|'
       r'private[_-]?key|api[_-]?key|access[_-]?token|'
-      r'refresh[_-]?token|username|user|token|secret|'
+      r'refresh[_-]?token|'
+      // Build 2221 (Medium C-M3 + Low C1): credential /
+      // cred / login / bearer / basic / signature /
+      // seed / otp join — Bearer:/basic:/credential=
+      // assignments leaked whole.
+      r'credential|cred|login|bearer|basic|signature|seed|otp|'
+      r'username|user|token|secret|'
       r'session|auth|cookie|pin|uuid|pass|psk|key)'
       r'(?:[_-]?(?:id|hash|code|value|material))*';
   const secretKeyword =
@@ -1544,8 +1839,15 @@ String scrubDiagnosticText(
   // ((token[0]) x, [token] x), a comma (token[0], x)
   // and a dash (token[0] - x) all leaked the value.
   // The prose stoplists still guard the value word.
+  // Build 2221 (rescan 2220 Low C1): token,x / token;x
+  // (no space after the comma), token. x (sentence
+  // dot), token (x) (parenthesised value) and token–x
+  // (dash attached) leaked whole. The prose stoplists
+  // below still guard the value word.
   const keywordThenSep =
-      r'(?:[`)\]}]*\s*[,;]\s+|[`)\]}]*\s+[-—–]\s+|[`)\]}]*\s+(?:is\s+)?)';
+      r'(?:[`)\]}]*\s*[,;]\s*|[`)\]}]*\s*[-—–]\s*|'
+      r'[`)\]}]*\.\s+|[`)\]}]*\s+\(\s*|'
+      r'[`)\]}]*\s+(?:is\s+)?)';
   // Build 2217 (Medium C1): an array/object value with
   // one nesting level, spaces anywhere, and brackets
   // INSIDE its strings (password=["a]b", [ "c" ]],
@@ -1670,7 +1972,10 @@ String scrubDiagnosticText(
       'required|invalid|expired|mismatch|check|verification|'
       'authentication|connected|disconnected|reset|recovery|'
       'change|changed|update|updated|field|input|prompt|'
-      'dialog|screen|page)\\b)'
+      'dialog|screen|page|settings|setup|config|info|information|'
+      'details|mode|type|token|password|secret|auth|key|user|'
+      'username|session|cookie|pin|uuid|pass|psk|bearer|basic|'
+      'credential|login|otp|seed|signature|value|values)\\b)'
       '[A-Za-z0-9._~+/=-]+[\'"]?',
       caseSensitive: false,
     ),
@@ -1732,7 +2037,10 @@ String scrubDiagnosticText(
       'entered|typed|provided|supplied|name|agent|interface|'
       'manual|guide|account|rotation|exchange|pair|file|store|'
       'management|policy|reset|recovery|change|changed|update|'
-      'updated|field|input|prompt|dialog|screen|page)\\b)'
+      'updated|field|input|prompt|dialog|screen|page|settings|setup|'
+      'config|info|information|details|mode|type|token|password|'
+      'secret|auth|key|user|username|session|cookie|pin|uuid|pass|'
+      'psk|bearer|basic|credential|login|otp|seed|signature)\\b)'
       '[A-Za-z0-9._~+/=-]+[\'"]?',
       caseSensitive: false,
     ),
@@ -1762,7 +2070,7 @@ String scrubDiagnosticText(
             'material',
           }.contains(labels[1]) &&
           RegExp(
-            r'(?:password|passwd|passphrase|passcode|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user)$',
+            r'(?:password|passwd|passphrase|passcode|credential|cred|login|bearer|basic|signature|seed|otp|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user)$',
           ).hasMatch(labels[0])) {
         return m[0]!;
       }
@@ -1822,7 +2130,10 @@ String scrubDiagnosticText(
       // relay => x, relay ( x), relay [ x] and
       // relay#2 x leaked — the => separator, space
       // after the opener, and the #n suffix join.
-      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?(?:[-_#]?\d+|\s*[\[(]\s*\d+\s*[\])])?|->|→)(\s*(?:=+\s*>\s*|:=\s*|[:=]\s*|->\s*|→\s*|[-—–]\s+)|\s+#\s*\d+\s*(?:=+\s*>\s*|:=\s*|[:=]\s*|->\s*)?|\s+\d+\s+|\s+)((?:['"(\[]\s*)?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote|relays?)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")\]]?)""",
+      // Build 2221 (Low C1 + C5): relay dash-attached /
+      // backtick / 2: / #2-dash / hash-space shapes;
+      // dns joins the destination keywords.
+      r"""\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?(?:[-_#]?\d+|\s*[\[(]\s*\d+\s*[\])])?|->|→)(\s*(?:=+\s*>\s*|:=\s*|[:=]\s*|->\s*|→\s*|[-—–]\s*)|\s*#\s*\d+\s*(?:=+\s*>\s*|:=\s*|[:=]\s*|->\s*|[-—–]\s*)?|\s+\d+\s*[:=]\s*|\s+\d+\s+|\s+)((?:['"`(\[]\s*)?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")`\]]?)""",
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}${m[3]}<redacted-host>${m[5]}',
@@ -1852,8 +2163,22 @@ List<String> vaultOrphanKeys(
   Set<String>? liveUrAccountIds,
 }) {
   String sanitized(String id) => id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-  final liveProfiles = liveProfileIds.map(sanitized).toSet();
-  final liveSubs = liveSubscriptionIds.map(sanitized).toSet();
+  // Build 2221 (Low C6): a live exotic id owns BOTH
+  // its legacy sanitized blob name (migration
+  // fallback, deleted after the first new-key write)
+  // and its hash-suffixed key.
+  final liveProfiles = {
+    for (final id in liveProfileIds) ...[
+      sanitized(id),
+      profileSecretsVaultKey(id).substring(16),
+    ],
+  };
+  final liveSubs = {
+    for (final id in liveSubscriptionIds) ...[
+      sanitized(id),
+      subscriptionSecretsVaultKey(id).substring(21),
+    ],
+  };
   final liveUr = liveUrAccountIds?.map(sanitized).toSet();
   final orphans = <String>[];
   for (final key in keys) {

@@ -246,10 +246,27 @@ Profile? _parseLinkRaw(String rawLink) {
     // profile on import/refresh. Any other query (a
     // token, a path) still reads as a subscription URL.
     // Build 2215 (Medium 2): fm rides beside dialMode.
+    // Build 2221 (Medium A-M1): the TLS-hop query
+    // profile_codec writes (security/sni/…) is a proxy
+    // link too — refusing it dropped every exported
+    // UR HTTPS profile on re-import.
     final dialModeOnlyQuery =
         uri != null &&
         uri.hasQuery &&
-        _queryParams(uri.query).keys.every((k) => k == 'dialMode' || k == 'fm');
+        _queryParams(uri.query).keys.every(
+          (k) => const {
+            'dialMode',
+            'fm',
+            'security',
+            'sni',
+            'alpn',
+            'fp',
+            'ech',
+            'pinnedPeerCertSha256',
+            'allowInsecure',
+            'vcn',
+          }.contains(k),
+        );
     if (uri != null &&
         ((uri.path.isNotEmpty && uri.path != '/') ||
             (uri.hasQuery && !dialModeOnlyQuery))) {
@@ -367,8 +384,14 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
     for (final rawServer in servers) {
       if (rawServer is! Map) continue;
       final server = rawServer.cast<String, dynamic>();
-      final address =
-          (server['domainName'] ?? server['ipAddress'])?.toString() ?? '';
+      // Build 2221 (rescan 2220 Low A5): an EMPTY
+      // domainName hid a real ipAddress ('' is not
+      // null, so ?? never fell through) and the server
+      // was skipped whole.
+      final domain = server['domainName']?.toString() ?? '';
+      final address = domain.isNotEmpty
+          ? domain
+          : (server['ipAddress']?.toString() ?? '');
       if (address.isEmpty) continue;
       final bindings = server['portBindings'];
       final bindingList = bindings is List && bindings.isNotEmpty
@@ -797,21 +820,45 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
           profile.peerPublicKey = peer['publicKey'] as String? ?? '';
           profile.preSharedKey = peer['preSharedKey'] as String? ?? '';
           profile.keepAlive = (peer['keepAlive'] as num?)?.toInt() ?? 0;
-          final endpoint = peer['endpoint'] as String? ?? '';
-          final colon = endpoint.lastIndexOf(':');
-          if (colon > 0) {
-            // Build 2220 (Low A4): store the IPv6 host
-            // UNBRACKETED — wgPeerMap brackets it, so a
-            // stored [2001:db8::1] emitted [[...]]:51820.
-            var host = endpoint.substring(0, colon);
-            if (host.startsWith('[') && host.endsWith(']')) {
-              host = host.substring(1, host.length - 1);
+          final endpoint = (peer['endpoint'] as String? ?? '').trim();
+          // Build 2221 (rescan 2220 Low A4): an endpoint
+          // with NO port — '[2001:db8::1]' or a bare
+          // '2001:db8::1' — misparsed through the last
+          // colon: host '2001:db8:' port 1, a manufactured
+          // wrong endpoint. Bracketed-no-port and
+          // multi-colon-no-port read as the host with
+          // the WireGuard default; a single-colon
+          // host:port parses as before; a malformed
+          // port never manufactures a host.
+          if (endpoint.startsWith('[')) {
+            final close = endpoint.indexOf(']');
+            if (close > 0) {
+              profile.address = endpoint.substring(1, close);
+              final tail = endpoint.substring(close + 1);
+              profile.port = tail.startsWith(':')
+                  ? int.tryParse(tail.substring(1)) ?? 51820
+                  : 51820;
             }
-            profile.address = host;
-            profile.port = int.tryParse(endpoint.substring(colon + 1)) ?? 51820;
-          } else {
+          } else if (':'.allMatches(endpoint).length > 1) {
+            // Bare IPv6, no port (a port cannot be told
+            // from the last group — the default applies).
             profile.address = endpoint;
             profile.port = 51820;
+          } else {
+            final colon = endpoint.lastIndexOf(':');
+            if (colon > 0) {
+              final parsed = int.tryParse(endpoint.substring(colon + 1));
+              if (parsed != null && parsed >= 1 && parsed <= 65535) {
+                profile.address = endpoint.substring(0, colon);
+                profile.port = parsed;
+              } else {
+                profile.address = endpoint;
+                profile.port = 51820;
+              }
+            } else {
+              profile.address = endpoint;
+              profile.port = 51820;
+            }
           }
           final allowed = peer['allowedIPs'];
           if (allowed is List) {
@@ -1794,9 +1841,11 @@ Profile? _http(String link) {
   // _parseLinkRaw lets through on an http link).
   var dialMode = '';
   var finalMask = '';
+  var query = const <String, String>{};
   final q = main.indexOf('?');
   if (q >= 0) {
     final params = _queryParams(main.substring(q + 1));
+    query = params;
     dialMode = params['dialMode'] ?? '';
     finalMask = params['fm'] ?? ''; // build 2215, Medium 2
     main = main.substring(0, q);
@@ -1841,7 +1890,7 @@ Profile? _http(String link) {
     port = int.tryParse(hostPort.substring(colon + 1).split('/').first) ?? 8080;
   }
   if (host.isEmpty) return null;
-  return Profile(
+  final profile = Profile(
     id: newProfileId(),
     protocol: Protocol.http,
     name: name,
@@ -1852,6 +1901,31 @@ Profile? _http(String link) {
     dialMode: dialMode,
     finalMask: finalMask,
   );
+  _applyProxyTlsQuery(profile, query);
+  return profile;
+}
+
+/// Build 2221 (Medium A-M1): the SOCKS/HTTP share
+/// link's TLS hop (profile_codec's _proxyTlsQuery) —
+/// security=tls + SNI and the TLS shaping set read
+/// back, so export→import keeps the encryption. A
+/// link without the parameters is plain, as before
+/// (an https:// scheme alone still names only the
+/// proxy protocol).
+void _applyProxyTlsQuery(Profile p, Map<String, String> q) {
+  if ((q['security'] ?? '').trim().toLowerCase() != 'tls') return;
+  p.security = 'tls';
+  p.sni = q['sni'] ?? '';
+  p.alpn = q['alpn'] ?? '';
+  p.fingerprint = q['fp'] ?? '';
+  p.echConfigList = q['ech'] ?? '';
+  final pin = q['pinnedPeerCertSha256'] ?? '';
+  if (isValidTlsCertPin(pin)) p.tlsCertPin = pin;
+  if (q['allowInsecure'] == '1' ||
+      (q['allowInsecure'] ?? '').toLowerCase() == 'true') {
+    p.allowInsecure = true;
+  }
+  p.verifyPeerCertByName = q['vcn'] ?? '';
 }
 
 /// SOCKS share links, in the forms the wild uses:
@@ -1917,9 +1991,11 @@ Profile? _socks(String link) {
   // Build 2210: dialMode rides the query, exact text.
   var dialMode = '';
   var finalMask = '';
+  var query = const <String, String>{};
   final q = main.indexOf('?');
   if (q >= 0) {
     final params = _queryParams(main.substring(q + 1));
+    query = params;
     dialMode = params['dialMode'] ?? '';
     finalMask = params['fm'] ?? ''; // build 2215, Medium 2
     main = main.substring(0, q);
@@ -1967,7 +2043,7 @@ Profile? _socks(String link) {
         : 1080;
   }
   if (host.isEmpty) return null;
-  return Profile(
+  final profile = Profile(
     id: newProfileId(),
     protocol: Protocol.socks,
     name: name,
@@ -1978,6 +2054,8 @@ Profile? _socks(String link) {
     dialMode: dialMode,
     finalMask: finalMask,
   );
+  _applyProxyTlsQuery(profile, query);
+  return profile;
 }
 
 Profile? _vmess(String link) {

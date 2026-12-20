@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../l10n/app_localizations.dart';
 import 'profile_validation.dart';
+import 'store_secrets.dart' show hashedTombstoneKey;
 import 'xray_models.dart';
 
 export 'profile_codec.dart' show profileImportKey;
@@ -124,9 +125,21 @@ String profileIdentityKey(Profile p) {
 /// this build can reappear once after the upgrade if its
 /// subscription refreshes — deleting it again records the
 /// precise key.)
-String profileTombstoneKey(Profile p) =>
-    '${profileIdentityKey(p)}|${p.network}|${p.security}|${p.path}|'
-    '${p.host}|${p.serviceName}|${p.flow}';
+/// Build 2221 (rescan 2220 Medium C-M2): the stored
+/// key is the HASH of the legacy identity+transport
+/// string (see hashedTombstoneKey) — the legacy form
+/// embedded the credential itself (WG secretKey/PSK,
+/// SS password, SOCKS pass) and rode state.json and
+/// every backup forever. Same profile, same hash:
+/// refresh suppression is unchanged, and a legacy
+/// stored key migrates to exactly this value.
+String profileTombstoneKey(Profile p) => hashedTombstoneKey(
+  '${profileIdentityKey(p)}|${p.network}|${p.security}|${p.path}|'
+  '${p.host}|${p.serviceName}|${p.flow}',
+  protocol: p.protocol.name,
+  address: p.address.toLowerCase(),
+  port: p.port,
+);
 
 /// Build 2129 (recycle bin): what a tombstone key can
 /// still SAY about the profile it blocks. The tombstone
@@ -142,6 +155,15 @@ String profileTombstoneKey(Profile p) =>
 /// the bin lists those as an unnamed endpoint rather
 /// than guessing.
 ({String protocol, String address, int port})? parseTombstoneKey(String key) {
+  // Build 2221 (Medium C-M2): the hashed shape carries
+  // protocol/address/port in the clear for the bin.
+  if (key.startsWith('tk2|')) {
+    final parts = key.split('|');
+    if (parts.length != 5) return null;
+    final port = int.tryParse(parts[4]);
+    if (port == null || parts[1].isEmpty) return null;
+    return (protocol: parts[1], address: parts[3], port: port);
+  }
   final parts = key.split('|');
   // identity (>= 4 fields: protocol, credential...,
   // address, port) + the 6 transport fields.
@@ -509,7 +531,18 @@ WgConfResult parseWgConf(
         .first
         .trim();
     if (_amneziaKeys.contains(key)) amnezia = true;
-    current[key] = value;
+    // Build 2221 (rescan 2220 Low A2): list keys
+    // ACCUMULATE — a .conf repeating Address/DNS/
+    // AllowedIPs (generators emit one per line) kept
+    // only the last line, silently dropping tunnel
+    // addresses/resolvers/routes.
+    if ((key == 'address' || key == 'dns' || key == 'allowedips') &&
+        (current[key] ?? '').isNotEmpty &&
+        value.isNotEmpty) {
+      current[key] = '${current[key]},$value';
+    } else {
+      current[key] = value;
+    }
   }
 
   final iface = sections['interface'];

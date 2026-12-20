@@ -138,7 +138,7 @@ Map<String, dynamic> _streamSettings(
     // the default.
     final pin = isValidTlsCertPin(p.tlsCertPin) ? p.tlsCertPin : '';
     final tls = <String, dynamic>{
-      'serverName': p.sni.isEmpty ? p.address : p.sni,
+      'serverName': p.sni.isEmpty ? unbracketedHost(p.address) : p.sni,
     };
     final alpn = p.alpn
         .split(',')
@@ -191,7 +191,7 @@ Map<String, dynamic> _streamSettings(
     stream['realitySettings'] = {
       // Build 2171 (M-2): mirror the TLS branch — a link
       // with no sni falls back to the address, never ''.
-      'serverName': p.sni.isEmpty ? p.address : p.sni,
+      'serverName': p.sni.isEmpty ? unbracketedHost(p.address) : p.sni,
       'fingerprint': realityFp,
       'publicKey': p.publicKey,
       'shortId': p.shortId,
@@ -708,13 +708,7 @@ Map<String, dynamic> wgPeerMap(Profile p) {
     // string is unparseable (audit, build 2033).
     // Build 2220 (Low A4): a stored bracketed IPv6 host
     // (pre-2220 JSON import) must not double-bracket.
-    'endpoint': () {
-      var host = p.address.trim();
-      if (host.startsWith('[') && host.endsWith(']')) {
-        host = host.substring(1, host.length - 1);
-      }
-      return host.contains(':') ? '[$host]:${p.port}' : '$host:${p.port}';
-    }(),
+    'endpoint': '${authorityHost(p.address)}:${p.port}',
     if (p.preSharedKey.isNotEmpty) 'preSharedKey': p.preSharedKey,
     if (p.keepAlive > 0) 'keepAlive': p.keepAlive,
     'allowedIPs': wgAllowed.isEmpty ? ['0.0.0.0/0', '::/0'] : wgAllowed,
@@ -872,7 +866,7 @@ Map<String, dynamic>? buildOutbound(
       return out;
     case Protocol.hysteria2:
       out['protocol'] = 'hysteria';
-      out['settings'] = {'version': 2, 'address': p.address, 'port': p.port};
+      out['settings'] = {'version': 2, 'address': unbracketedHost(p.address), 'port': p.port};
       // The TLS tricks that apply to a QUIC handshake (build
       // 2033): the mixed-case server name — the same Dart-side
       // reshaping applyAntiFilter does for TCP TLS profiles
@@ -981,7 +975,7 @@ Map<String, dynamic>? buildOutbound(
       // Build 2211: core v26.12.15 REMOVED settings.vnext;
       // flat settings only (code 23 otherwise, device-proven).
       out['settings'] = {
-        'address': p.address,
+        'address': unbracketedHost(p.address),
         'port': p.port,
         'id': p.uuidOrPassword,
         // VLESS Encryption (build 2046): the value is
@@ -1011,7 +1005,7 @@ Map<String, dynamic>? buildOutbound(
       // Build 2211: core v26.12.15 REMOVED settings.vnext;
       // flat settings only (code 23 otherwise, device-proven).
       out['settings'] = {
-        'address': p.address,
+        'address': unbracketedHost(p.address),
         'port': p.port,
         'id': p.uuidOrPassword,
         // VMess aid/scy (build 2057, audit §6 codec
@@ -1039,7 +1033,7 @@ Map<String, dynamic>? buildOutbound(
     case Protocol.trojan:
       out['protocol'] = 'trojan';
       out['settings'] = {
-        'address': p.address,
+        'address': unbracketedHost(p.address),
         'port': p.port,
         'password': p.uuidOrPassword,
         'level': 0,
@@ -1052,7 +1046,7 @@ Map<String, dynamic>? buildOutbound(
     case Protocol.shadowsocks:
       out['protocol'] = 'shadowsocks';
       out['settings'] = {
-        'address': p.address,
+        'address': unbracketedHost(p.address),
         'port': p.port,
         'method': p.method,
         'password': p.uuidOrPassword,
@@ -1093,7 +1087,7 @@ Map<String, dynamic>? buildOutbound(
       // the trojan/shadowsocks "password"). No stream layer.
       out['protocol'] = 'socks';
       out['settings'] = {
-        'address': p.address,
+        'address': unbracketedHost(p.address),
         'port': p.port,
         // A password-only profile still emits its users
         // array (build 2057, audit §6 codec drop): the old
@@ -1107,17 +1101,33 @@ Map<String, dynamic>? buildOutbound(
       // _streamSettings); the empty sockopt map stays as the
       // chain-merge surface.
       // Build 2081: typed dynamic, same reason as there.
-      final socksStream = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
-      // Build 2214 (Medium A): profile finalMask merges in.
-      mergeProfileFinalMask(socksStream, p);
-      out['streamSettings'] = socksStream;
+      // Build 2221 (Medium A-M1): a SOCKS profile whose
+      // security is TLS (Clash tls:true, Concord
+      // plain_tls) emits the full stream settings like
+      // the HTTP branch — the hop is real, never
+      // silently plaintext. Plain SOCKS keeps the
+      // sockopt-only map byte-for-byte.
+      if (p.security == 'tls') {
+        out['streamSettings'] = _streamSettings(
+          p,
+          fingerprintOverride: fingerprintOverride,
+          preserveGrpcPath: s.grpcPathPreservationEnabled,
+        );
+      } else {
+        final socksStream = <String, dynamic>{
+          'sockopt': _dialModeSockopt(p),
+        };
+        // Build 2214 (Medium A): profile finalMask merges in.
+        mergeProfileFinalMask(socksStream, p);
+        out['streamSettings'] = socksStream;
+      }
     case Protocol.http:
       // HTTP proxy outbound (build 2057, audit §6 codec drop):
       // Xray's native HTTP outbound — the same server/user
       // shape as SOCKS, with the same IPv4-only dial strategy.
       out['protocol'] = 'http';
       out['settings'] = {
-        'address': p.address,
+        'address': unbracketedHost(p.address),
         'port': p.port,
         // A password-only profile still emits its users
         // array (build 2057, audit §6 codec drop): the old

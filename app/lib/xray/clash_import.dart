@@ -75,6 +75,14 @@ dynamic _plain(dynamic v, _PlainBudget budget) {
 String _s(Map<String, dynamic> m, String key) =>
     m[key]?.toString().trim() ?? '';
 
+/// Build 2221 (rescan 2220 Low A3): credential fields
+/// read VERBATIM — _s() trims, so a quoted YAML
+/// password with leading/trailing spaces (every
+/// password/psk, the TUIC method password, SSH
+/// user/password/key/passphrase, WG keys, usernames)
+/// corrupted on import and auth failed with no hint.
+String _c(Map<String, dynamic> m, String key) => m[key]?.toString() ?? '';
+
 int _i(Map<String, dynamic> m, String key, [int fallback = 0]) {
   final v = m[key];
   if (v is num) return v.toInt();
@@ -210,7 +218,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
     case 'ss':
       final p = base(Protocol.shadowsocks);
       p.method = _s(e, 'cipher');
-      p.uuidOrPassword = _s(e, 'password');
+      p.uuidOrPassword = _c(e, 'password');
       // Build 2198 (2197 audit): plugin-opts ride into
       // the SIP002 plugin string — a Clash shadow-tls
       // entry imported as a bare "shadow-tls" plugin with
@@ -270,7 +278,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       return p;
     case 'trojan':
       final p = base(Protocol.trojan);
-      p.uuidOrPassword = _s(e, 'password');
+      p.uuidOrPassword = _c(e, 'password');
       p.security = 'tls';
       p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
       p.alpn = _joinList(e['alpn']);
@@ -280,9 +288,9 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
     case 'hysteria2':
     case 'hy2':
       final p = base(Protocol.hysteria2);
-      p.uuidOrPassword = _s(e, 'password');
+      p.uuidOrPassword = _c(e, 'password');
       p.obfs = _s(e, 'obfs');
-      p.obfsPassword = _s(e, 'obfs-password');
+      p.obfsPassword = _c(e, 'obfs-password');
       p.upMbps = _mbps(e['up']);
       p.downMbps = _mbps(e['down']);
       // Build 2095 (audit 3.4): the hopping port list is
@@ -300,7 +308,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
     case 'tuic':
       final p = base(Protocol.tuic);
       p.uuidOrPassword = _s(e, 'uuid');
-      p.method = _s(e, 'password');
+      p.method = _c(e, 'password');
       p.congestionControl = _s(e, 'congestion-controller');
       p.udpRelayMode = _s(e, 'udp-relay-mode');
       p.sni = _s(e, 'sni');
@@ -317,9 +325,9 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       return p;
     case 'wireguard':
       final p = base(Protocol.wireguard);
-      p.secretKey = _s(e, 'private-key');
+      p.secretKey = _c(e, 'private-key');
       p.peerPublicKey = _s(e, 'public-key');
-      p.preSharedKey = _s(e, 'pre-shared-key');
+      p.preSharedKey = _c(e, 'pre-shared-key');
       final ip = _s(e, 'ip');
       final ipv6 = _s(e, 'ipv6');
       p.localAddress = [ip, ipv6].where((x) => x.isNotEmpty).join(',');
@@ -343,7 +351,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       return p;
     case 'snell':
       final p = base(Protocol.snell);
-      p.uuidOrPassword = _s(e, 'psk');
+      p.uuidOrPassword = _c(e, 'psk');
       p.snellVersion = _i(e, 'version', 4);
       final obfs = e['obfs-opts'];
       if (obfs is Map) {
@@ -354,8 +362,8 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       return p;
     case 'mieru':
       final p = base(Protocol.mieru);
-      p.username = _s(e, 'username');
-      p.uuidOrPassword = _s(e, 'password');
+      p.username = _c(e, 'username');
+      p.uuidOrPassword = _c(e, 'password');
       final transport = _s(e, 'transport');
       if (transport.isNotEmpty) p.network = transport.toLowerCase();
       // Build 2198: a port-range entry with no single
@@ -373,8 +381,8 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       // TrustTunnel (2026-12-13): mihomo's entry shape —
       // username/password, sni, skip-cert-verify, quic.
       final p = base(Protocol.trusttunnel);
-      p.username = _s(e, 'username');
-      p.uuidOrPassword = _s(e, 'password');
+      p.username = _c(e, 'username');
+      p.uuidOrPassword = _c(e, 'password');
       p.security = 'tls';
       p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
       if (e['skip-cert-verify'] == true) p.allowInsecure = true;
@@ -396,7 +404,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       // Build 2198 (2197 audit): anytls entries were
       // skipped whole — the type was never mapped.
       final p = base(Protocol.anytls);
-      p.uuidOrPassword = _s(e, 'password');
+      p.uuidOrPassword = _c(e, 'password');
       p.security = 'tls';
       p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
       p.alpn = _joinList(e['alpn']);
@@ -404,8 +412,8 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       return p;
     case 'naive':
       final p = base(Protocol.naive);
-      p.username = _s(e, 'username');
-      p.uuidOrPassword = _s(e, 'password');
+      p.username = _c(e, 'username');
+      p.uuidOrPassword = _c(e, 'password');
       p.security = 'tls';
       p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
       p.alpn = _joinList(e['alpn']);
@@ -413,10 +421,10 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       return p;
     case 'ssh':
       final p = base(Protocol.ssh);
-      p.sshUser = _s(e, 'username');
-      p.sshPassword = _s(e, 'password');
-      p.sshPrivateKey = _s(e, 'private-key');
-      p.sshPrivateKeyPassphrase = _s(e, 'private-key-passphrase');
+      p.sshUser = _c(e, 'username');
+      p.sshPassword = _c(e, 'password');
+      p.sshPrivateKey = _c(e, 'private-key');
+      p.sshPrivateKeyPassphrase = _c(e, 'private-key-passphrase');
       final hostKeys = e['host-key'];
       if (hostKeys is List && hostKeys.isNotEmpty) {
         p.sshHostKeyPin = hostKeys.first.toString();
@@ -426,8 +434,8 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       return p;
     case 'socks5':
       final p = base(Protocol.socks);
-      p.username = _s(e, 'username');
-      p.uuidOrPassword = _s(e, 'password');
+      p.username = _c(e, 'username');
+      p.uuidOrPassword = _c(e, 'password');
       if (e['tls'] == true) {
         p.security = 'tls';
         p.sni = _s(e, 'sni');
@@ -435,8 +443,8 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       return p;
     case 'http':
       final p = base(Protocol.http);
-      p.username = _s(e, 'username');
-      p.uuidOrPassword = _s(e, 'password');
+      p.username = _c(e, 'username');
+      p.uuidOrPassword = _c(e, 'password');
       if (e['tls'] == true) {
         p.security = 'tls';
         p.sni = _s(e, 'sni');

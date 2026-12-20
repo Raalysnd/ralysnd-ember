@@ -292,6 +292,10 @@ Profile sanitizeImportedProfile(Profile p) {
   // either way, so clearing a field can never
   // resurrect the blob copy on export or save.
   migrateNaiveBlobFields(p);
+  // Build 2221 (Low A1): the stored address is
+  // unbracketed — brackets belong to authority
+  // composition only (authorityHost).
+  p.address = unbracketedHost(p.address);
   p.name = sanitizeProfileName(p.name);
   p.port = sanitizeProfilePort(p.port);
   p.mtu = sanitizeWgMtu(p.mtu);
@@ -351,10 +355,19 @@ Profile sanitizeImportedProfile(Profile p) {
   // dead (keepOnlyWorking could delete it). The pre-check
   // is protocol-aware now too (xray_controller's funnel);
   // this keeps the stored value itself honest.
-  if ((p.protocol == Protocol.shadowsocks ||
-          p.protocol == Protocol.socks ||
-          p.protocol == Protocol.http) &&
-      (p.security == 'tls' || p.security == 'reality')) {
+  // Build 2221 (rescan 2220 Medium A-M1): SOCKS/HTTP
+  // TLS is REAL — the URnetwork HTTPS proxies
+  // (http+tls+SNI), Clash tls:true entries and
+  // Concord's plain_tls all name a TLS hop to the
+  // proxy, and the builder emits it. Blanking it here
+  // silently downgraded a stored UR HTTPS profile to
+  // plaintext on restart/editor save. Only REALITY
+  // (no such hop exists) and Shadowsocks' meaningless
+  // stream security still normalize away.
+  if ((p.protocol == Protocol.shadowsocks &&
+          (p.security == 'tls' || p.security == 'reality')) ||
+      ((p.protocol == Protocol.socks || p.protocol == Protocol.http) &&
+          p.security == 'reality')) {
     p.security = '';
   }
   // REALITY over QUIC/KCP is NOT repaired here (build

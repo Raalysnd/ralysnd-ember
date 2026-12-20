@@ -76,9 +76,13 @@ Map<String, dynamic> buildMieruConfig(
   Profile p, {
   String logLevel = 'warning',
 }) {
+  // Build 2221 (Low A1): ipAddress carries the
+  // unbracketed literal; a bracketed stored address
+  // rode verbatim and the client could not dial it.
+  final address = unbracketedHost(p.address);
   final isIp =
-      RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(p.address) ||
-      p.address.contains(':');
+      RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(address) ||
+      address.contains(':');
   final transport = p.network.toLowerCase() == 'udp' ? 'UDP' : 'TCP';
   return {
     'profiles': [
@@ -87,7 +91,7 @@ Map<String, dynamic> buildMieruConfig(
         'user': {'name': p.username, 'password': p.uuidOrPassword},
         'servers': [
           {
-            if (isIp) 'ipAddress': p.address else 'domainName': p.address,
+            if (isIp) 'ipAddress': address else 'domainName': address,
             'portBindings': [
               {'port': p.port, 'protocol': transport},
             ],

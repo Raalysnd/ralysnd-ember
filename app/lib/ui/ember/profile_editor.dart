@@ -516,6 +516,35 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         _fields['fingerprint']?.text = '';
       }
       _p.protocol = v;
+      // Build 2221 (rescan 2220 Low B1): leaving Mieru
+      // carried network='udp' into a stream protocol —
+      // no transport chip selected, and save kept a
+      // network the core does not speak. Clamp to the
+      // target protocol's own set on the switch (the
+      // init clamp's rule, applied at switch time).
+      if (v == Protocol.mieru) {
+        if (_p.network != 'udp' && _p.network != 'tcp') {
+          _p.network = 'tcp';
+        }
+      } else if (!const {
+        'tcp',
+        'ws',
+        'grpc',
+        'httpupgrade',
+        'xhttp',
+        'http',
+        'kcp',
+        'quic',
+      }.contains(_p.network)) {
+        _p.network = 'tcp';
+      }
+      // Build 2221 (Medium A-M1): SOCKS/HTTP keep a TLS
+      // hop; REALITY has no such hop and clamps to TLS
+      // rather than vanishing at save.
+      if ((v == Protocol.socks || v == Protocol.http) &&
+          _p.security == 'reality') {
+        _p.security = 'tls';
+      }
     });
   }
 
@@ -563,7 +592,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       ..tlsCertPin = _v('tlsCertPin')
       ..plugin = _v('plugin')
       ..secretKey = _raw('secretKey')
-      ..sshUser = _v('sshUser')
+      ..sshUser = _raw('sshUser') // 2221 Low A3: verbatim credential
       ..sshPassword = _raw('sshPassword')
       ..sshPrivateKey = _v('sshPrivateKey')
       ..sshPrivateKeyPassphrase = _raw('sshPrivateKeyPassphrase')
@@ -2199,6 +2228,30 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           style: Ember.caption,
                         ),
                       ),
+                      // Build 2221 (Medium A-M1): the TLS hop
+                      // to the proxy (UR HTTPS, Clash
+                      // tls:true) is visible and editable —
+                      // before, no control showed it and
+                      // the sanitizer stripped it on save,
+                      // silently downgrading to plaintext.
+                      _chipPicker<String>(
+                        l.fieldSecurity,
+                        [
+                          ('', AppLocalizations.of(context).regionNone),
+                          ('tls', 'TLS'),
+                        ],
+                        _p.security == 'tls' ? 'tls' : '',
+                        (v) => setState(() => _p.security = v),
+                      ),
+                      if (_p.security == 'tls') ...[
+                        _text('sni', 'SNI'),
+                        _text('alpn', 'ALPN'),
+                        _text(
+                          'fingerprint',
+                          AppLocalizations.of(context)
+                              .emberProfileEditorFingerprintUtls,
+                        ),
+                      ],
                     ],
                     // VMess aid/scy (build 2057, audit §6 codec drops):
                     // the alterId and cipher the link carried — a

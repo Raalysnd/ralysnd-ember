@@ -195,7 +195,7 @@ Map<String, dynamic> _tlsBlock(Profile p, {List<String>? defaultAlpn}) {
       .toList();
   return {
     'enabled': true,
-    'server_name': p.sni.isNotEmpty ? p.sni : p.address,
+    'server_name': p.sni.isNotEmpty ? p.sni : unbracketedHost(p.address),
     if (alpn.isNotEmpty)
       'alpn': alpn
     else if (defaultAlpn != null)
@@ -362,7 +362,7 @@ Map<String, dynamic> buildSingBoxConfig(
     Protocol.tuic => <String, dynamic>{
       'type': 'tuic',
       'tag': 'proxy',
-      'server': p.address,
+      'server': unbracketedHost(p.address),
       'server_port': p.port,
       'uuid': p.uuidOrPassword,
       if (p.method.isNotEmpty) 'password': p.method,
@@ -387,7 +387,7 @@ Map<String, dynamic> buildSingBoxConfig(
     Protocol.anytls => <String, dynamic>{
       'type': 'anytls',
       'tag': 'proxy',
-      'server': p.address,
+      'server': unbracketedHost(p.address),
       'server_port': p.port,
       'password': p.uuidOrPassword,
       'tls': {
@@ -404,7 +404,7 @@ Map<String, dynamic> buildSingBoxConfig(
     Protocol.snell => <String, dynamic>{
       'type': 'snell',
       'tag': 'proxy',
-      'server': p.address,
+      'server': unbracketedHost(p.address),
       'server_port': p.port,
       'psk': p.uuidOrPassword,
       'version': p.snellVersion,
@@ -421,7 +421,7 @@ Map<String, dynamic> buildSingBoxConfig(
     Protocol.ssh => <String, dynamic>{
       'type': 'ssh',
       'tag': 'proxy',
-      'server': p.address,
+      'server': unbracketedHost(p.address),
       'server_port': p.port,
       'user': p.sshUser.isNotEmpty ? p.sshUser : 'root',
       if (p.sshPassword.isNotEmpty) 'password': p.sshPassword,
@@ -433,7 +433,7 @@ Map<String, dynamic> buildSingBoxConfig(
     Protocol.naive => <String, dynamic>{
       'type': 'naive',
       'tag': 'proxy',
-      'server': p.address,
+      'server': unbracketedHost(p.address),
       'server_port': p.port,
       if (p.username.isNotEmpty) 'username': p.username,
       if (p.uuidOrPassword.isNotEmpty) 'password': p.uuidOrPassword,
@@ -480,7 +480,7 @@ Map<String, dynamic> buildSingBoxConfig(
     Protocol.hysteria2 => <String, dynamic>{
       'type': 'hysteria2',
       'tag': 'proxy',
-      'server': p.address,
+      'server': unbracketedHost(p.address),
       'server_port': p.port,
       if (singBoxServerPorts(p.hyMport).isNotEmpty) ...{
         'server_ports': singBoxServerPorts(p.hyMport),
@@ -516,7 +516,7 @@ Map<String, dynamic> buildSingBoxConfig(
     Protocol.shadowsocks => <String, dynamic>{
       'type': 'shadowsocks',
       'tag': 'proxy',
-      'server': p.address,
+      'server': unbracketedHost(p.address),
       'server_port': p.port,
       'method': p.method,
       'password': p.uuidOrPassword,
@@ -542,7 +542,7 @@ Map<String, dynamic> buildSingBoxConfig(
       : <String, dynamic>{
           'type': 'shadowtls',
           'tag': shadowTlsOutboundTag,
-          'server': p.address,
+          'server': unbracketedHost(p.address),
           'server_port': p.port,
           'version': st.version,
           if (st.password.isNotEmpty) 'password': st.password,
@@ -557,7 +557,11 @@ Map<String, dynamic> buildSingBoxConfig(
     Protocol.openconnect => <String, dynamic>{
       'type': 'openconnect',
       'tag': 'proxy',
-      'server': '${p.address}:${p.port}',
+      // Build 2221 (Low A1): the port rides inside the
+      // server string, so an IPv6 literal brackets —
+      // unbracketed it composed an unparseable
+      // host:port; a bracketed stored address doubled.
+      'server': '${authorityHost(p.address)}:${p.port}',
       if (p.username.isNotEmpty) 'username': p.username,
       if (p.uuidOrPassword.isNotEmpty) 'password': p.uuidOrPassword,
     },

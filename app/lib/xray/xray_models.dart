@@ -8,9 +8,33 @@ import 'dart:math';
 
 import 'dns_hosts.dart';
 import 'profile_validation.dart';
+import 'store_secrets.dart' show migrateTombstoneKey;
 import 'smart_groups.dart';
 import 'sni_spoof.dart';
 import 'zapret_args.dart';
+
+/// Build 2221 (rescan 2220 Low A1): the ONE IPv6
+/// authority rule. A stored address is UNBRACKETED
+/// (the sanitizer normalizes it at every boundary);
+/// brackets appear only when an authority string is
+/// composed (share link, WG endpoint, OpenConnect
+/// server). Before, each route improvised: a bracketed
+/// stored address exported [[..]], rode Mieru's
+/// ipAddress and sing-box's server verbatim, and
+/// OpenConnect never bracketed an unbracketed IPv6.
+String unbracketedHost(String address) {
+  final a = address.trim();
+  return a.startsWith('[') && a.endsWith(']') && a.length > 2
+      ? a.substring(1, a.length - 1)
+      : a;
+}
+
+/// [address] as an authority host: bracketed iff it is
+/// an IPv6 literal (contains a colon), never doubled.
+String authorityHost(String address) {
+  final a = unbracketedHost(address);
+  return a.contains(':') ? '[$a]' : a;
+}
 
 /// The bundled Xray core's version (build 2183, diag
 /// bundle F7): the vendored libxray.so is patterniha's
@@ -2039,14 +2063,28 @@ class Subscription {
           // Build 2096 (audit L29): the deletion tombstones,
           // read with the same tolerance as the rest of the
           // store.
+          // Build 2221 (Medium C-M2): legacy tombstone
+          // keys (credential embedded) migrate to the
+          // hashed shape on load; suppression semantics
+          // are unchanged (same legacy key, same hash).
           deletedProfileKeys: j['deletedProfileKeys'] is List
-              ? (j['deletedProfileKeys'] as List).whereType<String>().toList()
+              ? {
+                  for (final k
+                      in (j['deletedProfileKeys'] as List)
+                          .whereType<String>())
+                    migrateTombstoneKey(k),
+                }.toList()
               : const [],
           // Build 2129: the purged set, read with the same
           // tolerance; a pre-2129 record has no key and loads
           // with none purged.
           purgedProfileKeys: j['purgedProfileKeys'] is List
-              ? (j['purgedProfileKeys'] as List).whereType<String>().toList()
+              ? {
+                  for (final k
+                      in (j['purgedProfileKeys'] as List)
+                          .whereType<String>())
+                    migrateTombstoneKey(k),
+                }.toList()
               : const [],
           // Build 2149 (audit A43-11): the tombstones' retained
           // profile data, read with the same tolerance — only
@@ -2056,7 +2094,7 @@ class Subscription {
               ? {
                   for (final e in (j['deletedProfileData'] as Map).entries)
                     if (e.value is Map)
-                      e.key.toString(): (e.value as Map)
+                      migrateTombstoneKey(e.key.toString()): (e.value as Map)
                           .cast<String, dynamic>(),
                 }
               : const {},
