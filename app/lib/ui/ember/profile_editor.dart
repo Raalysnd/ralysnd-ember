@@ -285,11 +285,16 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     if (_p.afFragment.isNotEmpty && afShapeById(_p.afFragment) == null) {
       _p.afFragment = '';
     }
-    // The Hysteria2 obfs dropdown only offers salamander; any
-    // other stored obfs is one the core would not run.
+    // The Hysteria2 obfs dropdown offers salamander and
+    // gecko; any other stored obfs is one the core would
+    // not run. Build 2219 (rescan 2218 Low A4): gecko is
+    // a live sidecar shape (singbox_config emits it,
+    // xray_models routes it) — the salamander-only clamp
+    // silently destroyed it on open+save.
     if (_p.protocol == Protocol.hysteria2 &&
         _p.obfs.isNotEmpty &&
-        _p.obfs != 'salamander') {
+        _p.obfs != 'salamander' &&
+        _p.obfs != 'gecko') {
       _p.obfs = '';
     }
     // Legacy Hysteria2 pin migration (build 2053, audit F-H5):
@@ -306,28 +311,15 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       _p.tlsCertPin = _p.fingerprint;
       _p.fingerprint = '';
     }
-    // Build 2217 (Low A2): a pre-2216 NaiveProxy profile's
-    // fm still inside the extras blob migrates to the
-    // finalMask field the form shows (the sanitizer does
-    // the same at load/import; a copy built in memory
-    // reaches the editor without passing it).
-    if (_p.protocol == Protocol.naive && _p.naiveExtraParams.isNotEmpty) {
-      // Build 2218 (rescan 2217 Low A2): strip fm from
-      // the blob as it migrates — 2217 copied it to the
-      // field but left the blob entry, so clearing the
-      // field in the editor resurrected the mask from
-      // the blob at the save's sanitize, and the stored
-      // profile carried the mask twice. A model value
-      // already set wins; the blob entry drops either
-      // way (the sanitizer's rule, mirrored here for a
-      // copy that reaches the editor unsanitized).
-      final extras = Map<String, String>.of(_p.naiveExtras);
-      final blobFm = extras.remove('fm');
-      if (blobFm != null) {
-        if (_p.finalMask.isEmpty) _p.finalMask = blobFm;
-        _p.naiveExtraParams = extras.isEmpty ? '' : jsonEncode(extras);
-      }
-    }
+    // Build 2217 (Low A2) + 2219 (rescan 2218 Low A2):
+    // a pre-field NaiveProxy profile's blob entries
+    // (fm, dialMode, alpn, sni, fp, ech, insecure)
+    // migrate to the fields the form shows and strip
+    // from the blob — the sanitizer's rule, mirrored
+    // here for a copy that reaches the editor
+    // unsanitized. Clearing a field in the editor can
+    // no longer resurrect the blob copy at save.
+    migrateNaiveBlobFields(_p);
     _allowUnencrypted =
         widget.existing != null &&
         _p.security.isEmpty &&
@@ -2894,7 +2886,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       _dropdown<String>(
                         AppLocalizations.of(context).emberLabelObfs,
                         _p.obfs,
-                        const [('', '—'), ('salamander', 'salamander')],
+                        const [
+                          ('', '—'),
+                          ('salamander', 'salamander'),
+                          ('gecko', 'gecko'),
+                        ],
                         (v) => setState(() => _p.obfs = v),
                       ),
                       // Congestion control (build 2036, queue 2d):

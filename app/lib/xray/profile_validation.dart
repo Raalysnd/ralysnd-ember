@@ -183,6 +183,58 @@ String sanitizeReserved(String raw) {
   return parts.join(',');
 }
 
+/// Build 2219 (rescan 2218 Low A2/A3): moves every
+/// NaiveProxy extras-blob entry that is now a model
+/// field (fm, dialMode, alpn, sni/peer, fp/fingerprint,
+/// ech, insecure/allowInsecure — the link parser's
+/// consumed set) into its field. A field value already
+/// set wins; the blob entry drops either way, so a
+/// cleared field stays cleared. Genuine extras
+/// (padding, quic, insecure_concurrency, …) stay in
+/// the blob. Called by the sanitizer, the editor (a
+/// copy built in memory reaches it unsanitized) and
+/// the vault overlay (the blob is a vaulted secret, so
+/// at load it only appears AFTER fromJson's sanitize).
+void migrateNaiveBlobFields(Profile p) {
+  if (p.protocol != Protocol.naive || p.naiveExtraParams.isEmpty) return;
+  final extras = Map<String, String>.of(p.naiveExtras);
+  var changed = false;
+  String? take(String key) {
+    final v = extras.remove(key);
+    if (v != null) changed = true;
+    return v;
+  }
+
+  final fm = take('fm');
+  if (fm != null && p.finalMask.isEmpty) p.finalMask = fm;
+  final dialMode = take('dialMode');
+  if (dialMode != null && p.dialMode.isEmpty) p.dialMode = dialMode;
+  final alpn = take('alpn');
+  if (alpn != null && p.alpn.isEmpty) {
+    p.alpn = alpn.replaceAll(r'\,', ',');
+  }
+  final sni = take('sni');
+  final peer = take('peer');
+  final blobSni = (sni != null && sni.isNotEmpty) ? sni : peer;
+  if (blobSni != null && p.sni.isEmpty) p.sni = blobSni;
+  final fp = take('fp');
+  final fingerprint = take('fingerprint');
+  final blobFp = (fp != null && fp.isNotEmpty) ? fp : fingerprint;
+  if (blobFp != null && p.fingerprint.isEmpty) p.fingerprint = blobFp;
+  final ech = take('ech');
+  if (ech != null && p.echConfigList.isEmpty) p.echConfigList = ech;
+  final insecure = take('insecure');
+  final allowInsecure = take('allowInsecure');
+  final blobInsecure = insecure ?? allowInsecure;
+  if (blobInsecure != null &&
+      (blobInsecure == '1' || blobInsecure.toLowerCase() == 'true')) {
+    p.allowInsecure = true;
+  }
+  if (changed) {
+    p.naiveExtraParams = extras.isEmpty ? '' : jsonEncode(extras);
+  }
+}
+
 /// Runs every boundary repair over [p] in place and
 /// returns it. Idempotent: a profile the editor produced
 /// passes through unchanged.
@@ -216,24 +268,30 @@ Profile sanitizeImportedProfile(Profile p) {
   p.addressMode = p.addressMode.trim().toLowerCase() == 'gateway'
       ? 'gateway'
       : 'fixed';
-  p.method = p.method.trim().toLowerCase();
-  p.scy = p.scy.trim().toLowerCase();
-  // Build 2217 (Low A2): a pre-2216 NaiveProxy profile
-  // carries fm inside its extras blob (the link parser
-  // consumed it as an extra until 2216 made it a model
-  // field) — the editor showed an empty finalMask field
-  // and no builder applied the mask. Migrate it to the
-  // model field at the boundary (load, import, editor
-  // save all pass here); a model value already set wins
-  // and the stale blob entry drops either way.
-  if (p.protocol == Protocol.naive && p.naiveExtraParams.isNotEmpty) {
-    final extras = Map<String, String>.of(p.naiveExtras);
-    final blobFm = extras.remove('fm');
-    if (blobFm != null) {
-      if (p.finalMask.isEmpty) p.finalMask = blobFm;
-      p.naiveExtraParams = extras.isEmpty ? '' : jsonEncode(extras);
-    }
+  // Build 2219 (rescan 2218 HIGH A): method folds ONLY
+  // for Shadowsocks, where it is the cipher name. For
+  // TUIC the same field IS the password (link_parser,
+  // clash_import, singbox/concord builders) — the 2218
+  // unconditional fold lowercased and trimmed it, so a
+  // stored TUIC profile broke auth on load and the
+  // corrupted password persisted on the next save.
+  // TUIC (and every other protocol) keeps it verbatim,
+  // spaces included.
+  if (p.protocol == Protocol.shadowsocks) {
+    p.method = p.method.trim().toLowerCase();
   }
+  p.scy = p.scy.trim().toLowerCase();
+  // Build 2217 (Low A2) + 2219 (rescan 2218 Low A2):
+  // a pre-field NaiveProxy profile carries fm — and
+  // dialMode/alpn/sni/fp/ech/insecure — inside its
+  // extras blob (the link parser consumed them as
+  // extras until each became a model field). Migrate
+  // them to the model fields at the boundary (load,
+  // import, editor save all pass here); a model value
+  // already set wins and the stale blob entry drops
+  // either way, so clearing a field can never
+  // resurrect the blob copy on export or save.
+  migrateNaiveBlobFields(p);
   p.name = sanitizeProfileName(p.name);
   p.port = sanitizeProfilePort(p.port);
   p.mtu = sanitizeWgMtu(p.mtu);

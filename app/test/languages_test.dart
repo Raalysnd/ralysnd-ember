@@ -75,7 +75,6 @@ void main() {
       final l = await AppLocalizations.delegate.load(locale);
       final t = DateTime(2026, 10, 15, 9, 5);
       expect(formatDate(l, t), isNotEmpty, reason: language);
-      expect(formatDateTime(l, t), isNotEmpty, reason: language);
     }
   });
 }

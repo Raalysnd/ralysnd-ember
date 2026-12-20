@@ -1107,10 +1107,13 @@ class EmberSegmented<T> extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     // Build 2216 (rescan 2215 Low B1): the
-                    // tray form measured 41dp — cell floor
-                    // 40 + the tray's 8 padding = the 48dp
-                    // target the flat form already has.
-                    constraints: const BoxConstraints(minHeight: 40),
+                    // tray form measured 41dp. Build 2219
+                    // (rescan 2218 Low B2): the tray's 8dp
+                    // padding sits OUTSIDE the
+                    // GestureDetector, so a 40dp cell was
+                    // a 40dp target wearing a 48dp tray —
+                    // the tappable cell itself is 48 now.
+                    constraints: const BoxConstraints(minHeight: 48),
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     decoration: BoxDecoration(

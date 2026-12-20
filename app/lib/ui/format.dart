@@ -40,7 +40,6 @@ String formatRate(int bytesPerSecond) {
 /// left-to-right isolate).
 String ltr(String s) => '\u2066$s\u2069';
 
-
 const _jalaliMonths = [
   'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', //
   'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند',
@@ -52,18 +51,12 @@ const _jalaliMonths = [
 String formatDate(AppLocalizations l, DateTime t) {
   if (l.localeName == 'fa') {
     final j = toJalali(t);
-    return l.emberFormatText((j.day).toString(), (_jalaliMonths[j.month - 1]).toString());
+    return l.emberFormatText(
+      (j.day).toString(),
+      (_jalaliMonths[j.month - 1]).toString(),
+    );
   }
   return DateFormat.MMMd(l.localeName).format(t);
-}
-
-/// A date with the year and the time, for list updates and such.
-String formatDateTime(AppLocalizations l, DateTime t) {
-  if (l.localeName == 'fa') {
-    final j = toJalali(t);
-    return l.emberFormatText7((j.year).toString(), (j.month).toString(), (j.day).toString(), (formatTime(t)).toString());
-  }
-  return l.emberFormatText4((DateFormat.yMMMd(l.localeName).format(t)).toString(), (formatTime(t)).toString());
 }
 
 String formatTime(DateTime t) =>

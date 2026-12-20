@@ -1654,7 +1654,16 @@ class _SubBandState extends State<_SubBand> {
                                         );
                                     await xray.save();
                                     xray.notifySettingsChanged();
-                                    setSheetState(() {});
+                                    // Build 2219 (rescan 2218
+                                    // Low B1): the sheet is
+                                    // dismissible and save is
+                                    // real IO — closing it
+                                    // mid-save made
+                                    // setSheetState throw on
+                                    // the dead StatefulBuilder.
+                                    if (sheetContext.mounted) {
+                                      setSheetState(() {});
+                                    }
                                   }
                                 : null,
                             title: Text(

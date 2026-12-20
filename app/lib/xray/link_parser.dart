@@ -1219,7 +1219,12 @@ Profile? _hysteria2(String link) {
   // no standard hy2 link field exists for it — so an export
   // round-trips the choice; other clients ignore the unknown
   // parameter. Only the values the core honours are kept.
-  final cc = q['congestion'] ?? '';
+  // Build 2219 (rescan 2218 Low A1): case variants
+  // (congestion=BBR-Standard) fold before the whitelist
+  // — the sanitizer folds hyCongestion too, but this
+  // route whitelisted first and dropped the value
+  // before the sanitizer ever saw it.
+  final cc = (q['congestion'] ?? '').trim().toLowerCase();
   p.hyCongestion = hyCongestionChoices.contains(cc) ? cc : '';
   // Build 2210: dialMode exact text, as _applyTransport
   // reads it for vless/vmess/trojan.

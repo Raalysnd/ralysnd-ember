@@ -18,10 +18,8 @@ void main() {
   test('formats a Persian date with Latin digits', () {
     final fa = lookupAppLocalizations(const Locale('fa'));
     expect(formatDate(fa, DateTime(2026, 11, 1)), '10 آبان');
-    expect(
-      formatDateTime(fa, DateTime(2026, 11, 1, 9, 5)),
-      '1405/8/10 09:05',
-    );
+    // Build 2219 (rescan 2218 Low B3): formatDateTime
+    // was dead in lib/ (only tests called it) — removed.
   });
 
   test('formats sizes', () {

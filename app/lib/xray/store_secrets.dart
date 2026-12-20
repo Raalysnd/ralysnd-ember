@@ -898,13 +898,16 @@ String scrubDiagnosticText(
   // escaped quote inside (password['a\'b']), and a dot
   // member may follow or stand alone (token[0].value,
   // password.value) — each leaked whole in 2217.
+  // Build 2219 (rescan 2218 Low C2): the dot member
+  // may be spaced (token . value, token. value,
+  // token .value) — each leaked whole.
   const indexSegment =
       r'(?:\s*\[\s*(?:\d+|'
       r"""'(?:\\.|[^'\\\n])*'"""
       r'|'
       r'''"(?:\\.|[^"\\\n])*"'''
       r'|[A-Za-z0-9_-]+)\s*\]'
-      r'|\.(?:value|id|hash|code|material)\b)';
+      r'|\s*\.\s*(?:value|id|hash|code|material)\b)';
   const secretKeywordIndexed = '(?:$secretKeyword$indexSegment*)';
   // Build 2217 (Medium C1): an array/object value with
   // one nesting level, spaces anywhere, and brackets
@@ -923,7 +926,7 @@ String scrubDiagnosticText(
   // JSON-quoted key: "password": "multi word" / 123456.
   out = out.replaceAllMapped(
     RegExp(
-      '([\'"])($secretKeyword)\\1(\\s*:\\s*)'
+      '([\'"])($secretKeyword$indexSegment*)\\1(\\s*:\\s*)'
       // Build 2216 (Medium C1): an array/object value
       // ({"password":["a","b"]}, {"token":{"v":"x"}})
       // leaked whole — the scalar alternation matched
@@ -1008,9 +1011,11 @@ String scrubDiagnosticText(
   // on a word boundary the quote breaks, so these
   // leaked whole. Assignment and keyword-then shapes;
   // the prose stoplist keeps '"password" reset' whole.
+  // Build 2219 (Low C2): 'token[0]' hunter — the index
+  // inside the quotes leaked whole.
   const quotedSecretKey =
-      '(?:\\[\\s*(?:\'|")$secretKeyword(?:\'|")\\s*\\]'
-      '|(?:\'|")$secretKeyword(?:\'|"))';
+      '(?:\\[\\s*(?:\'|")$secretKeyword$indexSegment*(?:\'|")\\s*\\]'
+      '|(?:\'|")$secretKeyword$indexSegment*(?:\'|"))';
   out = out.replaceAllMapped(
     RegExp(
       '($quotedSecretKey$indexSegment*)'
@@ -1038,7 +1043,7 @@ String scrubDiagnosticText(
   out = out.replaceAllMapped(
     RegExp(
       '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeywordIndexed)\\b(\\s*[:=]\\s*)'
+      '($secretKeywordIndexed)(?![A-Za-z0-9])(\\s*[:=]\\s*)'
       '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
       caseSensitive: false,
     ),
@@ -1048,7 +1053,7 @@ String scrubDiagnosticText(
   out = out.replaceAllMapped(
     RegExp(
       '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeywordIndexed|bearer|basic)\\b(\\s+(?:is\\s+)?)'
+      '($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])(\\s+(?:is\\s+)?)'
       '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
       caseSensitive: false,
     ),
@@ -1066,6 +1071,12 @@ String scrubDiagnosticText(
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
   );
+  // Build 2219 (rescan 2218 Low C2): NO word boundary
+  // after an indexed keyword — token[0] hunter /
+  // password[0] hunter leaked whole because the
+  // boundary does not hold between ] and a space.
+  // The lookahead still stops tokenize/passwords
+  // matching a keyword prefix.
   // Build 2212 (M4): a short secret WITHOUT key= — the
   // keyword-then-value shape ("password hunter2",
   // "token is abc", "Bearer xyz") survived every pattern
@@ -1076,7 +1087,7 @@ String scrubDiagnosticText(
   out = out.replaceAllMapped(
     RegExp(
       '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeywordIndexed|bearer|basic)\\b(\\s+(?:is\\s+)?)[\'"]?'
+      '($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])(\\s+(?:is\\s+)?)[\'"]?'
       '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
       'required|invalid|expired|mismatch|check|verification|'
       'authentication|connected|disconnected|clicked|opened|ended|began|started|'
@@ -1170,7 +1181,11 @@ String scrubDiagnosticText(
       // The opener/closer ride the capture so the line
       // keeps its shape; the stoplist keeps prose
       // ('relay (failed)') whole.
-      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?[-_]?\d*|->|→)(\s*(?:[:=]\s*|->\s*|→\s*)|\s+)(['"(\[]?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote|relays?)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")\]]?)""",
+      // Build 2219 (rescan 2218 Low C3): relay=>x,
+      // relay => x, relay ( x), relay [ x] and
+      // relay#2 x leaked — the => separator, space
+      // after the opener, and the #n suffix join.
+      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?(?:[-_#]?\d+)?|->|→)(\s*(?:=\s*>\s*|[:=]\s*|->\s*|→\s*)|\s+#\d+\s+|\s+)((?:['"(\[]\s*)?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote|relays?)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")\]]?)""",
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}${m[3]}<redacted-host>${m[5]}',

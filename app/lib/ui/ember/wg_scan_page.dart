@@ -170,11 +170,18 @@ class _WgScanPageState extends State<WgScanPage> {
     // supersede the live session via the connect walk.
     if (_connecting || _scanning || _sessionBusy) return;
     setState(() => _connecting = true);
-    profile.address = r.address;
-    profile.port = r.port;
-    await xray.updateProfile(profile);
+    // Build 2219 (rescan 2218 Low C4): apply the
+    // endpoint to a COPY — mutating the live profile
+    // in place made updateProfile see an identical
+    // object and skip retaining the old address/port
+    // for the scrub, so logs naming the old endpoint
+    // rode shares whole.
+    final updated = profile.copy()
+      ..address = r.address
+      ..port = r.port;
+    await xray.updateProfile(updated);
     try {
-      await xray.connectWireGuardWithFallback(profile);
+      await xray.connectWireGuardWithFallback(updated);
       if (mounted) Navigator.of(context).pop();
     } on StateError {
       if (!mounted) return;

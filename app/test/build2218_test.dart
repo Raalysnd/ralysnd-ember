@@ -76,8 +76,13 @@ void main() {
       expect(p.obfs, 'salamander');
       expect(p.hyCongestion, 'bbr-standard');
       expect(p.addressMode, 'gateway');
-      expect(p.method, 'aes-256-gcm');
+      // Pin updated 2219 (HIGH A): method folds only
+      // for Shadowsocks — TUIC's method is its password.
+      expect(p.method, 'AES-256-GCM');
       expect(p.scy, 'aes-128-gcm');
+      final ss = _p(Protocol.shadowsocks)..method = ' AES-256-GCM ';
+      sanitizeImportedProfile(ss);
+      expect(ss.method, 'aes-256-gcm');
       final q = _p()..addressMode = 'FIXED';
       sanitizeImportedProfile(q);
       expect(q.addressMode, 'fixed');
@@ -99,7 +104,8 @@ void main() {
       expect(p.obfs, 'gecko');
       expect(p.hyCongestion, 'reno');
       expect(p.addressMode, 'gateway');
-      expect(p.method, 'chacha20-poly1305');
+      // Pin updated 2219 (HIGH A): non-SS method verbatim.
+      expect(p.method, 'CHACHA20-POLY1305');
       expect(p.scy, 'auto');
     });
   });
@@ -107,8 +113,9 @@ void main() {
   group('Low A2 editor naive fm strip', () {
     test('editor strips fm from the blob as it migrates', () {
       final editor = _src('ui/ember/profile_editor.dart');
-      expect(editor, contains("extras.remove('fm')"));
-      expect(editor, contains('_p.naiveExtraParams ='));
+      // Pin updated 2219 (Low A2): the editor calls the
+      // shared migration instead of its own fm strip.
+      expect(editor, contains('migrateNaiveBlobFields(_p)'));
       // Sanitizer behaviour the editor mirrors: clearing
       // the field cannot resurrect the mask from the blob.
       final p = _p(Protocol.naive)
@@ -253,7 +260,8 @@ void main() {
         'quotedSecretKey',
         // Escaped single quote inside a bracket index.
         r"'(?:\\\\.|[^'\\\\\\n])*'",
-        'relays?[-_]?',
+        // Pin updated 2219 (Low C3): #n suffix joins.
+        'relays?(?:[-_#]?',
         'password.value',
       ]) {
         expect(kt, contains(needle), reason: needle);
@@ -289,11 +297,11 @@ void main() {
     });
   });
 
-  test('pubspec is 2.2.0+2218', () {
+  test('pubspec is 2.2.0+2219 (bumped by 2219)', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2218'),
+      contains('version: 2.2.0+2219'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2218'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2219'"));
   });
 }

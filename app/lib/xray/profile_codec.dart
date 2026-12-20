@@ -450,7 +450,31 @@ String profileToLink(Profile p) {
       if (p.fingerprint.isNotEmpty) q['fp'] = p.fingerprint;
       if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
       if (p.allowInsecure) q['insecure'] = '1';
-      q.addAll(p.naiveExtras);
+      // Build 2219 (rescan 2218 Low A2): a stale blob
+      // entry for a model field never rides the export
+      // — it used to overwrite the field value above
+      // (addAll after the fields), and a cleared field
+      // resurrected from the blob. The migration
+      // (sanitizer/editor/vault overlay) moves blob
+      // values into the fields and strips them; this
+      // is the export-side belt for a copy that never
+      // passed a boundary.
+      q.addAll({
+        for (final e in p.naiveExtras.entries)
+          if (!const {
+            'sni',
+            'peer',
+            'alpn',
+            'fp',
+            'fingerprint',
+            'ech',
+            'insecure',
+            'allowInsecure',
+            'dialMode',
+            'fm',
+          }.contains(e.key))
+            e.key: e.value,
+      });
       // Build 2210: after the extras — a pre-2210 blob
       // entry must not shadow the model field, but with
       // the model empty the blob entry is the only copy

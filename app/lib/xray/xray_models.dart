@@ -1595,7 +1595,10 @@ class Profile {
           ? 'gateway'
           : 'fixed',
       uuidOrPassword: _storedStr(j, 'uuidOrPassword', ''),
-      method: _storedStr(j, 'method', '').trim().toLowerCase(),
+      // Build 2219 (rescan 2218 HIGH A): verbatim here —
+      // for TUIC this field is the password; the
+      // sanitizer folds it only for Shadowsocks.
+      method: _storedStr(j, 'method', ''),
       username: _storedStr(j, 'username', ''),
       network: _storedStr(j, 'network', 'tcp'),
       headerType: _storedStr(j, 'headerType', ''),

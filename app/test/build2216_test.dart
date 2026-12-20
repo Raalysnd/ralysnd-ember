@@ -297,8 +297,21 @@ void main() {
           ),
         ),
       );
-      final size = tester.getSize(find.byType(EmberSegmented<String>));
-      expect(size.height, greaterThanOrEqualTo(48));
+      // Build 2219 (rescan 2218 Low B2): measure the
+      // tappable CELL, not the whole widget — the tray
+      // padding outside the GestureDetector made a 40dp
+      // target measure 48 as a whole.
+      final cell = find.descendant(
+        of: find.byType(EmberSegmented<String>),
+        matching: find.byType(GestureDetector),
+      );
+      expect(cell, findsWidgets);
+      for (final e in cell.evaluate()) {
+        expect(
+          tester.getSize(find.byWidget(e.widget)).height,
+          greaterThanOrEqualTo(48),
+        );
+      }
     });
 
     test('emergency/chain floors + donor pill semantics (source lock)', () {
@@ -370,8 +383,8 @@ void main() {
   test('version pins', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2218'),
+      contains('version: 2.2.0+2219'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2218'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2219'"));
   });
 }

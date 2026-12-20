@@ -44,6 +44,7 @@ import 'dpi_remote.dart';
 import 'link_parser.dart';
 import 'mieru_config.dart';
 import 'profile_codec.dart';
+import 'profile_validation.dart' show migrateNaiveBlobFields;
 import 'provider_dns.dart';
 import 'reconnect_policy.dart';
 import 'sandbox_test.dart';
@@ -1142,6 +1143,29 @@ class XrayController extends ChangeNotifier {
   /// permanent. The sweep treats them as live.
   Set<String> _damagedProfileIds = {};
   Set<String> _damagedSubscriptionIds = {};
+
+  /// Build 2219 (rescan 2218 Low C5): the damaged
+  /// entries THEMSELVES, re-emitted verbatim (secrets
+  /// scrubbed like every entry) on every save. The
+  /// 2218 id-only protection was one session deep:
+  /// the first _save() erased the damaged entry from
+  /// the document, so the NEXT launch saw no damaged
+  /// id and the orphan sweep deleted its vault blob —
+  /// the damage became permanent one restart later.
+  /// Re-emitting keeps the entry (and its blob's
+  /// liveness) across saves and launches until a
+  /// repair/re-import revives it or a live entry
+  /// takes its id.
+  List<Map<String, dynamic>> _damagedProfileEntries = [];
+  List<Map<String, dynamic>> _damagedSubscriptionEntries = [];
+
+  /// Build 2219 (rescan 2218 Low C1): URnetwork
+  /// accounts whose vault key is written but whose
+  /// metadata is not yet in the settings document.
+  /// The orphan sweep treats them as live — it could
+  /// otherwise delete the just-added key in the
+  /// vault-first gap (addUrNetworkAccount).
+  final Set<String> _inFlightUrAccountIds = {};
 
   /// Build 2218 (Medium C): bumped on every store save
   /// and replacement. The orphan sweep is unawaited and
@@ -4878,15 +4902,19 @@ class XrayController extends ChangeNotifier {
           // entirely on which entry was damaged.)
           _damagedProfileIds = {};
           _damagedSubscriptionIds = {};
+          _damagedProfileEntries = [];
+          _damagedSubscriptionEntries = [];
           profiles = _decodeList(
             doc['profiles'],
             (j) => Profile.fromJson(j),
             damagedIds: _damagedProfileIds,
+            damagedEntries: _damagedProfileEntries,
           );
           subscriptions = _decodeList(
             doc['subscriptions'],
             (j) => Subscription.fromJson(j),
             damagedIds: _damagedSubscriptionIds,
+            damagedEntries: _damagedSubscriptionEntries,
           );
           _storeGeneration++;
           if (doc['settings'] is Map) {
@@ -5381,6 +5409,7 @@ class XrayController extends ChangeNotifier {
     dynamic raw,
     T Function(Map<String, dynamic>) decode, {
     Set<String>? damagedIds,
+    List<Map<String, dynamic>>? damagedEntries,
   }) {
     final out = <T>[];
     if (raw is List) {
@@ -5393,8 +5422,12 @@ class XrayController extends ChangeNotifier {
           // Build 2218 (Medium C): its id is remembered —
           // the vault orphan sweep must not treat the
           // damaged entry's blob as an orphan.
+          // Build 2219 (Low C5): the entry itself is kept
+          // too, re-emitted on every save (see
+          // _damagedProfileEntries).
           final id = e['id'];
           if (id is String && id.isNotEmpty) damagedIds?.add(id);
+          damagedEntries?.add(e.cast<String, dynamic>());
         }
       }
     }
@@ -5439,15 +5472,26 @@ class XrayController extends ChangeNotifier {
     final settingsJson = settings.toJson();
     return {
       'schemaVersion': 1,
-      'profiles': profiles
-          .map((p) => scrubSecrets ? scrubProfileJson(p.toJson()) : p.toJson())
-          .toList(),
-      'subscriptions': subscriptions
-          .map(
-            (s) =>
-                scrubSecrets ? scrubSubscriptionJson(s.toJson()) : s.toJson(),
-          )
-          .toList(),
+      'profiles': [
+        ...profiles.map(
+          (p) => scrubSecrets ? scrubProfileJson(p.toJson()) : p.toJson(),
+        ),
+        // Build 2219 (Low C5): damaged entries ride
+        // every save verbatim (scrubbed like the rest)
+        // — unless a live profile took the id, in
+        // which case the entry is superseded.
+        for (final e in _damagedProfileEntries)
+          if (!profiles.any((p) => p.id == e['id']))
+            scrubSecrets ? scrubProfileJson(e) : Map.of(e),
+      ],
+      'subscriptions': [
+        ...subscriptions.map(
+          (s) => scrubSecrets ? scrubSubscriptionJson(s.toJson()) : s.toJson(),
+        ),
+        for (final e in _damagedSubscriptionEntries)
+          if (!subscriptions.any((s) => s.id == e['id']))
+            scrubSecrets ? scrubSubscriptionJson(e) : Map.of(e),
+      ],
       'settings': scrubSecrets
           ? scrubSettingsSecrets(settingsJson)
           : settingsJson,
@@ -5737,6 +5781,32 @@ class XrayController extends ChangeNotifier {
         extractSubscriptionSecrets(s.toJson()),
       );
     }
+    // Build 2219 (Low C5): a damaged entry's secrets
+    // vault like a live one's when the entry still
+    // carries them in plaintext (a pre-vault document)
+    // — the document copy re-emits scrubbed, so
+    // without this the scrub would be the loss. An
+    // entry already scrubbed extracts nothing and its
+    // existing blob is left untouched (put() would
+    // delete it as empty).
+    for (final e in _damagedProfileEntries) {
+      final id = e['id'];
+      if (id is! String || id.isEmpty) continue;
+      if (profiles.any((p) => p.id == id)) continue;
+      final blob = extractProfileSecrets(e);
+      if (blob.isNotEmpty) {
+        await put(profileSecretsVaultKey(id), blob);
+      }
+    }
+    for (final e in _damagedSubscriptionEntries) {
+      final id = e['id'];
+      if (id is! String || id.isEmpty) continue;
+      if (subscriptions.any((s) => s.id == id)) continue;
+      final blob = extractSubscriptionSecrets(e);
+      if (blob.isNotEmpty) {
+        await put(subscriptionSecretsVaultKey(id), blob);
+      }
+    }
     // Build 2208 (rescan LB7-2): the direct-exit baseline
     // IP vaults with the store secrets — same vault-first
     // fail-closed ride: a failed write here blocks the
@@ -5891,6 +5961,13 @@ class XrayController extends ChangeNotifier {
       }
       final blob = await _loadVaultBlob(profileSecretsVaultKey(p.id));
       if (blob.isNotEmpty) _fillProfileSecrets(p, blob);
+      // Build 2219 (rescan 2218 Low A3): the naive
+      // extras blob is a vaulted secret — at load it
+      // appears only here, AFTER fromJson's sanitize
+      // ran the blob->field migration on an empty
+      // blob. Re-run the migration now the real blob
+      // is in, or fm/dialMode/alpn stay buried in it.
+      migrateNaiveBlobFields(p);
     }
     if (extractWarpProfileSecrets(warpProfile.toJson()).isNotEmpty) {
       foundPlaintext = true;
@@ -5976,8 +6053,15 @@ class XrayController extends ChangeNotifier {
         ...subscriptions.map((s) => s.id),
         ..._damagedSubscriptionIds,
       };
-      Set<String>? liveUrIds() =>
-          urProven ? urAccounts.map((a) => a.id).toSet() : null;
+      Set<String>? liveUrIds() => urProven
+          ? {
+              ...urAccounts.map((a) => a.id),
+              // Build 2219 (Low C1): an account being
+              // added right now (vault written, metadata
+              // not yet saved) is live, not an orphan.
+              ..._inFlightUrAccountIds,
+            }
+          : null;
       for (final key in vaultOrphanKeys(
         keys,
         liveProfileIds: liveProfileIds(),
@@ -8581,12 +8665,25 @@ class XrayController extends ChangeNotifier {
       ),
       label: label.trim(),
     );
-    if (!await SecretStore.store(urNetworkVaultKey(account.id), key)) {
-      throw StateError('The API key could not be stored in the device vault.');
+    // Build 2219 (rescan 2218 Low C1): register the
+    // account as in-flight BEFORE the vault write and
+    // move the generation — the orphan sweep judged
+    // the just-written key an orphan in the gap
+    // before the metadata save landed, and deleted it.
+    _inFlightUrAccountIds.add(account.id);
+    _storeGeneration++;
+    try {
+      if (!await SecretStore.store(urNetworkVaultKey(account.id), key)) {
+        throw StateError(
+          'The API key could not be stored in the device vault.',
+        );
+      }
+      accounts.add(account);
+      await _saveUrAccounts(accounts);
+      return account;
+    } finally {
+      _inFlightUrAccountIds.remove(account.id);
     }
-    accounts.add(account);
-    await _saveUrAccounts(accounts);
-    return account;
   }
 
   /// Removes an account, its vault key and every managed
@@ -9059,6 +9156,22 @@ class XrayController extends ChangeNotifier {
     notifyListeners();
     try {
       await updateSubscription(sub);
+      // Build 2219 (rescan 2218 Low C4): the retired
+      // name/pin (and the old url/hwid/headers the
+      // journal may name) retain for the scrub like a
+      // deletion's — an in-place rename used to leave
+      // the old identifiers scrub-known only while
+      // they lived. Only on success: a rolled-back
+      // edit keeps the old values live.
+      _retainDeletedScrubValues([
+        if (oldName != sub.name) oldName,
+        if (oldCertPin != sub.certPin) oldCertPin,
+        if (oldUrl != sub.url) oldUrl,
+        if (oldFallbackUrl != sub.fallbackUrl) oldFallbackUrl,
+        if (oldHwid != sub.hwid) oldHwid,
+        for (final v in oldHeaders.values)
+          if (!sub.customHeaders.values.contains(v)) v,
+      ]);
     } catch (_) {
       sub
         ..name = oldName
@@ -9746,6 +9859,10 @@ class XrayController extends ChangeNotifier {
     }
     final restoredDamagedProfiles = <String>{};
     final restoredDamagedSubs = <String>{};
+    // Build 2219 (Low C5): the restore's damaged
+    // entries re-emit across saves like the load's.
+    final restoredDamagedProfileEntries = <Map<String, dynamic>>[];
+    final restoredDamagedSubEntries = <Map<String, dynamic>>[];
     late final List<Profile> newProfiles;
     late final List<Subscription> newSubscriptions;
     late final XraySettings newSettings;
@@ -9765,11 +9882,13 @@ class XrayController extends ChangeNotifier {
         doc['profiles'],
         (j) => Profile.fromJson(j),
         damagedIds: restoredDamagedProfiles,
+        damagedEntries: restoredDamagedProfileEntries,
       );
       newSubscriptions = _decodeList(
         doc['subscriptions'],
         (j) => Subscription.fromJson(j),
         damagedIds: restoredDamagedSubs,
+        damagedEntries: restoredDamagedSubEntries,
       );
       newSettings = doc['settings'] is Map
           ? XraySettings.fromJson(
@@ -9915,6 +10034,8 @@ class XrayController extends ChangeNotifier {
     // moves the generation under any running sweep.
     _damagedProfileIds = restoredDamagedProfiles;
     _damagedSubscriptionIds = restoredDamagedSubs;
+    _damagedProfileEntries = restoredDamagedProfileEntries;
+    _damagedSubscriptionEntries = restoredDamagedSubEntries;
     _storeGeneration++;
     {
       final liveById = {for (final p in profiles) p.id: p};
