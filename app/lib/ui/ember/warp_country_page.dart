@@ -407,80 +407,86 @@ class _WarpCountryPageState extends State<WarpCountryPage>
     VoidCallback? onPing,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: GlassCard(
-      onTap: onTap,
-      child: Row(
-        children: [
-          leading,
-          const SizedBox(width: 12),
-          Expanded(
-            // Build 2208 (rescan 2207 LC-3): the selected
-            // check was icon-only. The title column carries
-            // button + selected + the full line (title and
-            // subtitle, which holds the ping result); the
-            // nested ping button keeps its own node.
-            child: Semantics(
-              button: true,
-              selected: selected,
-              enabled: onTap != null,
-              label: localizeEngineMessage(
-                AppLocalizations.of(context),
-                (subtitle.isEmpty ? title : '$title, $subtitle'),
-              ),
-              excludeSemantics: true,
-              onTap: onTap,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    localizeEngineMessage(
-                      AppLocalizations.of(context),
-                      (title),
-                    ),
-                    style: Ember.body,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    localizeEngineMessage(
-                      AppLocalizations.of(context),
-                      (subtitle),
-                    ),
-                    style: Ember.caption,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          // Build 2183 (W-REVIEWFIX M-4): the per-country
-          // ping action — measures only this row's
-          // country. The old Ping All button is gone.
-          if (onPing != null)
-            Semantics(
-              button: true,
-              enabled: (onTap == null ? null : onPing) != null,
-              label: AppLocalizations.of(context).warpPingCountry(title),
-              onTap: onTap == null ? null : onPing,
-              excludeSemantics: true,
-              child: IconButton(
-                icon: const Icon(
-                  Icons.speed_rounded,
-                  color: Ember.orange,
-                  size: 22,
+    // Build 2225 (Low B3): a disabled country row
+    // dims whole — icons stayed orange while the
+    // row was untappable (no IPv6 / pinging).
+    child: Opacity(
+      opacity: onTap == null ? 0.45 : 1,
+      child: GlassCard(
+        onTap: onTap,
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 12),
+            Expanded(
+              // Build 2208 (rescan 2207 LC-3): the selected
+              // check was icon-only. The title column carries
+              // button + selected + the full line (title and
+              // subtitle, which holds the ping result); the
+              // nested ping button keeps its own node.
+              child: Semantics(
+                button: true,
+                selected: selected,
+                enabled: onTap != null,
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (subtitle.isEmpty ? title : '$title, $subtitle'),
                 ),
-                tooltip: AppLocalizations.of(context).warpPingCountry(title),
-                onPressed: onTap == null ? null : onPing,
+                excludeSemantics: true,
+                onTap: onTap,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (title),
+                      ),
+                      style: Ember.body,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (subtitle),
+                      ),
+                      style: Ember.caption,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
             ),
-          if (selected)
-            const Icon(
-              Icons.check_circle_rounded,
-              color: Ember.orange,
-              size: 22,
-            ),
-        ],
+            const SizedBox(width: 8),
+            // Build 2183 (W-REVIEWFIX M-4): the per-country
+            // ping action — measures only this row's
+            // country. The old Ping All button is gone.
+            if (onPing != null)
+              Semantics(
+                button: true,
+                enabled: (onTap == null ? null : onPing) != null,
+                label: AppLocalizations.of(context).warpPingCountry(title),
+                onTap: onTap == null ? null : onPing,
+                excludeSemantics: true,
+                child: IconButton(
+                  icon: const Icon(
+                    Icons.speed_rounded,
+                    color: Ember.orange,
+                    size: 22,
+                  ),
+                  tooltip: AppLocalizations.of(context).warpPingCountry(title),
+                  onPressed: onTap == null ? null : onPing,
+                ),
+              ),
+            if (selected)
+              const Icon(
+                Icons.check_circle_rounded,
+                color: Ember.orange,
+                size: 22,
+              ),
+          ],
+        ),
       ),
     ),
   );

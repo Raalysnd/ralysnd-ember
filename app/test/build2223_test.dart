@@ -115,7 +115,9 @@ void main() {
       expect(parseLink('socks://host2223.example#x')!.port, 1080);
       expect(parseLink('socks://[2001:db8::1]#x')!.port, 1080);
       expect(parseLink('socks://host2223.example:1081#x')!.port, 1081);
-      // Clash invalid/absent port skips the entry.
+      // Clash invalid port skips; ABSENT port takes
+      // the protocol default (build 2225 Low A3 —
+      // the link/JSON rule, superseding 2223).
       var n = 0;
       final result = parseClashYaml(
         'proxies:\n'
@@ -126,9 +128,13 @@ void main() {
         '  - {name: e, type: vless, server: e2223.example, port: 443, uuid: u5}\n',
         () => 'id${n++}',
       );
-      expect(result.profiles, hasLength(1));
-      expect(result.profiles.single.name, 'e');
-      expect(result.skipped, 4);
+      expect(result.profiles, hasLength(2));
+      expect(result.profiles.map((p) => p.name), containsAll(['d', 'e']));
+      expect(
+        result.profiles.firstWhere((p) => p.name == 'd').port,
+        443,
+      );
+      expect(result.skipped, 3);
     });
 
     test('A3 WG conf empty scalar repeat keeps the real value', () {
@@ -555,7 +561,7 @@ void main() {
       expect(jsonEncode(scrubbed), isNot(contains('bravo2223')));
       // Kotlin mirror.
       expect(_kt(), contains('multi-'));
-      expect(_kt(), contains('backup[\\\\s_-]?(?:phrase|words?)'));
+      expect(_kt(), contains('backup[\\\\s_-]?(?:phrase|words?|answer)'));
     });
   });
 

@@ -365,7 +365,18 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       if (wgPeer != null) {
         if (p.address.isEmpty) p.address = _s(wgPeer, 'server');
         if (p.port < 1 || p.port > 65535) {
+          // Build 2225 (Low A3): a PRESENT invalid
+          // peer port refuses — the absent-port
+          // default must not mask it.
+          if (wgPeer['port'] != null &&
+              _i(wgPeer, 'port') != wgPeer['port'] &&
+              int.tryParse(wgPeer['port'].toString().trim()) == null) {
+            return null;
+          }
           p.port = _i(wgPeer, 'port');
+          if (wgPeer['port'] != null && (p.port < 1 || p.port > 65535)) {
+            return null;
+          }
         }
         if (p.peerPublicKey.isEmpty) {
           p.peerPublicKey = _s(wgPeer, 'public-key');
@@ -426,24 +437,47 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       final p = base(Protocol.mieru);
       p.username = _c(e, 'username');
       p.uuidOrPassword = _c(e, 'password');
-      final transport = _s(e, 'transport').toLowerCase();
-      // Build 2224 (Low A4): SCTP/other transport
-      // refuses the entry — never silently TCP.
-      if (transport.isNotEmpty && transport != 'udp' && transport != 'tcp') {
+      // Build 2225 (Low A5): whitespace-only
+      // credentials are no credentials (the JSON
+      // route's rule); real edge spaces stay.
+      if (p.username.trim().isEmpty || p.uuidOrPassword.trim().isEmpty) {
         return null;
       }
-      if (transport.isNotEmpty) p.network = transport;
+      // Build 2225 (Low A5): transport aliases —
+      // an empty transport masked protocol=sctp;
+      // first non-empty wins, any non-TCP/UDP
+      // spelling refuses (2224 A4, all spellings).
+      final transports = [
+        _s(e, 'transport'),
+        _s(e, 'protocol'),
+        _s(e, 'network'),
+      ].map((v) => v.toLowerCase()).where((v) => v.isNotEmpty);
+      if (transports.any((t) => t != 'udp' && t != 'tcp')) {
+        return null;
+      }
+      if (transports.isNotEmpty) p.network = transports.first;
       // Build 2198: a port-range entry with no single
       // port dials the range's first port instead of
       // importing port 0 (sanitized to a wrong 443).
-      if (p.port < 1 || p.port > 65535) {
-        final range = _s(e, 'port-range').isNotEmpty
-            ? _s(e, 'port-range')
-            : _s(e, 'portRange');
-        final first = int.tryParse(range.split(RegExp(r'[-:]')).first);
-        if (first != null && first >= 1 && first <= 65535) {
-          p.port = first;
+      // Build 2225 (Low A5): BOTH range ends
+      // validate — an invalid range refuses.
+      final range = _s(e, 'port-range').isNotEmpty
+          ? _s(e, 'port-range')
+          : _s(e, 'portRange');
+      if (range.isNotEmpty) {
+        final parts = range.split(RegExp(r'[-:]'));
+        final first = int.tryParse(parts.first.trim());
+        final end = parts.length == 2 ? int.tryParse(parts[1].trim()) : first;
+        if (parts.length > 2 ||
+            first == null ||
+            first < 1 ||
+            first > 65535 ||
+            end == null ||
+            end < first ||
+            end > 65535) {
+          return null;
         }
+        if (p.port < 1 || p.port > 65535) p.port = first;
       }
       return p;
     case 'trusttunnel':
@@ -545,7 +579,34 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // Mieru port-range first port and the WG peers[]
   // port already landed in p.port above; what is
   // still invalid here has no real port at all.
-  if (p.port < 1 || p.port > 65535) return null;
+  // Build 2225 (Low A3): absent and invalid split,
+  // like every other route — an ABSENT port takes
+  // the protocol default (the link/JSON rule); a
+  // PRESENT invalid port still skips.
+  if (p.port < 1 || p.port > 65535) {
+    final rawPort = e['port'];
+    final absent =
+        rawPort == null || (rawPort is String && rawPort.trim().isEmpty);
+    if (!absent) return null;
+    p.port = switch (p.protocol) {
+      Protocol.shadowsocks => 8388,
+      Protocol.socks => 1080,
+      Protocol.http => 8080,
+      Protocol.ssh => 22,
+      Protocol.wireguard => 51820,
+      _ => 443,
+    };
+  }
+  // Build 2225 (Low A3 + A6): a slash/space server
+  // is not a host; a WireGuard server validates
+  // like the .conf endpoint (trailing dot, empty
+  // zone, host..example refuse).
+  if (p.address.contains('/') || p.address.contains(RegExp(r'\s'))) {
+    return null;
+  }
+  if (p.protocol == Protocol.wireguard && !wgEndpointHostPlausible(p.address)) {
+    return null;
+  }
   // client-fingerprint is set by panels for every TLS
   // type; the raw mapping never read it, so every
   // Clash-imported TLS profile fell back to the core

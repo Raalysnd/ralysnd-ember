@@ -285,17 +285,34 @@ class QeliController extends ChangeNotifier {
     return true;
   }
 
-  Future<QeliPing> ping(QeliProfile p) async {
-    final s = p.summary;
-    final result = await QeliPlatform.ping(
-      ini: p.ini,
-      host: s.host,
-      port: s.port,
-      proto: s.proto,
-    );
-    pings[p.id] = result;
+  /// Build 2225 (Low B5): in-flight pings coalesce
+  /// per profile — duplicate taps raced two
+  /// platform pings and the slower verdict won.
+  final Map<String, Future<QeliPing>> _pinging = {};
+  bool isPinging(String id) => _pinging.containsKey(id);
+
+  Future<QeliPing> ping(QeliProfile p) {
+    final inFlight = _pinging[p.id];
+    if (inFlight != null) return inFlight;
+    final future = () async {
+      try {
+        final s = p.summary;
+        final result = await QeliPlatform.ping(
+          ini: p.ini,
+          host: s.host,
+          port: s.port,
+          proto: s.proto,
+        );
+        pings[p.id] = result;
+        return result;
+      } finally {
+        _pinging.remove(p.id);
+        notifyListeners();
+      }
+    }();
+    _pinging[p.id] = future;
     notifyListeners();
-    return result;
+    return future;
   }
 
   void setForeground(bool fg) {

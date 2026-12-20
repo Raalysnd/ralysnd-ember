@@ -2037,7 +2037,12 @@ class _SubBandState extends State<_SubBand> {
                               ),
                       ),
                       TextButton(
-                        onPressed: widget.onPing,
+                        // Build 2225 (Low B4): an empty
+                        // subscription's Ping disables +
+                        // dims — it silently did nothing.
+                        onPressed: count == 0 && !widget.pinging
+                            ? null
+                            : widget.onPing,
                         style: TextButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           minimumSize: const Size(48, 48),
@@ -2049,7 +2054,11 @@ class _SubBandState extends State<_SubBand> {
                                 ? AppLocalizations.of(context).emberLabelStop
                                 : AppLocalizations.of(context).pingLabel),
                           ),
-                          style: actionStyle,
+                          style: count == 0 && !widget.pinging
+                              ? actionStyle.copyWith(
+                                  color: MapUi.body.withValues(alpha: 0.45),
+                                )
+                              : actionStyle,
                         ),
                       ),
                       TextButton(
@@ -2626,6 +2635,10 @@ Future<void> showAddSubscriptionSheet(
                               '',
                             )),
                           ),
+                          // Build 2225 (Low B1): busy dims
+                          // + announces disabled (2224
+                          // EmberChip rule).
+                          enabled: !busy,
                           onTap: busy
                               ? null
                               : () => setSheetState(() {

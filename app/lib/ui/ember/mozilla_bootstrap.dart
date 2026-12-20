@@ -805,44 +805,48 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
           : MozillaBootstrap.donorName(choice, AppLocalizations.of(context)),
       excludeSemantics: true,
       onTap: _b.busy ? null : () => _b.setDonor(choice),
-      child: InkWell(
-        // Build 2074 (audit items 4+15): the control radius (18),
-        // palette colours only, and a ≥48dp hit area — the pill
-        // used to be ~37dp tall with hardcoded oranges and a
-        // 10dp radius.
-        borderRadius: BorderRadius.circular(18),
-        onTap: _b.busy ? null : () => _b.setDonor(choice),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: BoxDecoration(
-            gradient: on
-                ? LinearGradient(
-                    colors: [
-                      Ember.orange.withValues(alpha: 0.24),
-                      Ember.orange.withValues(alpha: 0.10),
-                    ],
-                  )
-                : null,
-            color: on ? null : Colors.white.withValues(alpha: 0.045),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: on ? Ember.orange : MapUi.lineStrong,
-              width: on ? 1.4 : 1,
+      // Build 2225 (Low B3): busy donor pill dims.
+      child: Opacity(
+        opacity: _b.busy ? 0.45 : 1,
+        child: InkWell(
+          // Build 2074 (audit items 4+15): the control radius (18),
+          // palette colours only, and a ≥48dp hit area — the pill
+          // used to be ~37dp tall with hardcoded oranges and a
+          // 10dp radius.
+          borderRadius: BorderRadius.circular(18),
+          onTap: _b.busy ? null : () => _b.setDonor(choice),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(
+              gradient: on
+                  ? LinearGradient(
+                      colors: [
+                        Ember.orange.withValues(alpha: 0.24),
+                        Ember.orange.withValues(alpha: 0.10),
+                      ],
+                    )
+                  : null,
+              color: on ? null : Colors.white.withValues(alpha: 0.045),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: on ? Ember.orange : MapUi.lineStrong,
+                width: on ? 1.4 : 1,
+              ),
             ),
-          ),
-          child: Text(
-            localizeEngineMessage(
-              AppLocalizations.of(context),
-              (MozillaBootstrap.donorName(
-                choice,
+            child: Text(
+              localizeEngineMessage(
                 AppLocalizations.of(context),
-              )),
-            ),
-            style: Ember.body.copyWith(
-              color: on ? Ember.text : Ember.dim,
-              fontSize: Ember.fontBody,
+                (MozillaBootstrap.donorName(
+                  choice,
+                  AppLocalizations.of(context),
+                )),
+              ),
+              style: Ember.body.copyWith(
+                color: on ? Ember.text : Ember.dim,
+                fontSize: Ember.fontBody,
+              ),
             ),
           ),
         ),

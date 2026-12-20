@@ -291,6 +291,15 @@ Profile? _parseLinkRaw(String rawLink) {
             'peer',
             'custom_sni',
             'server_name',
+            // Build 2225 (Low A7): servername /
+            // serverName and the REALITY long names
+            // are proxy-link parameters too.
+            'servername',
+            'serverName',
+            'publicKey',
+            'shortId',
+            'pbk',
+            'sid',
             'fingerprint',
             'insecure',
             'allow_insecure',
@@ -430,7 +439,13 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
       final address = domain.isNotEmpty
           ? domain
           : (server['ipAddress']?.toString() ?? '').trim();
-      if (address.isEmpty) continue;
+      // Build 2225 (Low A3): a slash/space address
+      // is not a host (the SS slash-host class).
+      if (address.isEmpty ||
+          address.contains('/') ||
+          address.contains(RegExp(r'\s'))) {
+        continue;
+      }
       final bindings = server['portBindings'];
       final bindingList = bindings is List && bindings.isNotEmpty
           ? bindings
@@ -446,12 +461,24 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
         // explicitly-empty protocol is not TCP —
         // the binding is refused, never silently
         // re-shaped (Mieru speaks TCP/UDP only).
-        var port = _jsonPort(binding['port'], 0);
-        if (port < 1 || port > 65535) {
-          final range = binding['portRange']?.toString().trim() ?? '';
-          port = int.tryParse(range.split(RegExp(r'[-:]')).first) ?? 0;
+        // Build 2225 (Low A3 + A5): absent port
+        // defaults 443 like the no-bindings shape;
+        // a PRESENT invalid port or portRange
+        // (end out of range / before start /
+        // unparsable) refuses the binding.
+        final range = binding['portRange']?.toString().trim() ?? '';
+        int port;
+        if (range.isNotEmpty) {
+          final parsed = _parsePortRange(range);
+          if (parsed == null) continue;
+          port = parsed;
+        } else if (binding['port'] == null) {
+          port = 443;
+        } else {
+          final parsed = _jsonPortStrict(binding['port']);
+          if (parsed == null) continue;
+          port = parsed;
         }
-        if (port < 1 || port > 65535) continue;
         final rawProtocol = binding['protocol'];
         if (rawProtocol != null &&
             rawProtocol.toString().trim().toLowerCase() != 'tcp' &&
@@ -491,6 +518,40 @@ int _jsonPort(Object? v, int fallback) {
   return fallback;
 }
 
+/// Build 2225 (Low A3): a PRESENT JSON port,
+/// strictly — an integral 1–65535 or null. Absent
+/// is the caller's default; present-but-invalid
+/// (abc / 0 / 99999 / negative / 443.5) refuses,
+/// exactly like a malformed link port.
+int? _jsonPortStrict(Object? v) {
+  final int? parsed;
+  if (v is int) {
+    parsed = v;
+  } else if (v is num) {
+    parsed = v == v.toInt() ? v.toInt() : null;
+  } else if (v is String) {
+    parsed = int.tryParse(v.trim());
+  } else {
+    parsed = null;
+  }
+  return (parsed != null && parsed >= 1 && parsed <= 65535) ? parsed : null;
+}
+
+/// Build 2225 (Low A5): a Mieru portRange's first
+/// port, with BOTH ends validated — '1000-99999',
+/// '2000-1000' and '1000-abc' dialled 1000 before.
+int? _parsePortRange(String range) {
+  final parts = range.split(RegExp(r'[-:]'));
+  if (parts.length > 2) return null;
+  final first = int.tryParse(parts.first.trim());
+  if (first == null || first < 1 || first > 65535) return null;
+  if (parts.length == 2) {
+    final end = int.tryParse(parts[1].trim());
+    if (end == null || end < first || end > 65535) return null;
+  }
+  return first;
+}
+
 /// Build 2103 (diagnosis N1): the per-config display name
 /// a panel JSON document carries — its top-level `remarks`
 /// field — is read here, over the outbound-tag name the
@@ -503,6 +564,12 @@ int _jsonPort(Object? v, int fallback) {
 Profile? _outboundToProfile(Map<String, dynamic> config) {
   final profile = _profileFromOutbounds(config);
   if (profile == null) return null;
+  // Build 2225 (Low A3): a slash/space address is
+  // not a host on any JSON outbound route.
+  if (profile.address.contains('/') ||
+      profile.address.contains(RegExp(r'\s'))) {
+    return null;
+  }
   final remarks = config['remarks'];
   if (remarks is String && remarks.trim().isNotEmpty) {
     profile.name = remarks.trim();
@@ -527,6 +594,10 @@ Profile? _outboundToProfile(Map<String, dynamic> config) {
   // run at most, optional %zone).
   bool plausibleHost(String host) {
     if (host.isEmpty || host.length > 253) return false;
+    // Build 2225 (Low A6): one zone, non-empty.
+    if ('%'.allMatches(host).length > 1 || host.endsWith('%')) {
+      return false;
+    }
     if (host.contains(':')) {
       final zone = host.indexOf('%');
       final addr = zone >= 0 ? host.substring(0, zone) : host;
@@ -930,7 +1001,11 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
           protocol == 'vless' ? Protocol.vless : Protocol.vmess,
         );
         profile.address = vnext['address'] as String? ?? '';
-        profile.port = _jsonPort(vnext['port'], 443);
+        final vlessPort = vnext['port'] == null
+            ? 443
+            : _jsonPortStrict(vnext['port']);
+        if (vlessPort == null) continue;
+        profile.port = vlessPort;
         profile.uuidOrPassword = user['id'] as String? ?? '';
         profile.flow = user['flow'] as String? ?? '';
         profile.aid = (user['alterId'] as num?)?.toInt() ?? 0;
@@ -952,7 +1027,14 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
           protocol == 'trojan' ? Protocol.trojan : Protocol.shadowsocks,
         );
         profile.address = server['address'] as String? ?? '';
-        profile.port = _jsonPort(server['port'], 443);
+        // Build 2225 (Low A3): SS defaults 8388 (its
+        // own default, not 443); present-invalid
+        // refuses like the link route.
+        final serverPort = server['port'] == null
+            ? (protocol == 'trojan' ? 443 : 8388)
+            : _jsonPortStrict(server['port']);
+        if (serverPort == null) continue;
+        profile.port = serverPort;
         profile.uuidOrPassword = server['password'] as String? ?? '';
         profile.method = server['method'] as String? ?? '';
         return profile;
@@ -960,7 +1042,11 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         final server = _firstMap(settings['servers']) ?? settings;
         final profile = base(Protocol.socks);
         profile.address = server['address'] as String? ?? '';
-        profile.port = _jsonPort(server['port'], 1080);
+        final socksPort = server['port'] == null
+            ? 1080
+            : _jsonPortStrict(server['port']);
+        if (socksPort == null) continue;
+        profile.port = socksPort;
         final user = _firstMap(server['users']) ?? server;
         profile.username = user['user'] as String? ?? '';
         profile.uuidOrPassword = user['pass'] as String? ?? '';
@@ -971,7 +1057,11 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         final server = _firstMap(settings['servers']) ?? settings;
         final profile = base(Protocol.http);
         profile.address = server['address'] as String? ?? '';
-        profile.port = _jsonPort(server['port'], 8080);
+        final httpPort = server['port'] == null
+            ? 8080
+            : _jsonPortStrict(server['port']);
+        if (httpPort == null) continue;
+        profile.port = httpPort;
         final user = _firstMap(server['users']) ?? server;
         profile.username = user['user'] as String? ?? '';
         profile.uuidOrPassword = user['pass'] as String? ?? '';
@@ -1027,7 +1117,11 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         // (version 2 in the bundled core's JSON shape).
         final profile = base(Protocol.hysteria2);
         profile.address = settings['address'] as String? ?? '';
-        profile.port = _jsonPort(settings['port'], 443);
+        final hyPort = settings['port'] == null
+            ? 443
+            : _jsonPortStrict(settings['port']);
+        if (hyPort == null) continue;
+        profile.port = hyPort;
         final hs = (stream['hysteriaSettings'] as Map?)
             ?.cast<String, dynamic>();
         if (hs != null) {
@@ -1146,13 +1240,19 @@ Map<String, String> _queryParams(String query) {
   for (final pair in query.split('&')) {
     if (pair.isEmpty) continue;
     final eq = pair.indexOf('=');
-    if (eq < 0) {
-      out[_percentDecode(pair)] = '';
-    } else {
-      out[_percentDecode(pair.substring(0, eq))] = _percentDecode(
-        pair.substring(eq + 1),
-      );
+    final key = _percentDecode(eq < 0 ? pair : pair.substring(0, eq));
+    final value = eq < 0 ? '' : _percentDecode(pair.substring(eq + 1));
+    // Build 2225 (Low A1): a duplicate empty/
+    // whitespace value never overwrites a real
+    // earlier one (sni=real&sni= lost the SNI);
+    // last NON-EMPTY wins otherwise.
+    final existing = out[key];
+    if (existing != null &&
+        existing.trim().isNotEmpty &&
+        value.trim().isEmpty) {
+      continue;
     }
+    out[key] = value;
   }
   // Build 2223 (rescan 2222 Low A6): canonical/alias
   // pairs fold here, once, for every link route —
@@ -1175,7 +1275,16 @@ Map<String, String> _queryParams(String query) {
     ('sni', 'peer'),
     ('sni', 'custom_sni'),
     ('sni', 'server_name'),
+    // Build 2225 (Low A7): servername/serverName
+    // (TUIC/HTTPS) and the REALITY long names.
+    ('sni', 'servername'),
+    ('sni', 'serverName'),
     ('fp', 'fingerprint'),
+    ('pbk', 'publicKey'),
+    ('sid', 'shortId'),
+    // Build 2225 (Low A2): an empty pinSHA256 hid
+    // a real pinnedPeerCertSha256 on Hy2 links.
+    ('pinSHA256', 'pinnedPeerCertSha256'),
     ('publickey', 'publicKey'),
     ('presharedkey', 'preSharedKey'),
     ('allowedips', 'allowedIPs'),
@@ -1190,10 +1299,18 @@ Map<String, String> _queryParams(String query) {
     ('disable_sni', 'disableSni'),
     ('type', 'net'),
   ]) {
-    final value = (out[canonical] ?? '').isNotEmpty
+    // Build 2225 (Low A1): whitespace-only is
+    // empty for the fold (sni=%20&peer=real kept
+    // the spaces and dropped the SNI); sni/fp
+    // values store trimmed — a padded SNI/fp
+    // dialled nothing. Exact-text fields
+    // (dialMode/fm/ech) keep their bytes.
+    final trimValue = canonical == 'sni' || canonical == 'fp';
+    var value = (out[canonical] ?? '').trim().isNotEmpty
         ? out[canonical]!
         : (out[alias] ?? '');
-    if (value.isNotEmpty) {
+    if (trimValue) value = value.trim();
+    if (value.trim().isNotEmpty) {
       out[canonical] = value;
       out[alias] = value;
     }
@@ -1257,20 +1374,20 @@ void _applyTransport(Profile p, Map<String, String> q) {
     p.security = (q['security'] ?? p.security).trim().toLowerCase();
     if (p.security == 'none') p.security = '';
   }
-  p.sni = q['sni'] ?? q['peer'] ?? p.sni;
+  p.sni = (q['sni'] ?? q['peer'] ?? p.sni).trim();
   // The ECH config list (build 2033), under the parameter
   // name Xray's own link import reads into the TLS settings.
   p.echConfigList = q['ech'] ?? p.echConfigList;
   p.alpn = (q['alpn'] ?? '').replaceAll(r'\,', ',');
   if (p.alpn.isEmpty) p.alpn = q['alpn'] ?? p.alpn;
-  p.fingerprint = q['fp'] ?? p.fingerprint;
+  p.fingerprint = (q['fp'] ?? p.fingerprint).trim();
   p.cipherSuites = q['cs'] ?? p.cipherSuites;
   // TLS certificate pin (build 2047): the `pinnedPeerCertSha256`
   // link parameter carries the core's own field name. A valid
   // value is kept verbatim; an invalid one is ignored — the
   // profile still imports, exactly as it did before this build —
   // because a bad link must never cost the user the whole profile.
-  final pin = q['pinnedPeerCertSha256'];
+  final pin = q['pinnedPeerCertSha256']?.trim();
   if (pin != null && isValidTlsCertPin(pin)) p.tlsCertPin = pin;
   // Exact-text core fields (build 2030): copied as written —
   // never trimmed or case-folded (PattNG's EXACT preset rule;
@@ -1411,7 +1528,7 @@ Profile? _hysteria2(String link) {
     port: a.port,
     uuidOrPassword: a.userInfo,
     security: 'tls',
-    sni: q['sni'] ?? q['peer'] ?? '',
+    sni: (q['sni'] ?? q['peer'] ?? '').trim(),
     // Build 2095 (audit 4b-3): the link's own ALPN wins;
     // 'h3' is only the default when it carries none.
     alpn: q['alpn'] ?? 'h3',
@@ -1419,7 +1536,7 @@ Profile? _hysteria2(String link) {
   // Build 2095 (audit 4b-3): fp lands as the fingerprint —
   // or as the pin when the value is one (the legacy
   // overloaded-field rule, mirrored from the writer).
-  final hyFp = q['fp'] ?? '';
+  final hyFp = (q['fp'] ?? '').trim();
   if (hyFp.isNotEmpty) {
     if (isValidTlsCertPin(hyFp)) {
       p.tlsCertPin = hyFp;
@@ -1470,7 +1587,7 @@ Profile? _hysteria2(String link) {
   // written anymore — the builder honours a legacy fingerprint
   // pin at emit time, and the editor migrates it on the next
   // edit — so the overloaded field stops growing new pins.
-  final hyPin = q['pinSHA256'] ?? q['pinnedPeerCertSha256'];
+  final hyPin = (q['pinSHA256'] ?? q['pinnedPeerCertSha256'])?.trim();
   if (hyPin != null && isValidTlsCertPin(hyPin)) p.tlsCertPin = hyPin;
   // ECH for the QUIC handshake (build 2033): the parameter
   // carries the echConfigList text itself (a base64 list or a
@@ -1539,7 +1656,10 @@ Profile? _anytls(String link) {
 Profile? _wireguard(String link) {
   final scheme = link.startsWith('wg://') ? 'wg' : 'wireguard';
   final a = _authority(link, scheme, defaultPort: 51820);
-  if (a == null || a.host.isEmpty) return null;
+  // Build 2225 (Low A6): the link host validates
+  // like the .conf endpoint — trailing dot, empty
+  // zone and host..example dialled nothing.
+  if (a == null || !wgEndpointHostPlausible(a.host)) return null;
   final q = _queryParams(a.query);
   final p = Profile(
     id: newProfileId(),
@@ -1614,7 +1734,7 @@ Profile? _tuic(String link) {
   final q = _queryParams(a.query);
   p.congestionControl = q['congestion_control'] ?? '';
   p.udpRelayMode = q['udp_relay_mode'] ?? '';
-  p.sni = q['sni'] ?? '';
+  p.sni = (q['sni'] ?? '').trim();
   p.alpn = (q['alpn'] ?? '').replaceAll(r'\,', ',');
   // Build 2116 (audit G-19): the ECH parameter, stored
   // verbatim like the other parsers'; the sidecar TLS
@@ -1762,12 +1882,17 @@ Profile? _mieruLink(String link) {
   // Build 2224 (Low A4): transport trims; an SCTP
   // (or other non-TCP/UDP) transport refuses the
   // link instead of silently becoming TCP.
-  final transport = (q['transport'] ?? q['protocol'] ?? q['network'] ?? '')
-      .trim()
-      .toLowerCase();
-  if (transport.isNotEmpty && transport != 'udp' && transport != 'tcp') {
-    return null;
-  }
+  // Build 2225 (Low A5): an empty transport=
+  // masked protocol=sctp ('' is not null); the
+  // first NON-EMPTY spelling wins and ANY
+  // non-TCP/UDP spelling refuses.
+  final transports = [
+    q['transport'],
+    q['protocol'],
+    q['network'],
+  ].map((v) => (v ?? '').trim().toLowerCase()).where((v) => v.isNotEmpty);
+  if (transports.any((t) => t != 'udp' && t != 'tcp')) return null;
+  final transport = transports.isEmpty ? '' : transports.first;
   if (transport == 'udp' || transport == 'tcp') p.network = transport;
   p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
   p.finalMask = q['fm'] ?? ''; // build 2216, Low A1
@@ -2582,28 +2707,35 @@ Profile? _shadowsocks(String link) {
     // Build 2224 (Low A2): an absent SS port takes
     // the protocol default 8388; bracketed IPv6
     // without a port is a host, not a port split.
+    // Build 2225 (Low A3): a path after the host
+    // (host.example/extra, [v6]/path) is a path,
+    // not part of the host — it imported whole
+    // as the address before.
     if (hostPort.startsWith('[')) {
       final close = hostPort.indexOf(']');
       if (close < 0) return false;
       final tail = hostPort.substring(close + 1);
-      if (tail.isNotEmpty && !tail.startsWith(':')) return false;
+      if (tail.isNotEmpty && !tail.startsWith(':') && !tail.startsWith('/')) {
+        return false;
+      }
       method = cred.substring(0, credColon);
       password = cred.substring(credColon + 1);
       host = hostPort.substring(1, close);
-      port = tail.isEmpty
+      port = (tail.isEmpty || tail.startsWith('/'))
           ? 8388
           : int.tryParse(tail.substring(1).split('/').first);
       return true;
     }
-    final colon = hostPort.lastIndexOf(':');
+    final authority = hostPort.split('/').first;
+    final colon = authority.lastIndexOf(':');
     method = cred.substring(0, credColon);
     password = cred.substring(credColon + 1);
     if (colon < 0) {
-      host = hostPort;
+      host = authority;
       port = 8388;
     } else {
-      host = hostPort.substring(0, colon).removeSurroundingBrackets();
-      port = int.tryParse(hostPort.substring(colon + 1).split('/').first);
+      host = authority.substring(0, colon).removeSurroundingBrackets();
+      port = int.tryParse(authority.substring(colon + 1));
     }
     return true;
   }

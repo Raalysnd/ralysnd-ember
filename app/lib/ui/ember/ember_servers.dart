@@ -1688,6 +1688,17 @@ class _V2rayServersState extends State<_V2rayServers> {
                           ),
                           const SizedBox(width: 4),
                           PopupMenuButton<String>(
+                            // Build 2225 (Low B3): the sort
+                            // icon dims while the menu is
+                            // disabled (no profiles/subs).
+                            icon: Icon(
+                              Icons.sort_rounded,
+                              color:
+                                  xray.profiles.isNotEmpty ||
+                                      xray.subscriptions.isNotEmpty
+                                  ? null
+                                  : Ember.faint.withValues(alpha: 0.45),
+                            ),
                             tooltip: AppLocalizations.of(context)
                                 .emberLabelSort,
                             color: Ember.card,

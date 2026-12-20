@@ -124,8 +124,13 @@ Map<String, dynamic> _streamSettings(
   // key substitutes TLS too — emitting
   // publicKey:'' is a dead config the core loads
   // and then fails every handshake on.
+  // Build 2225 (Low A4): an invalid (non-32-byte)
+  // public key substitutes TLS like the missing
+  // one — never a dead realitySettings emit.
   final security =
-      (p.hasRealityTransportMismatch || p.hasRealityMissingPublicKey)
+      (p.hasRealityTransportMismatch ||
+          p.hasRealityMissingPublicKey ||
+          p.hasRealityInvalidPublicKey)
       ? 'tls'
       : p.security;
   stream['security'] = security.isEmpty ? 'none' : security;
@@ -200,8 +205,13 @@ Map<String, dynamic> _streamSettings(
       // with no sni falls back to the address, never ''.
       'serverName': p.sni.isEmpty ? unbracketedHost(p.address) : p.sni,
       'fingerprint': realityFp,
-      'publicKey': p.publicKey,
-      'shortId': p.shortId,
+      'publicKey': p.publicKey.trim(),
+      // Build 2225 (Low A7): shortId is hex, even
+      // length, at most 8 bytes — anything else is
+      // a dead emit, so it reads as absent.
+      'shortId': RegExp(r'^(?:[0-9a-fA-F]{2}){0,8}$').hasMatch(p.shortId.trim())
+          ? p.shortId.trim()
+          : '',
       'spiderX': p.spiderX.isEmpty ? '/' : p.spiderX,
       // REALITY PQ verification (build 2057, audit F-M13): the
       // core's `mldsa65Verify` — a server that requires it fails

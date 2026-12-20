@@ -2,6 +2,27 @@ import 'dart:convert';
 
 import 'sha256.dart';
 
+/// Build 2225 (rescan 2224 Medium C3): the scrub was
+/// QUADRATIC on a long opaque token (10k chars 2.5 s,
+/// 50k > 60 s — a copy/save freeze, a Kotlin crash
+/// path). Two bounds make it linear: static patterns
+/// compile ONCE (this cache; the scrub rebuilt ~20
+/// huge RegExps per call), and any non-whitespace run
+/// past [_longRunCap] chars is redacted whole BEFORE
+/// the pattern passes — a run that long is a token /
+/// URL / blob the final long-token rule redacted
+/// anyway, and no pattern ever scans inside it.
+/// Over-redaction is the safe direction for a share.
+final _rxCache = <String, RegExp>{};
+RegExp _rx(String pattern, {bool caseSensitive = true}) => _rxCache.putIfAbsent(
+  '$caseSensitive\u0000$pattern',
+  () => RegExp(pattern, caseSensitive: caseSensitive),
+);
+
+const _longRunCap = 192;
+String _capLongRuns(String text) =>
+    text.replaceAll(_rx(r'\S{' + '${_longRunCap + 1}' + r',}'), '<redacted>');
+
 /// Build 2159 (S-1): the store document's profile, warp and
 /// subscription secrets — pure helpers over JSON maps.
 ///
@@ -693,8 +714,11 @@ bool _isHeaderContainerKey(String key) {
   // (headersListMap) and digit-then-suffix
   // (header2List) carried credentials past the
   // single-suffix test.
-  return RegExp(
-    r'headers?(?:\d+)?(?:list|map|array|collection|entries|dict|data|values|json|set|bag|object|record|info|blob|raw|text|string|content|payload|fields|params|props|entry|items|pairs|group|block|container|wrapper|store|cache)*(?:\d+|x)?$',
+  // Build 2225 (Low C-L3): vault/box/table/row/
+  // column/x suffixes (headersVault, headerBox,
+  // headersListX) and a bare vault container.
+  return _rx(
+    r'headers?(?:\d+)?(?:list|map|array|collection|entries|dict|data|values|json|set|bag|object|record|info|blob|raw|text|string|content|payload|fields|params|props|entry|items|pairs|group|block|container|wrapper|store|cache|vault|box|table|row|column|x)*(?:\d+|x)?$|^vault(?:list|map|array|collection|entries|dict|data|values|json|set|bag|object|record|info|blob|raw|text|string|content|payload|fields|params|props|entry|items|pairs|group|block|container|wrapper|store|cache|box|table|row|column|x)*(?:\d+|x)?$',
   ).hasMatch(n);
 }
 
@@ -747,6 +771,7 @@ final _secretAssignmentPattern = RegExp(
   r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
   r'access[\s_-]?code|security[\s_-]?code|backup[\s_-]?code|'
   r'recovery[\s_-]?code|one[\s_-]?time[\s_-]?code|'
+  r'authenticator(?:[\s_-]?code)?|sms[\s_-]?code|email[\s_-]?code|confirmation[\s_-]?code|confirm[\s_-]?code|activation[\s_-]?code|invite[\s_-]?code|jwt|csrf|xsrf|keystore|challenge[\s_-]?answer|recovery[\s_-]?answer|backup[\s_-]?answer|memorable[\s_-]?words?|passkeys?|one[\s_-]?time|device[\s_-]?id|android[\s_-]?id|imei|serial|mac[\s_-]?address|bssid|ssid|private[\s_-]?exponent|proxy[\s_-]?authorization|jwk|'
   r'credential|cred|login|bearer|basic|signature|seed|otp|'
   r'token|secret|session|auth|cookie|username|user|uuid|pin|psk|'
   r'pass|key)[A-Za-z0-9_-]*\s*[:=：]\s*)'
@@ -793,6 +818,10 @@ String _scrubUnknownText(String text) {
 /// diagnosticDamagedSecrets knows what the scrub
 /// above removed.
 List<String> _unknownTextSecretTails(String text) {
+  // Build 2225 (Medium C3): tails scan the capped
+  // text — a 50k token in a damaged note froze the
+  // diagnostic collection the same way.
+  text = _capLongRuns(text);
   final out = <String>{..._assignmentTails(text)};
   const keyword =
       r'(?:password|passwd|passphrase|passcode|pwd|'
@@ -820,6 +849,7 @@ List<String> _unknownTextSecretTails(String text) {
       r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
       r'access[\s_-]?code|security[\s_-]?code|backup[\s_-]?code|'
       r'recovery[\s_-]?code|one[\s_-]?time[\s_-]?code|'
+      r'authenticator(?:[\s_-]?code)?|sms[\s_-]?code|email[\s_-]?code|confirmation[\s_-]?code|confirm[\s_-]?code|activation[\s_-]?code|invite[\s_-]?code|jwt|csrf|xsrf|keystore|challenge[\s_-]?answer|recovery[\s_-]?answer|backup[\s_-]?answer|memorable[\s_-]?words?|passkeys?|one[\s_-]?time|device[\s_-]?id|android[\s_-]?id|imei|serial|mac[\s_-]?address|bssid|ssid|private[\s_-]?exponent|proxy[\s_-]?authorization|jwk|'
       r'credential|cred|login|bearer|basic|signature|seed|otp|'
       r'token|secret|session|auth|cookie|username|user|uuid|pin|'
       r'psk|pass|key)(?:[_./-]?\d+)?'
@@ -830,7 +860,7 @@ List<String> _unknownTextSecretTails(String text) {
       "['"
       '"'
       r'`*_<>]?';
-  for (final m in RegExp(
+  for (final m in _rx(
     '$quote$keyword$index$quote'
     r'\s*[:=：]\s*'
     '$quote'
@@ -848,17 +878,18 @@ List<String> _unknownTextSecretTails(String text) {
       'secret|auth|key|user|username|session|cookie|pin|uuid|pass|'
       'psk|bearer|basic|credential|login|otp|seed|signature|value|values|'
       'mnemonic|phrase|preshared|authstr|accesscode|securitycode|'
-      'backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|'
+      'backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|number|app|'
+      'authenticator|smscode|emailcode|confirmationcode|confirmcode|activationcode|invitecode|jwt|csrf|xsrf|keystore|challengeanswer|recoveryanswer|backupanswer|memorableword|passkey|passkeys|onetime|deviceid|androidid|imei|serial|macaddress|ssid|bssid|privateexponent|proxyauthorization|jwk|'
       'backupphrase|mnemonicphrase|mnemonicwords|seedwords|'
       'recoverywords|authstring|credentials|passwords|secretanswer|'
       'mfacode|twofactorcode|verificationcode|resetcode|'
       'securityanswer|words|answer|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|mfa|twofactor|verification|question|hint|wallet|enabled|disabled';
-  for (final m in RegExp(
+  for (final m in _rx(
     '$quote$keyword$index$quote'
     // Build 2223 (Low C2): token~x / token+x /
     // token%x / token&x / token^x / token$x /
     // token!x / token?x separators.
-    r'(?:\s*[,;/|#@~+%&^$!?\\·・−]\s*|\s*->\s*|\s*(?:::|=>|:=)\s*|\s*[-—–]\s*|\.\s+|\s*：\s*|'
+    r'(?:\s*[,;/|#@~+%&^$!?\\·・−<>*`•¶§→⇒]\s*|\s*->\s*|\s*(?:::|=>|:=)\s*|\s*[-—–‐‑‒―]\s*|\.\s+|\s*：\s*|'
     r'\s*[\(\[{"'
     "'"
     r']\s*|\s+(?:is\s+)?)'
@@ -873,7 +904,7 @@ List<String> _unknownTextSecretTails(String text) {
   // rest of the line is a diagnostic-known tail, not
   // only the first (the scrub below redacts the whole
   // rest; the tails must know what it removed).
-  for (final m in RegExp(
+  for (final m in _rx(
     // Build 2224 (Medium C): the multi-word family
     // completes — secretAnswer/securityAnswer/
     // credentials/mnemonicPhraseValue/seedPhraseValue/
@@ -881,7 +912,7 @@ List<String> _unknownTextSecretTails(String text) {
     // mnemonicWordsList/seedWordsArray/
     // recoveryPhraseText/backupWords/walletWords/
     // secretPhrase/Words redact the WHOLE line.
-    r'\b[A-Za-z0-9_-]*?(?:mnemonic(?:[\s_-]?(?:phrase|words)(?:[\s_-]?(?:value|list|array|text))?)?|seed(?:[\s_-]?(?:phrase|words)(?:[\s_-]?(?:value|list|array|text))?)?|recovery[\s_-]?(?:phrase|words|seed)(?:[\s_-]?(?:value|list|array|text))?|backup[\s_-]?(?:phrase|words?)|wallet[\s_-]?(?:words|seed)|secret[\s_-]?(?:phrase|words|answer)|security[\s_-]?answer|credentials)\s*(?:[:=：]|[-—–]|\s+(?:is\s+)?)\s*'
+    r'\b[A-Za-z0-9_-]{0,64}?(?:mnemonic(?:[\s_-]?(?:phrase|words))?|seed(?:[\s_-]?(?:phrase|words))?|recovery[\s_-]?(?:phrase|words|seed|answer)|backup[\s_-]?(?:phrase|words?|answer)|wallet[\s_-]?(?:words|seed)|secret[\s_-]?(?:phrase|words|answer)|security[\s_-]?answer|challenge[\s_-]?answer|memorable[\s_-]?words?|credentials?)(?:[_./-]?\d+|[_./-]?(?:value|text|list|array|string|data|info|content|raw|blob|field|entry|item))*\s*(?:[:=：]|[-—–]|\s+(?:is\s+)?)\s*'
     r'(?!required\b|missing\b|empty\b|none\b|failed\b|error\b|'
     r'invalid\b|expired\b|field\b|input\b|prompt\b|dialog\b|'
     r'screen\b|page\b|settings\b|setup\b|check\b|verification\b|'
@@ -889,23 +920,52 @@ List<String> _unknownTextSecretTails(String text) {
     r'([^\n}\]]+)',
     caseSensitive: false,
   ).allMatches(text)) {
-    for (final word in m[1]!.split(RegExp(r'[^A-Za-z0-9._~+/=-]+'))) {
+    for (final word in m[1]!.split(_rx(r'[^A-Za-z0-9._~+/=-]+'))) {
       if (word.isNotEmpty) out.add(word);
     }
   }
   // Build 2224 (Medium C): passWords tails know
   // every word of the line (case-sensitive stem).
-  for (final m in RegExp(
-    r'\b[A-Za-z0-9_-]*?passWords\s*(?:[:=：]|[-—–]|\s+(?:is\s+)?)\s*'
+  for (final m in _rx(
+    r'\b[A-Za-z0-9_-]{0,64}?passWords(?:[_./-]?\d+|[_./-]?(?:[Vv]alue|[Tt]ext|[Ll]ist|[Aa]rray|[Ss]tring|[Dd]ata|[Ii]nfo|[Cc]ontent|[Rr]aw|[Bb]lob|[Ff]ield|[Ee]ntry|[Ii]tem))*\s*(?:[:=：]|[-—–]|\s+(?:is\s+)?)\s*'
     r'(?!required\b|missing\b|empty\b|none\b|failed\b|error\b|'
     r'invalid\b|expired\b|field\b|input\b|prompt\b|dialog\b|'
     r'screen\b|page\b|settings\b|setup\b|check\b|reset\b|'
     r'recovery\b|change\b|update\b|is\b|the\b)'
     r'([^\n}\]]+)',
   ).allMatches(text)) {
-    for (final word in m[1]!.split(RegExp(r'[^A-Za-z0-9._~+/=-]+'))) {
+    for (final word in m[1]!.split(_rx(r'[^A-Za-z0-9._~+/=-]+'))) {
       if (word.isNotEmpty) out.add(word);
     }
+  }
+  // Build 2225 (Low C-L8): destination-keyword
+  // tails — the scrub redacts the label after
+  // resolver/nameserver/hostname/fqdn/node/
+  // exitNode/bootstrap/remoteDns/localDns/
+  // dnsServer; the tails must know it too.
+  for (final m in _rx(
+    r'\b(?:resolver|nameserver|hostname|fqdn|exit[-_]?node|node|bootstrap|remote[-_]?dns|local[-_]?dns|dns[-_]?server)'
+    r'(?:\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|→\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)|\s+)'
+    '(?:[\'"`(\\[]\\s*)?'
+    r'(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|settings|config|resolution|lookup|query|leak|over|connected|disconnected|online|offline)\b)'
+    r'([a-zA-Z][a-zA-Z0-9_-]*)',
+    caseSensitive: false,
+  ).allMatches(text)) {
+    out.add(m[1]!);
+  }
+  // Build 2225 (Low C-L3): container tails —
+  // headersBox: x / vault[Authorization] x /
+  // headersVault hunter values are known tails.
+  for (final m in _rx(
+    r'\b[A-Za-z0-9_-]{0,64}?(?:headers?|vault|box|table|row|column)'
+    r'(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json|Set|Bag|Object|Record|Info|Blob|Raw|Text|String|Content|Payload|Fields|Params|Props|Entry|Items|Pairs|Group|Block|Container|Wrapper|Store|Cache|Vault|Box|Table|Row|Column|X|\d+)*'
+    '(?:\\[\\s*[\'"]?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[\'"]?\\s*\\]?|\\.\\s*[\'"]?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[\'"]?)?'
+    r'(?:\s*[:=：]\s*|\s+)'
+    r'(?!(?:required|missing|empty|none|failed|error|invalid|expired|is|the|a|an|not|check|verification|authentication|connected|disconnected|reset|recovery|change|update|field|input|prompt|dialog|screen|page|settings|setup|config|info|details|mode|type|enabled|disabled|header|headers|authorization|cookie)\b)'
+    r'([^\s,;}\]]+)',
+    caseSensitive: false,
+  ).allMatches(text)) {
+    out.add(m[1]!);
   }
   return out.where((t) => t.isNotEmpty).toList();
 }
@@ -978,6 +1038,9 @@ Object? _deepScrub(
         out[key] = mergedData;
       } else if (key == 'deletedProfileData') {
         out[key] = _scrubTombstone(v);
+      } else if (key == 'd' && value is Map && value.containsKey('kty')) {
+        // Build 2225 (Low C-L6): JWK private exponent.
+        out[key] = _blankDeep(v);
       } else if (_isHeaderContainerKey(key)) {
         out[key] = _blankDeep(v);
       } else if (_isSensitiveDeepKey(key, secretFields)) {
@@ -1067,6 +1130,14 @@ Object? _extractDeepSecrets(
           }
         }
         if (folded.isNotEmpty) out[key] = folded;
+      } else if (key == 'd' && value.containsKey('kty')) {
+        if (_deepNonEmpty(v)) out[key] = _deepCopyJson(v);
+      } else if (key == 'deletedProfileData') {
+        // Build 2225 (Low C-L7): a TOP-LEVEL non-Map
+        // tombstone (string/list/number) — the scrub
+        // redacts it, so extract must preserve it or
+        // vaulting loses what the scrub removed.
+        if (_deepNonEmpty(v)) out[key] = _deepCopyJson(v);
       } else if (_isHeaderContainerKey(key) ||
           _isSensitiveDeepKey(key, secretFields)) {
         if (_deepNonEmpty(v)) out[key] = _deepCopyJson(v);
@@ -1159,6 +1230,12 @@ void _collectDeepDiagnosticSecrets(
             _collectLeafStrings(t.value, out);
           }
         }
+      } else if (key == 'd' && value.containsKey('kty')) {
+        _collectLeafStrings(v, out);
+      } else if (key == 'deletedProfileData') {
+        // Build 2225 (Low C-L7): top-level non-Map
+        // tombstone leaves are diagnostic-known too.
+        _collectLeafStrings(v, out);
       } else if (_isHeaderContainerKey(key)) {
         if (v is Map) {
           for (final h in v.entries) {
@@ -1862,6 +1939,40 @@ bool _diagnosticSecretKey(String key) {
     'mfa',
     'twofactor',
     'verification',
+    // Build 2225 (Medium C2 + Low C-L6/L9): the
+    // authenticator/code family, jwt/csrf/xsrf,
+    // keystore, challenge/recovery/backup answers,
+    // memorableWord, passkey(s), oneTime, the
+    // device-identifier family, JWK privateExponent
+    // and proxyAuthorization — deep/extract/
+    // diagnostic read this one test.
+    'authenticator',
+    'smscode',
+    'emailcode',
+    'confirmationcode',
+    'confirmcode',
+    'activationcode',
+    'invitecode',
+    'jwt',
+    'csrf',
+    'xsrf',
+    'keystore',
+    'challengeanswer',
+    'recoveryanswer',
+    'backupanswer',
+    'memorableword',
+    'passkey',
+    'onetime',
+    'deviceid',
+    'androidid',
+    'imei',
+    'serial',
+    'macaddress',
+    'ssid',
+    'bssid',
+    'privateexponent',
+    'proxyauthorization',
+    'jwk',
   ];
   if (key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '').contains('2fa')) {
     return true;
@@ -2052,6 +2163,16 @@ String scrubDiagnosticText(
   Iterable<String> knownSecrets = const [],
 }) {
   var out = text;
+  // Build 2225 (Medium C3): a known secret longer
+  // than the run cap redacts LITERALLY first (native
+  // search), then long runs cap whole — no pattern
+  // pass ever scans inside a 50k token again.
+  for (final secret in knownSecrets) {
+    if (secret.length > _longRunCap && out.contains(secret)) {
+      out = out.replaceAll(secret, '<redacted>');
+    }
+  }
+  out = _capLongRuns(out);
   // Build 2212 (rescan 2211 M4): known secrets redact at
   // ANY length — a 3-char password rode the bundle whole
   // under the old >=4 floor. Longest first so a secret
@@ -2067,14 +2188,22 @@ String scrubDiagnosticText(
   // on every copy. Longest-first alternation keeps the
   // whole-secret-wins rule; short secrets keep their
   // token boundaries.
-  final longSecrets = secrets.where((s) => s.length >= 4).toList();
+  // Build 2225 (Medium C3): only secrets PRESENT in
+  // the text enter the alternation — 2000 retained
+  // identifiers compiled a giant pattern per copy
+  // even when none rode the log.
+  final longSecrets = secrets
+      .where((s) => s.length >= 4 && s.length <= _longRunCap && out.contains(s))
+      .toList();
   if (longSecrets.isNotEmpty) {
     out = out.replaceAll(
       RegExp(longSecrets.map(RegExp.escape).join('|')),
       '<redacted>',
     );
   }
-  final shortSecrets = secrets.where((s) => s.length < 4).toList();
+  final shortSecrets = secrets
+      .where((s) => s.length < 4 && out.contains(s))
+      .toList();
   if (shortSecrets.isNotEmpty) {
     out = out.replaceAll(
       RegExp(
@@ -2094,630 +2223,915 @@ String scrubDiagnosticText(
   // spellings and the 4-dash SSH2 form
   // (---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----)
   // rode shares whole; PuTTY .ppk blocks too.
-  out = out.replaceAll(
-    RegExp(
-      r'-{4,}[ \t]*BEGIN[^-]*?PRIVATE[ \t]+KEY(?:[ \t]+BLOCK)?[ \t]*-{4,}'
-      r'[\s\S]*?'
-      r'-{4,}[ \t]*END[^-]*?PRIVATE[ \t]+KEY(?:[ \t]+BLOCK)?[ \t]*-{4,}',
-      caseSensitive: false,
-    ),
-    '<redacted-key>',
-  );
-  out = out.replaceAll(
-    RegExp(
-      r'-{4,}[ \t]*BEGIN[^-]*?PRIVATE[ \t]+KEY(?:[ \t]+BLOCK)?[ \t]*-{4,}'
-      r'[\s\S]*$',
-      caseSensitive: false,
-    ),
-    '<redacted-key>',
-  );
-  out = out.replaceAll(
-    RegExp(
-      r'PuTTY-User-Key-File-\d+:[^\n]*\n[\s\S]*?'
-      r'(?:Private-MAC:[^\n]*|Private-Lines:[^\n]*(?:\n[^\n]*)*)',
-      caseSensitive: false,
-    ),
-    '<redacted-key>',
-  );
+  // Build 2225 (Medium C3): pre-filtered — the
+  // block patterns scan only when a header rides
+  // the text, and the terminated-block pattern
+  // only when an END rides it (many BEGINs with no
+  // END backtracked quadratically).
+  final lowerOut = out.toLowerCase();
+  // Build 2225 (Medium C3): trigger pre-filters —
+  // a pass whose trigger substrings never ride the
+  // text cannot match (earlier passes only write
+  // <redacted> placeholders, never new keywords),
+  // so a plain 128 KB log skips most of the ~25
+  // pattern scans instead of paying all of them.
+  bool hasAny(List<String> needles) => needles.any(lowerOut.contains);
+  final hasStem = hasAny(const [
+    'password',
+    'passwd',
+    'passphrase',
+    'passcode',
+    'pwd',
+    'private',
+    'api',
+    'token',
+    'secret',
+    'session',
+    'auth',
+    'cookie',
+    'credential',
+    'cred',
+    'login',
+    'bearer',
+    'basic',
+    'signature',
+    'seed',
+    'otp',
+    'username',
+    'user',
+    'uuid',
+    'pin',
+    'psk',
+    'pass',
+    'key',
+    'mnemonic',
+    'recovery',
+    'backup',
+    'wallet',
+    'security',
+    'hint',
+    'question',
+    'mfa',
+    'twofactor',
+    'two-factor',
+    'two_factor',
+    '2fa',
+    'verification',
+    'reset',
+    'preshared',
+    'pre-shared',
+    'access',
+    'authenticator',
+    'sms',
+    'email',
+    'confirmation',
+    'confirm',
+    'activation',
+    'invite',
+    'jwt',
+    'csrf',
+    'xsrf',
+    'keystore',
+    'challenge',
+    'memorable',
+    'passkey',
+    'device',
+    'android',
+    'imei',
+    'serial',
+    'mac',
+    'bssid',
+    'ssid',
+    'exponent',
+    'jwk',
+    'authorization',
+    'onetime',
+    'one-time',
+    'one_time',
+    'one time',
+  ]);
+  final hasMultiStem = hasAny(const [
+    'mnemonic',
+    'seed',
+    'recovery',
+    'backup',
+    'wallet',
+    'secret',
+    'security',
+    'challenge',
+    'memorable',
+    'credential',
+  ]);
+  final hasContainer = hasAny(const [
+    'header',
+    'vault',
+    'box',
+    'table',
+    'row',
+    'column',
+  ]);
+  final hasQuote = hasAny(const ['"', "'", '`', '*', '_', '<']);
+  final hasDest = hasAny(const [
+    'host',
+    'server',
+    'endpoint',
+    'address',
+    'sni',
+    'domain',
+    'dns',
+    'dial',
+    'connect',
+    'accepted',
+    'via',
+    'gateway',
+    'peer',
+    'upstream',
+    'target',
+    'destination',
+    'remote',
+    'resolver',
+    'nameserver',
+    'hostname',
+    'fqdn',
+    'node',
+    'bootstrap',
+    'relay',
+    '->',
+  ]);
+  if (lowerOut.contains('private') && lowerOut.contains('begin')) {
+    if (lowerOut.contains('end')) {
+      out = out.replaceAll(
+        _rx(
+          r'-{4,}[ \t]*BEGIN[^-]*?PRIVATE[ \t]+KEY(?:[ \t]+BLOCK)?[ \t]*-{4,}'
+          r'[\s\S]*?'
+          r'-{4,}[ \t]*END[^-]*?PRIVATE[ \t]+KEY(?:[ \t]+BLOCK)?[ \t]*-{4,}',
+          caseSensitive: false,
+        ),
+        '<redacted-key>',
+      );
+    }
+    out = out.replaceAll(
+      _rx(
+        r'-{4,}[ \t]*BEGIN[^-]*?PRIVATE[ \t]+KEY(?:[ \t]+BLOCK)?[ \t]*-{4,}'
+        r'[\s\S]*$',
+        caseSensitive: false,
+      ),
+      '<redacted-key>',
+    );
+  }
+  if (lowerOut.contains('putty-user-key-file')) {
+    out = out.replaceAll(
+      _rx(
+        r'PuTTY-User-Key-File-\d+:[^\n]*\n[\s\S]*?'
+        r'(?:Private-MAC:[^\n]*|Private-Lines:[^\n]*(?:\n[^\n]*)*)',
+        caseSensitive: false,
+      ),
+      '<redacted-key>',
+    );
+  }
   // Build 2223 (rescan 2222 Medium C2): a multi-word
   // mnemonic value — the WHOLE rest of the line
   // redacts. The assignment patterns below took the
   // first word only and left words 2..12 standing.
   // A quoted/bracket value keeps its shape for the
   // patterns below; prose (required/field/…) stays.
-  out = out.replaceAllMapped(
-    RegExp(
-      r'\b([A-Za-z0-9_-]*?(?:mnemonic(?:[\s_-]?(?:phrase|words)(?:[\s_-]?(?:value|list|array|text))?)?|seed(?:[\s_-]?(?:phrase|words)(?:[\s_-]?(?:value|list|array|text))?)?|recovery[\s_-]?(?:phrase|words|seed)(?:[\s_-]?(?:value|list|array|text))?|backup[\s_-]?(?:phrase|words?)|wallet[\s_-]?(?:words|seed)|secret[\s_-]?(?:phrase|words|answer)|security[\s_-]?answer|credentials))'
-      r'(\s*(?:[:=：]|[-—–])\s*|\s+(?:is\s+)?)'
-      r'''(?!["'\[{])'''
-      r'(?!required\b|missing\b|empty\b|none\b|failed\b|error\b|'
-      r'invalid\b|expired\b|field\b|input\b|prompt\b|dialog\b|'
-      r'screen\b|page\b|settings\b|setup\b|check\b|verification\b|'
-      r'reset\b|recovery\b|change\b|update\b|is\b|the\b|a\b|an\b|phrase\b|words\b)'
-      r'[^\n}\]]+',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Build 2224 (Low C2): token::value / token=>value
-  // / token:=value — before the IPv6 rule below
-  // eats the :: as an address.
-  out = out.replaceAllMapped(
-    RegExp(
-      r'\b([A-Za-z0-9_-]*?(?:password|passwd|passphrase|passcode|pwd|'
-      r'private[_-]?key|api[_-]?key|token|secret|session|auth|cookie|'
-      r'credential|cred|login|bearer|basic|signature|seed|otp|pin|'
-      r'uuid|psk|pass|key|username|user|mnemonic|mfa|twofactor|'
-      r'verification|backupwords|walletwords|secretphrase))'
-      r'(\s*(?:::|=>|:=)\s*)[^\s,;}\]]+',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Share links / URLs whole (they carry credentials in
-  // userinfo, path and query).
-  out = out.replaceAll(
-    RegExp(r'[a-zA-Z][a-zA-Z0-9+.-]*://[^\s\]"\)]+'),
-    '<redacted-url>',
-  );
-  out = out.replaceAll(
-    RegExp(
-      r'\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b',
-    ),
-    '<redacted-uuid>',
-  );
-  out = out.replaceAll(
-    RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'),
-    '<redacted-email>',
-  );
-  // IPv6 literals (bracketed or bare, at least two colons).
-  out = out.replaceAll(
-    RegExp(r'\[[0-9a-fA-F:]{2,}\](?::\d+)?'),
-    '<redacted-ip>',
-  );
-  // Build 2205 repair: a bare all-numeric colon triple is
-  // a clock time (03:54:02), not an IPv6 literal — require
-  // a hex letter, a '::' run, or 5+ groups before redacting.
-  out = out.replaceAllMapped(
-    RegExp(r'\b(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F]{0,4}\b'),
-    (m) {
-      final v = m[0]!;
-      final groups = v.split(':').where((g) => g.isNotEmpty).length;
-      final isIp =
-          v.contains('::') || RegExp(r'[a-fA-F]').hasMatch(v) || groups >= 5;
-      return isIp ? '<redacted-ip>' : v;
-    },
-  );
-  out = out.replaceAll(
-    RegExp(r'\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b'),
-    '<redacted-ip>',
-  );
-  // Build 2214 (rescan 2213 Medium C): the keyword set
-  // grows the variants that leaked — pwd, passphrase,
-  // privateKey/private_key, api_key, username/user — and
-  // three shapes close: a JSON-QUOTED key
-  // ({"password":"hunter2x","api_key":...} — the quote
-  // before the colon broke every pattern), a MULTI-WORD
-  // quoted value (password: "correct horse battery" —
-  // only the first word redacted), and a numeric JSON
-  // leaf ({"password":123456}).
-  // Build 2215 (rescan 2214 Medium 3): COMPOUND keys —
-  // sshPassword / obfsPassword / uuidOrPassword /
-  // secretKey / preSharedKey / lanSharePass / olcrtcKey
-  // (camel), client_secret / db_password (underscore),
-  // x-api-key / set-cookie (hyphen) and Authorization
-  // leaked in every shape: the keyword had to stand
-  // alone. The key is now any identifier ENDING in a
-  // credential suffix — the _diagnosticSecretKey
-  // endsWith logic mirrored into the text patterns.
-  // Prose survives via the keyword-then stoplist below
-  // (password reset, user connected, authToken expired).
-  // Build 2216 (Medium C1): suffix-after keys (see
-  // _diagnosticSecretKey) — the credential stem may be
-  // followed by id/hash/code/value/material, and
-  // passcode/psk/session join the stems. An indexed
-  // key (password[0]) is the same credential.
-  // Build 2217 (rescan 2216 Medium C1 + Low C1): the
-  // suffix-after tail REPEATS (passwordHashValue,
-  // tokenIdValue — one tail was not enough), authorization
-  // takes the same tail (authorizationValue), and an
-  // indexed key chains and quotes its indexes
-  // (token[0][1], password['x'], password[ 0 ]).
-  const secretSuffix =
-      r'(?:passphrase|password|passwd|passcode|pwd|'
-      r'private[_-]?key|api[_-]?key|access[_-]?token|'
-      r'refresh[_-]?token|'
-      // Build 2221 (Medium C-M3 + Low C1): credential /
-      // cred / login / bearer / basic / signature /
-      // seed / otp join — Bearer:/basic:/credential=
-      // assignments leaked whole.
-      // Build 2222 (Medium C-M1): mnemonic /
-      // recovery-backup-seed phrase / preshared /
-      // authStr / access-security-backup-recovery-
-      // oneTime code — 'seedPhrase: x' leaked as
-      // 'seed <redacted>: x' (phrase eaten as the
-      // value, the secret left standing).
-      // Build 2223 (Medium C1): new stems, longer
-      // first (see _secretAssignmentPattern).
-      r'mnemonic[\s_-]?(?:phrase|words)|seed[\s_-]?words|'
-      r'recovery[\s_-]?(?:words|seed)|auth[\s_-]?string|credentials|'
-      r'backup[\s_-]?words?|wallet[\s_-]?(?:words|seed)|'
-      r'secret[\s_-]?(?:phrase|words|question)|'
-      r'security[\s_-]?question|hint[\s_-]?answer|'
-      r'question[\s_-]?answer|'
-      r'pass[_-]words|secret[\s_-]?answer|mfa(?:[\s_-]?code)?|'
-      r'two[\s_-]?factor(?:[\s_-]?code)?|2fa(?:[\s_-]?code)?|verification(?:[\s_-]?code)?|'
-      r'reset[\s_-]?code|security[\s_-]?answer|'
-      r'mnemonic|recovery[\s_-]?phrase|backup[\s_-]?phrase|'
-      r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
-      r'access[\s_-]?code|security[\s_-]?code|backup[\s_-]?code|'
-      r'recovery[\s_-]?code|one[\s_-]?time[\s_-]?code|'
-      r'credential|cred|login|bearer|basic|signature|seed|otp|'
-      r'username|user|token|secret|'
-      r'session|auth|cookie|pin|uuid|pass|psk|key)'
-      // Build 2222 (Low C1): a digit suffix is the
-      // same credential (password2 / token2 …).
-      // Build 2223 (Low C1): the digit tail takes
-      // its separator too — password_2 / token-2 /
-      // password_2_value leaked whole.
-      // Build 2224 (Low C1): digit/dot/slash tails and
-      // the wider suffix family — password.2,
-      // token/value, secretText, tokenString leaked.
-      r'(?:[_./-]?\d+)?(?:[_./-](?:phrase|words?|answer|question)|[_./-]?(?:id|hash|code|value|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*'
-      r'(?:[_./-]?\d+)?';
-  const secretKeyword =
-      '(?:authorization(?:[_-]?\\d+)?(?:[_-]?(?:id|hash|code|value|material))*(?:[_-]?\\d+)?|'
-      '(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?'
-      '$secretSuffix)';
-  // Build 2218 (rescan 2217 Low C1): indexes may be
-  // spaced (token[0] [1], password [0]), quote with an
-  // escaped quote inside (password['a\'b']), and a dot
-  // member may follow or stand alone (token[0].value,
-  // password.value) — each leaked whole in 2217.
-  // Build 2219 (rescan 2218 Low C2): the dot member
-  // may be spaced (token . value, token. value,
-  // token .value) — each leaked whole.
-  const indexSegment =
-      r'(?:\s*\[\s*(?:\d+|'
-      r"""'(?:\\.|[^'\\\n])*'"""
-      r'|'
-      r'''"(?:\\.|[^"\\\n])*"'''
-      r'|[A-Za-z0-9_-]+)\s*\]'
-      r'|\s*\.{1,2}\s*(?:value|id|hash|code|material|text|string|data|info|content|raw|blob|field|entry|item|list|array)\b)';
-  const secretKeywordIndexed = '(?:$secretKeyword$indexSegment*)';
-  // Build 2220 (rescan 2219 Low C2): keyword-then
-  // separators beyond plain space — a wrapper closer
-  // ((token[0]) x, [token] x), a comma (token[0], x)
-  // and a dash (token[0] - x) all leaked the value.
-  // The prose stoplists still guard the value word.
-  // Build 2221 (rescan 2220 Low C1): token,x / token;x
-  // (no space after the comma), token. x (sentence
-  // dot), token (x) (parenthesised value) and token–x
-  // (dash attached) leaked whole. The prose stoplists
-  // below still guard the value word.
-  // Build 2222 (rescan 2221 Low C2): the separator
-  // residuals — token/x, token| x, token#x, token@x,
-  // token->x and the fullwidth token：x leaked whole;
-  // wrapper closers (*token* / _token_ / <token>)
-  // join the closer class.
-  // Build 2223 (rescan 2222 Low C2): token~x /
-  // token+x / token%x / token&x / token^x /
-  // token$x / token!x / token?x leaked whole.
-  // Build 2224 (Low C2): backslash, attached
-  // bracket/quote openers, middle-dot / U+2212
-  // minus, and :: / => / := separators.
-  const keywordThenSep =
-      r'(?:[`)\]}*_>]*\s*[,;/|#@~+%&^$!?\\·・−]\s*|[`)\]}*_>]*\s*->\s*|'
-      r'[`)\]}*_>]*\s*(?:::|=>|:=)\s*|'
-      r'[`)\]}*_>]*\s*[-—–]\s*|[`)\]}*_>]*\s*：\s*|'
-      r'[`)\]}*_>]*\.\s+|[`)\]}*_>]*\s*(?:[\(\{"'
-      "'"
-      r']|\[(?![^\]\n]*\]\s*[:=]))\s*|'
-      r'[`)\]}*_>]*\s+(?:is\s+)?)';
-  // Build 2217 (Medium C1): an array/object value with
-  // one nesting level, spaces anywhere, and brackets
-  // INSIDE its strings (password=["a]b", [ "c" ]],
-  // token={ "v": { "x": "a}b" } }) — the bracket-blind
-  // classes stopped at the string's bracket and leaked
-  // the tail.
-  const quotedString =
-      r'"(?:\\.|[^"\\])*"|'
-      r"'(?:\\.|[^'\\])*'";
-  const bracketValue =
-      '(?:\\[(?:$quotedString|[^\\[\\]]|'
-      '\\[(?:$quotedString|[^\\]])*\\])*\\]|'
-      '\\{(?:$quotedString|[^{}]|'
-      '\\{(?:$quotedString|[^}])*\\})*\\})';
-  // Build 2223 (Medium C1): passWords camelCase —
-  // case-sensitive, so 'passwords hunter' prose
-  // survives while 'passWords: x' redacts.
-  out = out.replaceAllMapped(
-    RegExp(
-      // Build 2224 (Medium C): passWords is a
-      // multi-word value — the whole rest of the
-      // line goes, not the first word.
-      r'\b([A-Za-z0-9_-]*?passWords(?:[_-]?\d+)?)'
-      r'''(\s*["']?\s*[:=：]\s*["']?|\s+(?:is\s+)?)'''
-      r'''["']?([^\s,}\]"']+)[^\n}\]]*''',
-    ),
-    (m) {
-      const prose = {
-        'required',
-        'missing',
-        'empty',
-        'none',
-        'failed',
-        'error',
-        'invalid',
-        'expired',
-        'field',
-        'input',
-        'prompt',
-        'dialog',
-        'screen',
-        'page',
-        'settings',
-        'setup',
-        'check',
-        'reset',
-        'recovery',
-        'change',
-        'update',
-        'is',
-        'the',
-      };
-      return prose.contains(m[3]!.toLowerCase())
-          ? m[0]!
-          : '${m[1]}${m[2]}<redacted>';
-    },
-  );
-  // JSON-quoted key: "password": "multi word" / 123456.
-  out = out.replaceAllMapped(
-    RegExp(
-      '([\'"])($secretKeyword$indexSegment*)\\1(\\s*:\\s*)'
-      // Build 2216 (Medium C1): an array/object value
-      // ({"password":["a","b"]}, {"token":{"v":"x"}})
-      // leaked whole — the scalar alternation matched
-      // nothing after the bracket. One nesting level
-      // inside the brackets rides with it.
-      '(?:$bracketValue|'
-      '"(?:\\\\.|[^"\\\\])*"|'
-      "'(?:\\\\.|[^'\\\\])*'|-?\\d+(?:\\.\\d+)?|[^\\s,}\\]\"]+)",
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}${m[1]}${m[3]}<redacted>',
-  );
-  // Build 2215 (Medium 3): Authorization / Cookie /
-  // Set-Cookie header values are scheme+credential or
-  // a parameter list (Token abc, Digest username=…,
-  // session=abc; Path=/) — the single-token patterns
-  // below left everything after the first word. The
-  // whole header value goes, to the line's end or a
-  // closing brace/bracket; a prose value (required /
-  // missing / failed…) stays.
-  out = out.replaceAllMapped(
-    RegExp(
-      r'\b(authorization|set-cookie|cookie)(\s*[:=：]\s*)'
-      r'(?!\s*(?:required|missing|empty|none|failed|error|'
-      r'invalid|expired)\b)'
-      r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Authorization scheme+credential without a colon
-  // ("Authorization Token abc123").
-  out = out.replaceAllMapped(
-    RegExp(
-      r'\b(authorization)(\s+(?:is\s+)?)'
-      r'(?!(?:is|the|a|an|not|missing|empty|none|failed|'
-      r'error|required|invalid|expired|check|'
-      r'verification|authentication|header|headers)\b)'
-      r'''(?:[A-Za-z][A-Za-z0-9_-]*\s+)?['"]?'''
-      r'''[A-Za-z0-9._~+/=-]+['"]?''',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Build 2216 (Medium C1): headers[Authorization]=
-  // Token abc — the credential hides behind a bracket
-  // segment and the value is scheme+credential, so the
-  // whole value goes like the plain header shape.
-  out = out.replaceAllMapped(
-    RegExp(
-      // Build 2218 (Low C1): the header name may be
-      // quoted (headers['Authorization']) and indexed
-      // again (headers[Authorization][0]).
-      // Build 2224 (Low C3): full container family
-      // in text — double suffixes, prefixed
-      // names (myHeaders2), dotted segments
-      // (headers.list[…]).
-      r'''\b([A-Za-z0-9_-]*?headers?(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json|Set|Bag|Object|Record|Info|Blob|Raw|Text|String|Content|Payload|Fields|Params|Props|Entry|Items|Pairs|Group|Block|Container|Wrapper|Store|Cache|\\d+)*(?:\.(?:list|map|array|collection|entries|dict|data|values|json|set|bag|object|record|info|blob|raw|text|string|content|payload|fields|params|props|entry|items|pairs|group|block|container|wrapper|store|cache))*(?:\[\s*['"]?|\.\s*['"]?)(?:authorization|set-cookie|cookie)['"]?\s*\]?'''
-      '$indexSegment*)'
-      r'(\s*[:=：]\s*)'
-      r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Build 2217 (Low C1): headers[X-Api-Key]=… (and the
-  // dotted form) — a credential header behind the
-  // headers container that is not Authorization/Cookie.
-  // Single value only: the rest of the line is log prose.
-  out = out.replaceAllMapped(
-    RegExp(
-      // Build 2218 (Low C1): quoted header name and a
-      // trailing index (headers['X-Api-Key'],
-      // headers[X-Api-Key][0]) — same leak, one bracket
-      // further out.
-      "\\b([A-Za-z0-9_-]*?headers?(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json|Set|Bag|Object|Record|Info|Blob|Raw|Text|String|Content|Payload|Fields|Params|Props|Entry|Items|Pairs|Group|Block|Container|Wrapper|Store|Cache|\\d+)*(?:\\.(?:list|map|array|collection|entries|dict|data|values|json|set|bag|object|record|info|blob|raw|text|string|content|payload|fields|params|props|entry|items|pairs|group|block|container|wrapper|store|cache))*(?:\\[\\s*['\\\"]?|\\.\\s*['\\\"]?)$secretKeyword['\\\"]?\\s*\\]?$indexSegment*)"
-      '(\\s*[:=：]\\s*)'
-      '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s,}\\]]+)',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Build 2218 (Low C1): a quoted key, bare or inside
-  // brackets — ['password']=…, "password"[0]=…,
-  // x['token'].value: … — the keyword patterns anchor
-  // on a word boundary the quote breaks, so these
-  // leaked whole. Assignment and keyword-then shapes;
-  // the prose stoplist keeps '"password" reset' whole.
-  // Build 2219 (Low C2): 'token[0]' hunter — the index
-  // inside the quotes leaked whole.
-  // Build 2222 (Low C2): markdown/angle wrappers —
-  // *token* x, _token_ x, <token> x leaked whole.
-  const quotedSecretKey =
-      '(?:\\[\\s*(?:\'|"|`|\\*|_|<)$secretKeyword$indexSegment*(?:\'|"|`|\\*|_|>)\\s*\\]'
-      '|(?:\'|"|`|\\*|_|<)$secretKeyword$indexSegment*(?:\'|"|`|\\*|_|>))';
-  out = out.replaceAllMapped(
-    RegExp(
-      '($quotedSecretKey$indexSegment*)'
-      '(\\s*[:=：]\\s*)'
-      '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s,}\\]]+)',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  out = out.replaceAllMapped(
-    RegExp(
-      '($quotedSecretKey$indexSegment*)'
-      '($keywordThenSep)[\'"]?'
-      '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
-      'required|invalid|expired|mismatch|check|verification|'
-      'authentication|connected|disconnected|reset|recovery|'
-      'change|changed|update|updated|field|input|prompt|'
-      'dialog|screen|page|settings|setup|config|info|information|'
-      'details|mode|type|token|password|secret|auth|key|user|'
-      'username|session|cookie|pin|uuid|pass|psk|bearer|basic|'
-      'credential|login|otp|seed|signature|value|values|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled)\\b)'
-      '[A-Za-z0-9._~+/=-]+[\'"]?(?!\\s*\\]\\s*[:=])',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Multi-word quoted value, assignment shape.
-  out = out.replaceAllMapped(
-    RegExp(
-      '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeywordIndexed)(?![A-Za-z0-9])(\\s*[:=：]\\s*)'
-      '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Multi-word quoted value, keyword-then shape.
-  out = out.replaceAllMapped(
-    RegExp(
-      '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])($keywordThenSep)'
-      '(?:"[^"\\n]*"|\'[^\'\\n]*\')(?!\\s*\\]\\s*[:=])',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // key=value / key: value secret assignments. Build
-  // 2213 (rescan 2212 Medium): the value may be QUOTED
-  // (password: 'hunter2') — the quote goes with it.
-  out = out.replaceAllMapped(
-    RegExp(
-      '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeywordIndexed)(\\s*[:=：]\\s*)'
-      '(?:$bracketValue|[\'"]?\\S+)',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Build 2219 (rescan 2218 Low C2): NO word boundary
-  // after an indexed keyword — token[0] hunter /
-  // password[0] hunter leaked whole because the
-  // boundary does not hold between ] and a space.
-  // The lookahead still stops tokenize/passwords
-  // matching a keyword prefix.
-  // Build 2212 (M4): a short secret WITHOUT key= — the
-  // keyword-then-value shape ("password hunter2",
-  // "token is abc", "Bearer xyz") survived every pattern
-  // above. Common prose words after the keyword stay.
-  // Build 2213: a QUOTED value (password 'hunter2') is
-  // the same shape — the quote used to break the value
-  // class and leak it whole.
-  out = out.replaceAllMapped(
-    RegExp(
-      '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])($keywordThenSep)[\'"]?'
-      '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
-      'required|invalid|expired|mismatch|check|verification|'
-      'authentication|connected|disconnected|clicked|opened|ended|began|started|'
-      'closed|was|has|had|can|cannot|must|should|will|would|'
-      'entered|typed|provided|supplied|name|agent|interface|'
-      'manual|guide|account|rotation|exchange|pair|file|store|'
-      'management|policy|reset|recovery|change|changed|update|'
-      'updated|field|input|prompt|dialog|screen|page|settings|setup|'
-      'config|info|information|details|mode|type|token|password|'
-      'secret|auth|key|user|username|session|cookie|pin|uuid|pass|'
-      'psk|bearer|basic|credential|login|otp|seed|signature|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled)\\b)'
-      '[A-Za-z0-9._~+/=-]+[\'"]?(?!\\s*\\]\\s*[:=])',
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}<redacted>',
-  );
-  // Hostnames (any dotted name with a letter TLD). Build
-  // 2205 repair: our own bundle section names (xray.log)
-  // and other plain file names are not hosts — a file
-  // extension is never a TLD here.
-  out = out.replaceAllMapped(
-    RegExp(r'\b(?:[a-zA-Z0-9-]+\.)+([a-zA-Z]{2,})(?::\d+)?\b'),
-    (m) {
-      // Build 2218 (Low C1): password.value / token.id
-      // is a credential member access, not a hostname —
-      // its value already redacted above; eating the
-      // key as a host only hid which field leaked.
-      final labels = m[0]!.toLowerCase().split('.');
-      if (labels.length == 2 && labels[0] == 'headers') {
-        return m[0]!;
-      }
-      if (labels.length == 2 &&
-          const {
-            'value',
-            'id',
-            'hash',
-            'code',
-            'material',
-            'text',
-            'string',
-            'data',
-            'info',
-            'content',
-            'raw',
-            'blob',
+  if (hasMultiStem) {
+    out = out.replaceAllMapped(
+      _rx(
+        // Build 2225 (Medium C1): the multi-word stem
+        // takes its tail/digit chain — secretAnswerText,
+        // credentialsValue, seedValue, backupWords2,
+        // backupWords.2, secretPhrase2 leaked words
+        // 2..n; credential(s) and the answer family
+        // join the whole-line set.
+        r'\b([A-Za-z0-9_-]{0,64}?(?:mnemonic(?:[\s_-]?(?:phrase|words))?|seed(?:[\s_-]?(?:phrase|words))?|recovery[\s_-]?(?:phrase|words|seed|answer)|backup[\s_-]?(?:phrase|words?|answer)|wallet[\s_-]?(?:words|seed)|secret[\s_-]?(?:phrase|words|answer)|security[\s_-]?answer|challenge[\s_-]?answer|memorable[\s_-]?words?|credentials?)(?:[_./-]?\d+|[_./-]?(?:value|text|list|array|string|data|info|content|raw|blob|field|entry|item))*)'
+        r'(\s*(?:[:=：]|[-—–])\s*|\s+(?:is\s+)?)'
+        r'''(?!["'\[{])'''
+        r'(?!required\b|missing\b|empty\b|none\b|failed\b|error\b|'
+        r'invalid\b|expired\b|field\b|input\b|prompt\b|dialog\b|'
+        r'screen\b|page\b|settings\b|setup\b|check\b|verification\b|'
+        r'reset\b|recovery\b|change\b|update\b|is\b|the\b|a\b|an\b|phrase\b|words\b)'
+        r'[^\n}\]]+',
+        caseSensitive: false,
+      ),
+      (m) => '${m[1]}${m[2]}<redacted>',
+    );
+    // Build 2224 (Low C2): token::value / token=>value
+    // / token:=value — before the IPv6 rule below
+    // eats the :: as an address.
+    if (hasAny(const ['::', '=>', ':=']))
+      out = out.replaceAllMapped(
+        _rx(
+          r'\b([A-Za-z0-9_-]*?(?:password|passwd|passphrase|passcode|pwd|'
+          r'private[_-]?key|api[_-]?key|token|secret|session|auth|cookie|'
+          r'credential|cred|login|bearer|basic|signature|seed|otp|pin|'
+          r'uuid|psk|pass|key|username|user|mnemonic|mfa|twofactor|'
+          r'verification|backupwords|walletwords|secretphrase))'
+          r'(\s*(?:::|=>|:=)\s*)[^\s,;}\]]+',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Share links / URLs whole (they carry credentials in
+    // userinfo, path and query).
+    if (lowerOut.contains('://'))
+      out = out.replaceAll(
+        _rx(r'[a-zA-Z][a-zA-Z0-9+.-]*://[^\s\]"\)]+'),
+        '<redacted-url>',
+      );
+    if (lowerOut.contains('-'))
+      out = out.replaceAll(
+        _rx(
+          r'\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b',
+        ),
+        '<redacted-uuid>',
+      );
+    if (lowerOut.contains('@'))
+      out = out.replaceAll(
+        _rx(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'),
+        '<redacted-email>',
+      );
+    // IPv6 literals (bracketed or bare, at least two colons).
+    if (lowerOut.contains('['))
+      out = out.replaceAll(
+        _rx(r'\[[0-9a-fA-F:]{2,}\](?::\d+)?'),
+        '<redacted-ip>',
+      );
+    // Build 2205 repair: a bare all-numeric colon triple is
+    // a clock time (03:54:02), not an IPv6 literal — require
+    // a hex letter, a '::' run, or 5+ groups before redacting.
+    if (lowerOut.contains(':'))
+      out = out.replaceAllMapped(
+        _rx(r'\b(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F]{0,4}\b'),
+        (m) {
+          final v = m[0]!;
+          final groups = v.split(':').where((g) => g.isNotEmpty).length;
+          final isIp =
+              v.contains('::') || _rx(r'[a-fA-F]').hasMatch(v) || groups >= 5;
+          return isIp ? '<redacted-ip>' : v;
+        },
+      );
+    if (lowerOut.contains('.'))
+      out = out.replaceAll(
+        _rx(r'\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b'),
+        '<redacted-ip>',
+      );
+    // Build 2214 (rescan 2213 Medium C): the keyword set
+    // grows the variants that leaked — pwd, passphrase,
+    // privateKey/private_key, api_key, username/user — and
+    // three shapes close: a JSON-QUOTED key
+    // ({"password":"hunter2x","api_key":...} — the quote
+    // before the colon broke every pattern), a MULTI-WORD
+    // quoted value (password: "correct horse battery" —
+    // only the first word redacted), and a numeric JSON
+    // leaf ({"password":123456}).
+    // Build 2215 (rescan 2214 Medium 3): COMPOUND keys —
+    // sshPassword / obfsPassword / uuidOrPassword /
+    // secretKey / preSharedKey / lanSharePass / olcrtcKey
+    // (camel), client_secret / db_password (underscore),
+    // x-api-key / set-cookie (hyphen) and Authorization
+    // leaked in every shape: the keyword had to stand
+    // alone. The key is now any identifier ENDING in a
+    // credential suffix — the _diagnosticSecretKey
+    // endsWith logic mirrored into the text patterns.
+    // Prose survives via the keyword-then stoplist below
+    // (password reset, user connected, authToken expired).
+    // Build 2216 (Medium C1): suffix-after keys (see
+    // _diagnosticSecretKey) — the credential stem may be
+    // followed by id/hash/code/value/material, and
+    // passcode/psk/session join the stems. An indexed
+    // key (password[0]) is the same credential.
+    // Build 2217 (rescan 2216 Medium C1 + Low C1): the
+    // suffix-after tail REPEATS (passwordHashValue,
+    // tokenIdValue — one tail was not enough), authorization
+    // takes the same tail (authorizationValue), and an
+    // indexed key chains and quotes its indexes
+    // (token[0][1], password['x'], password[ 0 ]).
+    const secretStem =
+        r'(?:passphrase|password|passwd|passcode|pwd|'
+        r'private[_-]?key|api[_-]?key|access[_-]?token|'
+        r'refresh[_-]?token|'
+        // Build 2221 (Medium C-M3 + Low C1): credential /
+        // cred / login / bearer / basic / signature /
+        // seed / otp join — Bearer:/basic:/credential=
+        // assignments leaked whole.
+        // Build 2222 (Medium C-M1): mnemonic /
+        // recovery-backup-seed phrase / preshared /
+        // authStr / access-security-backup-recovery-
+        // oneTime code — 'seedPhrase: x' leaked as
+        // 'seed <redacted>: x' (phrase eaten as the
+        // value, the secret left standing).
+        // Build 2223 (Medium C1): new stems, longer
+        // first (see _secretAssignmentPattern).
+        r'mnemonic[\s_-]?(?:phrase|words)|seed[\s_-]?words|'
+        r'recovery[\s_-]?(?:words|seed)|auth[\s_-]?string|credentials|'
+        r'backup[\s_-]?words?|wallet[\s_-]?(?:words|seed)|'
+        r'secret[\s_-]?(?:phrase|words|question)|'
+        r'security[\s_-]?question|hint[\s_-]?answer|'
+        r'question[\s_-]?answer|'
+        r'pass[_-]words|secret[\s_-]?answer|mfa(?:[\s_-]?code)?|'
+        r'two[\s_-]?factor(?:[\s_-]?code)?|2fa(?:[\s_-]?code)?|verification(?:[\s_-]?code)?|'
+        r'reset[\s_-]?code|security[\s_-]?answer|'
+        r'mnemonic|recovery[\s_-]?phrase|backup[\s_-]?phrase|'
+        r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
+        r'access[\s_-]?code|security[\s_-]?code|backup[\s_-]?code|'
+        r'recovery[\s_-]?code|one[\s_-]?time[\s_-]?code|'
+        r'authenticator(?:[\s_-]?code)?|sms[\s_-]?code|email[\s_-]?code|confirmation[\s_-]?code|confirm[\s_-]?code|activation[\s_-]?code|invite[\s_-]?code|jwt|csrf|xsrf|keystore|challenge[\s_-]?answer|recovery[\s_-]?answer|backup[\s_-]?answer|memorable[\s_-]?words?|passkeys?|one[\s_-]?time|device[\s_-]?id|android[\s_-]?id|imei|serial|mac[\s_-]?address|bssid|ssid|private[\s_-]?exponent|proxy[\s_-]?authorization|jwk|'
+        r'credential|cred|login|bearer|basic|signature|seed|otp|'
+        r'username|user|token|secret|'
+        r'session|auth|cookie|pin|uuid|pass|psk|key)';
+    const secretTail =
+        // Build 2222 (Low C1): a digit suffix is the
+        // same credential (password2 / token2 …).
+        // Build 2223 (Low C1): the digit tail takes
+        // its separator too — password_2 / token-2 /
+        // password_2_value leaked whole.
+        // Build 2224 (Low C1): digit/dot/slash tails and
+        // the wider suffix family — password.2,
+        // token/value, secretText, tokenString leaked.
+        // Build 2225 (Low C-L4): token..2 double-dot
+        // digit tail joins the chain.
+        r'(?:[_./-]{0,2}\d+)?(?:[_./-]{1,2}(?:phrase|words?|answer|question)|[_./-]?(?:id|hash|code|value|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*'
+        r'(?:[_./-]{0,2}\d+)?';
+    const secretSuffix = '$secretStem$secretTail';
+    // Build 2225 (Low C-L4): a PLURAL stem is the same
+    // credential in assignment shapes (passwords: x,
+    // tokensValue=, secrets.text:) — keyword-then
+    // prose ('passwords hunter') keeps the singular
+    // pattern, so the plural rides assignment only.
+    const secretSuffixAssign = '${secretStem}s?$secretTail';
+    // Build 2225 (Low C-L2): proxyAuthorization and
+    // authorization dot/digit/text tails
+    // (authorization.2) — the branch carried only
+    // [_-] digit/id/hash/code/value/material.
+    // Build 2225 (Medium C3): the compound prefix is
+    // BOUNDED ({1,32} segments, {0,64} tail) — the
+    // unbounded lazy prefix backtracked quadratically
+    // inside a long token.
+    const secretKeyword =
+        '(?:(?:proxy[_-]?)?authorization(?:[_./-]{0,2}\\d+)?(?:[_./-]?(?:id|hash|code|value|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*(?:[_./-]{0,2}\\d+)?|'
+        '(?:[A-Za-z0-9]{1,32}[_-]){0,4}[A-Za-z0-9]{0,64}?'
+        '$secretSuffix)';
+    const secretKeywordAssign =
+        '(?:(?:proxy[_-]?)?authorization(?:s)?(?:[_./-]{0,2}\\d+)?(?:[_./-]?(?:id|hash|code|value|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*(?:[_./-]{0,2}\\d+)?|'
+        '(?:[A-Za-z0-9]{1,32}[_-]){0,4}[A-Za-z0-9]{0,64}?'
+        '$secretSuffixAssign)';
+    // Build 2218 (rescan 2217 Low C1): indexes may be
+    // spaced (token[0] [1], password [0]), quote with an
+    // escaped quote inside (password['a\'b']), and a dot
+    // member may follow or stand alone (token[0].value,
+    // password.value) — each leaked whole in 2217.
+    // Build 2219 (rescan 2218 Low C2): the dot member
+    // may be spaced (token . value, token. value,
+    // token .value) — each leaked whole.
+    const indexSegment =
+        r'(?:\s*\[\s*(?:\d+|'
+        r"""'(?:\\.|[^'\\\n])*'"""
+        r'|'
+        r'''"(?:\\.|[^"\\\n])*"'''
+        r'|[A-Za-z0-9_-]+)\s*\]'
+        r'|\s*\.{1,2}\s*(?:value|id|hash|code|material|text|string|data|info|content|raw|blob|field|entry|item|list|array)\b)';
+    const secretKeywordIndexed = '(?:$secretKeyword$indexSegment*)';
+    const secretKeywordIndexedAssign = '(?:$secretKeywordAssign$indexSegment*)';
+    // Build 2220 (rescan 2219 Low C2): keyword-then
+    // separators beyond plain space — a wrapper closer
+    // ((token[0]) x, [token] x), a comma (token[0], x)
+    // and a dash (token[0] - x) all leaked the value.
+    // The prose stoplists still guard the value word.
+    // Build 2221 (rescan 2220 Low C1): token,x / token;x
+    // (no space after the comma), token. x (sentence
+    // dot), token (x) (parenthesised value) and token–x
+    // (dash attached) leaked whole. The prose stoplists
+    // below still guard the value word.
+    // Build 2222 (rescan 2221 Low C2): the separator
+    // residuals — token/x, token| x, token#x, token@x,
+    // token->x and the fullwidth token：x leaked whole;
+    // wrapper closers (*token* / _token_ / <token>)
+    // join the closer class.
+    // Build 2223 (rescan 2222 Low C2): token~x /
+    // token+x / token%x / token&x / token^x /
+    // token$x / token!x / token?x leaked whole.
+    // Build 2224 (Low C2): backslash, attached
+    // bracket/quote openers, middle-dot / U+2212
+    // minus, and :: / => / := separators.
+    // Build 2225 (Low C-L5): < > * backtick, the
+    // unicode hyphens (U+2010/2011/2012/2015), arrows
+    // (→ ⇒), the fullwidth bullet •, pilcrow ¶ and
+    // section § separators — 'token • hunter' and
+    // 'token<hunter' leaked whole.
+    const keywordThenSep =
+        r'(?:[`)\]}*_>]*\s*[,;/|#@~+%&^$!?\\·・−<>*`•¶§→⇒]\s*|[`)\]}*_>]*\s*->\s*|'
+        r'[`)\]}*_>]*\s*(?:::|=>|:=)\s*|'
+        r'[`)\]}*_>]*\s*[-—–‐‑‒―]\s*|[`)\]}*_>]*\s*：\s*|'
+        r'[`)\]}*_>]*\.\s+|[`)\]}*_>]*\s*(?:[\(\{"'
+        "'"
+        r']|\[(?![^\]\n]*\]\s*[:=]))\s*|'
+        r'[`)\]}*_>]*\s+(?:is\s+)?)';
+    // Build 2217 (Medium C1): an array/object value with
+    // one nesting level, spaces anywhere, and brackets
+    // INSIDE its strings (password=["a]b", [ "c" ]],
+    // token={ "v": { "x": "a}b" } }) — the bracket-blind
+    // classes stopped at the string's bracket and leaked
+    // the tail.
+    const quotedString =
+        r'"(?:\\.|[^"\\])*"|'
+        r"'(?:\\.|[^'\\])*'";
+    const bracketValue =
+        '(?:\\[(?:$quotedString|[^\\[\\]]|'
+        '\\[(?:$quotedString|[^\\]])*\\])*\\]|'
+        '\\{(?:$quotedString|[^{}]|'
+        '\\{(?:$quotedString|[^}])*\\})*\\})';
+    // Build 2223 (Medium C1): passWords camelCase —
+    // case-sensitive, so 'passwords hunter' prose
+    // survives while 'passWords: x' redacts.
+    if (out.contains('passWords'))
+      out = out.replaceAllMapped(
+        _rx(
+          // Build 2224 (Medium C): passWords is a
+          // multi-word value — the whole rest of the
+          // line goes, not the first word.
+          // Build 2225 (Medium C1): passWordsText/Value
+          // and passWords.2 are the same multi-word value.
+          r'\b([A-Za-z0-9_-]{0,64}?passWords(?:[_./-]?\d+|[_./-]?(?:[Vv]alue|[Tt]ext|[Ll]ist|[Aa]rray|[Ss]tring|[Dd]ata|[Ii]nfo|[Cc]ontent|[Rr]aw|[Bb]lob|[Ff]ield|[Ee]ntry|[Ii]tem))*)'
+          r'''(\s*["']?\s*[:=：]\s*["']?|\s+(?:is\s+)?)'''
+          r'''["']?([^\s,}\]"']+)[^\n}\]]*''',
+        ),
+        (m) {
+          const prose = {
+            'required',
+            'missing',
+            'empty',
+            'none',
+            'failed',
+            'error',
+            'invalid',
+            'expired',
             'field',
-            'entry',
-            'item',
-            'list',
-            'array',
-          }.contains(labels[1]) &&
-          RegExp(
-            r'(?:password|passwd|passphrase|passcode|credential|cred|login|bearer|basic|signature|seed|otp|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user|mnemonic|mnemonicphrase|mnemonicwords|seedphrase|seedwords|recoveryphrase|recoverywords|backupphrase|preshared|authstr|authstring|accesscode|securitycode|backupcode|recoverycode|onetimecode|credentials|passwords|secretanswer|mfacode|twofactorcode|verificationcode|resetcode|securityanswer|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|mfa|twofactor|verification)$',
-          ).hasMatch(labels[0])) {
-        return m[0]!;
-      }
-      return const {
-            'log',
-            'txt',
-            'json',
-            'md',
-            'yaml',
-            'yml',
-            'dat',
-            'db',
-          }.contains(m[1]!.toLowerCase())
-          ? m[0]!
-          : '<redacted-host>';
-    },
-  );
-  // Build 2212 (M4): single-label hostnames — no dot, so
-  // the dotted pattern above never saw them ("dial tcp
-  // myserver:443", "accepted tcp:node1:8443", "host
-  // router-1"). Destination contexts only, so ordinary
-  // prose keeps its words: a tcp/udp prefix, a host:port
-  // shape, or a destination keyword followed by a label.
-  // Build 2213 (rescan 2212 Medium): the label need not
-  // carry a digit/hyphen — "connected to myserver",
-  // "server: myserver", "host myserver" and "via
-  // gateway" all leaked under the digit/hyphen demand.
-  // Plain labels redact now; the prose stoplist keeps
-  // "host unreachable" / "server error" / "via tunnel"
-  // readable, and a keyword word itself is never the
-  // label ("remote host myserver" redacts myserver).
-  out = out.replaceAllMapped(
-    RegExp(r'\b(tcp|udp):([a-zA-Z][a-zA-Z0-9-]*)(:\d{1,5})?\b'),
-    (m) => '${m[1]}:<redacted-host>',
-  );
-  out = out.replaceAll(
-    RegExp(
-      r'\b(?!(?:code|error|status|phase|build|version|port|count|level|type|mode|exit|http|https):)[a-zA-Z][a-zA-Z0-9-]*[a-zA-Z0-9]:\d{2,5}\b',
-      caseSensitive: false,
-    ),
-    '<redacted-host>',
-  );
-  // Build 2217 (Low C3): relay joins the destination
-  // keywords — a Mozilla relay named by single label
-  // ("relay myrelay", "relay: myrelay") rode shares whole.
-  out = out.replaceAllMapped(
-    RegExp(
-      // Build 2218 (rescan 2217 Low C4): relay in its
-      // other shapes — plural/digit keyword (relays: x,
-      // relay2 x, relay-2 x), parenthesised/bracketed
-      // label (relay (x), relay [x]) and arrow forms
-      // (relay -> x, relay->x) all leaked the label.
-      // The opener/closer ride the capture so the line
-      // keeps its shape; the stoplist keeps prose
-      // ('relay (failed)') whole.
-      // Build 2219 (rescan 2218 Low C3): relay=>x,
-      // relay => x, relay ( x), relay [ x] and
-      // relay#2 x leaked — the => separator, space
-      // after the opener, and the #n suffix join.
-      // Build 2221 (Low C1 + C5): relay dash-attached /
-      // backtick / 2: / #2-dash / hash-space shapes;
-      // dns joins the destination keywords.
-      r"""\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?(?:[-_#]?\d+|\s*[\[(]\s*\d+\s*[\])])?|->|→)(\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|→\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)|\s*#\s*\d+\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)?|\s+\d+\s*[:=：]\s*|\s+\d+\s+|\s+)((?:['"`(\[]\s*)?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")`\]]?)""",
-      caseSensitive: false,
-    ),
-    (m) => '${m[1]}${m[2]}${m[3]}<redacted-host>${m[5]}',
-  );
-  // Long opaque tokens (hex/base64/base64url, 24+ chars).
-  out = out.replaceAll(RegExp(r'\b[A-Za-z0-9_+/=-]{24,}\b'), '<redacted>');
-  return out;
-}
-
-/// Build 2217 (rescan 2216 Medium C2 + Low C2): which
-/// vault keys are orphans — profile/subscription secret
-/// blobs and URnetwork account keys whose owner no longer
-/// exists. The native vault maps a key to a file name by
-/// replacing every character outside [A-Za-z0-9._-] with
-/// '_' (OpenVpnVault.secretFile), so the enumeration
-/// returns the SANITIZED name: a live profile with an
-/// exotic id ('a/b', 'a:b' — a restored or hand-edited
-/// store) compared raw against its sanitized blob name
-/// read as an orphan and the sweep deleted the LIVE
-/// blob. Live ids sanitize the same way before compare.
-/// A null [liveUrAccountIds] skips the UR keys entirely
-/// (the caller could not prove the account list's truth).
-List<String> vaultOrphanKeys(
-  Iterable<String> keys, {
-  required Set<String> liveProfileIds,
-  required Set<String> liveSubscriptionIds,
-  Set<String>? liveUrAccountIds,
-}) {
-  String sanitized(String id) => id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-  // Build 2221 (Low C6): a live exotic id owns BOTH
-  // its legacy sanitized blob name (migration
-  // fallback, deleted after the first new-key write)
-  // and its hash-suffixed key.
-  final liveProfiles = {
-    for (final id in liveProfileIds) ...[
-      sanitized(id),
-      profileSecretsVaultKey(id).substring(16),
-    ],
-  };
-  final liveSubs = {
-    for (final id in liveSubscriptionIds) ...[
-      sanitized(id),
-      subscriptionSecretsVaultKey(id).substring(21),
-    ],
-  };
-  final liveUr = liveUrAccountIds?.map(sanitized).toSet();
-  final orphans = <String>[];
-  for (final key in keys) {
-    if (key.startsWith('profile_secrets_')) {
-      if (!liveProfiles.contains(key.substring(16))) orphans.add(key);
-    } else if (key.startsWith('subscription_secrets_')) {
-      if (!liveSubs.contains(key.substring(21))) orphans.add(key);
-    } else if (liveUr != null && key.startsWith('urnetwork_api_key_')) {
-      if (!liveUr.contains(key.substring(18))) orphans.add(key);
-    } else if (liveUr != null && key.startsWith('urnetwork_client_jwt_')) {
-      if (!liveUr.contains(key.substring(21))) orphans.add(key);
-    }
+            'input',
+            'prompt',
+            'dialog',
+            'screen',
+            'page',
+            'settings',
+            'setup',
+            'check',
+            'reset',
+            'recovery',
+            'change',
+            'update',
+            'is',
+            'the',
+          };
+          return prose.contains(m[3]!.toLowerCase())
+              ? m[0]!
+              : '${m[1]}${m[2]}<redacted>';
+        },
+      );
+    // Build 2225 (Low C-L6): a JWK's private exponent
+    // rides under the bare key "d" — only in kty
+    // context (a lone "d" is ordinary data). Both
+    // member orders; privateExponent/jwk stems ride
+    // the general patterns above.
+    if (lowerOut.contains('kty'))
+      out = out.replaceAllMapped(
+        _rx(
+          '(\\{[^{}]*"kty"\\s*:\\s*"[^"]*"[^{}]*?"d"\\s*:\\s*)"[^"]*"',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}"<redacted>"',
+      );
+    if (lowerOut.contains('kty'))
+      out = out.replaceAllMapped(
+        _rx(
+          '(\\{[^{}]*?"d"\\s*:\\s*)"[^"]*"([^{}]*"kty"\\s*:)',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}"<redacted>"${m[2]}',
+      );
+    // JSON-quoted key: "password": "multi word" / 123456.
+    if (hasQuote && hasStem)
+      out = out.replaceAllMapped(
+        _rx(
+          '([\'"])($secretKeywordAssign$indexSegment*)\\1(\\s*:\\s*)'
+          // Build 2216 (Medium C1): an array/object value
+          // ({"password":["a","b"]}, {"token":{"v":"x"}})
+          // leaked whole — the scalar alternation matched
+          // nothing after the bracket. One nesting level
+          // inside the brackets rides with it.
+          '(?:$bracketValue|'
+          '"(?:\\\\.|[^"\\\\])*"|'
+          "'(?:\\\\.|[^'\\\\])*'|-?\\d+(?:\\.\\d+)?|[^\\s,}\\]\"]+)",
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}${m[1]}${m[3]}<redacted>',
+      );
+    // Build 2215 (Medium 3): Authorization / Cookie /
+    // Set-Cookie header values are scheme+credential or
+    // a parameter list (Token abc, Digest username=…,
+    // session=abc; Path=/) — the single-token patterns
+    // below left everything after the first word. The
+    // whole header value goes, to the line's end or a
+    // closing brace/bracket; a prose value (required /
+    // missing / failed…) stays.
+    if (hasAny(const ['authorization', 'cookie']))
+      out = out.replaceAllMapped(
+        _rx(
+          // Build 2225 (Low C-L2): proxyAuthorization /
+          // Proxy-Authorization and authorization/cookie
+          // tails (authorizationValue:, cookie.2:) take
+          // the whole header value too.
+          r'\b((?:proxy[-_]?authorization|authorization|set-cookie|cookie)(?:[_./-]?\d+|[_./-]?(?:value|text|string|data|info|content|raw|blob|field|entry|item|list|array|id|hash|code|material))*s?)(\s*[:=：]\s*)'
+          r'(?!\s*(?:required|missing|empty|none|failed|error|'
+          r'invalid|expired)\b)'
+          r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Authorization scheme+credential without a colon
+    // ("Authorization Token abc123").
+    if (lowerOut.contains('authorization'))
+      out = out.replaceAllMapped(
+        _rx(
+          r'\b((?:proxy[-_]?)?authorization)(\s+(?:is\s+)?)'
+          r'(?!(?:is|the|a|an|not|missing|empty|none|failed|'
+          r'error|required|invalid|expired|check|'
+          r'verification|authentication|header|headers)\b)'
+          r'''(?:[A-Za-z][A-Za-z0-9_-]*\s+)?['"]?'''
+          r'''[A-Za-z0-9._~+/=-]+['"]?''',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Build 2225 (Low C-L3): the container family in
+    // text completes — vault/box/table/row/column/x
+    // suffixes and bare vault/box/table/row/column
+    // containers (vault[Authorization]=,
+    // headersListX[…]=, headerTable[…]=).
+    const headerContainer =
+        '(?:[A-Za-z0-9_-]{0,64}?(?:headers?|vault|box|table|row|column)'
+        '(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json|Set|Bag|Object|Record|Info|Blob|Raw|Text|String|Content|Payload|Fields|Params|Props|Entry|Items|Pairs|Group|Block|Container|Wrapper|Store|Cache|Vault|Box|Table|Row|Column|X|\\d+)*'
+        '(?:\\.(?:list|map|array|collection|entries|dict|data|values|json|set|bag|object|record|info|blob|raw|text|string|content|payload|fields|params|props|entry|items|pairs|group|block|container|wrapper|store|cache|vault|box|table|row|column|x))*)';
+    // Build 2216 (Medium C1): headers[Authorization]=
+    // Token abc — the credential hides behind a bracket
+    // segment and the value is scheme+credential, so the
+    // whole value goes like the plain header shape.
+    if (hasContainer)
+      out = out.replaceAllMapped(
+        _rx(
+          // Build 2218 (Low C1): the header name may be
+          // quoted (headers['Authorization']) and indexed
+          // again (headers[Authorization][0]).
+          // Build 2224 (Low C3): full container family
+          // in text — double suffixes, prefixed
+          // names (myHeaders2), dotted segments
+          // (headers.list[…]).
+          '\\b($headerContainer(?:\\[\\s*[\'"]?|\\.\\s*[\'"]?)(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[\'"]?\\s*\\]?'
+          '$indexSegment*)'
+          r'(\s*[:=：]\s*)'
+          r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Build 2217 (Low C1): headers[X-Api-Key]=… (and the
+    // dotted form) — a credential header behind the
+    // headers container that is not Authorization/Cookie.
+    // Single value only: the rest of the line is log prose.
+    if (hasContainer)
+      out = out.replaceAllMapped(
+        _rx(
+          // Build 2218 (Low C1): quoted header name and a
+          // trailing index (headers['X-Api-Key'],
+          // headers[X-Api-Key][0]) — same leak, one bracket
+          // further out.
+          "\\b($headerContainer(?:\\[\\s*['\"]?|\\.\\s*['\"]?)$secretKeywordAssign['\"]?\\s*\\]?$indexSegment*)"
+          '(\\s*[:=：]\\s*)'
+          '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s,}\\]]+)',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Build 2225 (Low C-L3): a bare container
+    // assignment (headersBox: Token abc, vault: x)
+    // takes the whole value like a header line.
+    if (hasContainer)
+      out = out.replaceAllMapped(
+        _rx(
+          '\\b($headerContainer)(\\s*[:=：]\\s*)'
+                  '(?!\\s*(?:required|missing|empty|none|failed|error|invalid|expired)\\b)'
+                  '(?:"[^"\\n]*"|' +
+              "'" +
+              '[^' +
+              "'" +
+              '\\n]*' +
+              "'" +
+              '|[^\\n}\\]]+)',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Build 2225 (Low C-L3): container keyword-then —
+    // 'headersVault hunter', 'box[Authorization]
+    // hunter', 'headers[Proxy-Authorization] hunter'
+    // leaked the value (assignment shapes above need
+    // [:=]). Prose values stay.
+    if (hasContainer)
+      out = out.replaceAllMapped(
+        _rx(
+          '\\b($headerContainer'
+          '(?:\\[\\s*[\'"]?(?:proxy[-_]?authorization|authorization|set-cookie|cookie|$secretKeyword)[\'"]?\\s*\\]?$indexSegment*'
+          '|\\.\\s*[\'"]?(?:proxy[-_]?authorization|authorization|set-cookie|cookie)[\'"]?)?)'
+          '($keywordThenSep)[\'"]?'
+          '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
+          'required|invalid|expired|check|verification|authentication|'
+          'connected|disconnected|reset|recovery|change|update|field|'
+          'input|prompt|dialog|screen|page|settings|setup|config|info|'
+          'details|mode|type|enabled|disabled|header|headers|authorization|cookie)\\b)'
+          '[A-Za-z0-9._~+/=-]+[\'"]?',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Build 2218 (Low C1): a quoted key, bare or inside
+    // brackets — ['password']=…, "password"[0]=…,
+    // x['token'].value: … — the keyword patterns anchor
+    // on a word boundary the quote breaks, so these
+    // leaked whole. Assignment and keyword-then shapes;
+    // the prose stoplist keeps '"password" reset' whole.
+    // Build 2219 (Low C2): 'token[0]' hunter — the index
+    // inside the quotes leaked whole.
+    // Build 2222 (Low C2): markdown/angle wrappers —
+    // *token* x, _token_ x, <token> x leaked whole.
+    const quotedSecretKey =
+        '(?:\\[\\s*(?:\'|"|`|\\*|_|<)$secretKeyword$indexSegment*(?:\'|"|`|\\*|_|>)\\s*\\]'
+        '|(?:\'|"|`|\\*|_|<)$secretKeyword$indexSegment*(?:\'|"|`|\\*|_|>))';
+    const quotedSecretKeyAssign =
+        '(?:\\[\\s*(?:\'|"|`|\\*|_|<)$secretKeywordAssign$indexSegment*(?:\'|"|`|\\*|_|>)\\s*\\]'
+        '|(?:\'|"|`|\\*|_|<)$secretKeywordAssign$indexSegment*(?:\'|"|`|\\*|_|>))';
+    if (hasQuote && hasStem)
+      out = out.replaceAllMapped(
+        _rx(
+          '($quotedSecretKeyAssign$indexSegment*)'
+          '(\\s*[:=：]\\s*)'
+          '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s,}\\]]+)',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    if (hasQuote && hasStem)
+      out = out.replaceAllMapped(
+        _rx(
+          '($quotedSecretKey$indexSegment*)'
+          '($keywordThenSep)[\'"]?'
+          '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
+          'required|invalid|expired|mismatch|check|verification|'
+          'authentication|connected|disconnected|reset|recovery|'
+          'change|changed|update|updated|field|input|prompt|'
+          'dialog|screen|page|settings|setup|config|info|information|'
+          'details|mode|type|token|password|secret|auth|key|user|'
+          'username|session|cookie|pin|uuid|pass|psk|bearer|basic|'
+          'credential|login|otp|seed|signature|value|values|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled|authenticator|smscode|emailcode|confirmationcode|confirmcode|activationcode|invitecode|jwt|csrf|xsrf|keystore|challengeanswer|recoveryanswer|backupanswer|memorableword|passkey|passkeys|onetime|deviceid|androidid|imei|serial|macaddress|ssid|bssid|privateexponent|proxyauthorization|jwk|number|app|code|word|words|answer|id|address|name|redacted)\\b)'
+          '[A-Za-z0-9._~+/=-]+[\'"]?(?!\\s*\\]\\s*[:=])',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Multi-word quoted value, assignment shape.
+    if (hasQuote && hasStem)
+      out = out.replaceAllMapped(
+        _rx(
+          '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
+          '($secretKeywordIndexedAssign)(?![A-Za-z0-9])(\\s*[:=：]\\s*)'
+          '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Multi-word quoted value, keyword-then shape.
+    if (hasQuote && hasStem)
+      out = out.replaceAllMapped(
+        _rx(
+          '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
+          '($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])($keywordThenSep)'
+          '(?:"[^"\\n]*"|\'[^\'\\n]*\')(?!\\s*\\]\\s*[:=])',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // key=value / key: value secret assignments. Build
+    // 2213 (rescan 2212 Medium): the value may be QUOTED
+    // (password: 'hunter2') — the quote goes with it.
+    if (hasStem && hasAny(const [':', '=', '：']))
+      out = out.replaceAllMapped(
+        _rx(
+          '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
+          '($secretKeywordIndexedAssign)(\\s*[:=：]\\s*)'
+          '(?:$bracketValue|[\'"]?\\S+)',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Build 2219 (rescan 2218 Low C2): NO word boundary
+    // after an indexed keyword — token[0] hunter /
+    // password[0] hunter leaked whole because the
+    // boundary does not hold between ] and a space.
+    // The lookahead still stops tokenize/passwords
+    // matching a keyword prefix.
+    // Build 2212 (M4): a short secret WITHOUT key= — the
+    // keyword-then-value shape ("password hunter2",
+    // "token is abc", "Bearer xyz") survived every pattern
+    // above. Common prose words after the keyword stay.
+    // Build 2213: a QUOTED value (password 'hunter2') is
+    // the same shape — the quote used to break the value
+    // class and leak it whole.
+    if (hasStem)
+      out = out.replaceAllMapped(
+        _rx(
+          // Build 2225 (Low C-L2): cookie/set-cookie/
+          // authorization keyword-then values redact
+          // too — the exclusion left 'cookie hunter'
+          // standing; the prose stoplist still guards.
+          '\\b($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])($keywordThenSep)[\'"]?'
+          '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
+          'required|invalid|expired|mismatch|check|verification|'
+          'authentication|connected|disconnected|clicked|opened|ended|began|started|'
+          'closed|was|has|had|can|cannot|must|should|will|would|'
+          'entered|typed|provided|supplied|name|agent|interface|'
+          'manual|guide|account|rotation|exchange|pair|file|store|'
+          'management|policy|reset|recovery|change|changed|update|'
+          'updated|field|input|prompt|dialog|screen|page|settings|setup|'
+          'config|info|information|details|mode|type|token|password|'
+          'secret|auth|key|user|username|session|cookie|pin|uuid|pass|'
+          'psk|bearer|basic|credential|login|otp|seed|signature|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled|authenticator|smscode|emailcode|confirmationcode|confirmcode|activationcode|invitecode|jwt|csrf|xsrf|keystore|challengeanswer|recoveryanswer|backupanswer|memorableword|passkey|passkeys|onetime|deviceid|androidid|imei|serial|macaddress|ssid|bssid|privateexponent|proxyauthorization|jwk|number|app|code|word|words|answer|id|address|name|redacted)\\b)'
+          '[A-Za-z0-9._~+/=-]+[\'"]?(?!\\s*\\]\\s*[:=])',
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}<redacted>',
+      );
+    // Hostnames (any dotted name with a letter TLD). Build
+    // 2205 repair: our own bundle section names (xray.log)
+    // and other plain file names are not hosts — a file
+    // extension is never a TLD here.
+    if (lowerOut.contains('.'))
+      out = out.replaceAllMapped(
+        _rx(r'\b(?:[a-zA-Z0-9-]+\.)+([a-zA-Z]{2,})(?::\d+)?\b'),
+        (m) {
+          // Build 2218 (Low C1): password.value / token.id
+          // is a credential member access, not a hostname —
+          // its value already redacted above; eating the
+          // key as a host only hid which field leaked.
+          final labels = m[0]!.toLowerCase().split('.');
+          if (labels.length == 2 && labels[0] == 'headers') {
+            return m[0]!;
+          }
+          if (labels.length == 2 &&
+              const {
+                'value',
+                'id',
+                'hash',
+                'code',
+                'material',
+                'text',
+                'string',
+                'data',
+                'info',
+                'content',
+                'raw',
+                'blob',
+                'field',
+                'entry',
+                'item',
+                'list',
+                'array',
+              }.contains(labels[1]) &&
+              _rx(
+                r'(?:password|passwd|passphrase|passcode|credential|cred|login|bearer|basic|signature|seed|otp|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user|mnemonic|mnemonicphrase|mnemonicwords|seedphrase|seedwords|recoveryphrase|recoverywords|backupphrase|preshared|authstr|authstring|accesscode|securitycode|backupcode|recoverycode|onetimecode|credentials|passwords|secretanswer|mfacode|twofactorcode|verificationcode|resetcode|securityanswer|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|mfa|twofactor|verification|authenticator|smscode|emailcode|confirmationcode|confirmcode|activationcode|invitecode|jwt|csrf|xsrf|keystore|challengeanswer|recoveryanswer|backupanswer|memorableword|passkey|passkeys|onetime|deviceid|androidid|imei|serial|macaddress|ssid|bssid|privateexponent|proxyauthorization|jwk)s?$',
+              ).hasMatch(labels[0])) {
+            return m[0]!;
+          }
+          return const {
+                'log',
+                'txt',
+                'json',
+                'md',
+                'yaml',
+                'yml',
+                'dat',
+                'db',
+              }.contains(m[1]!.toLowerCase())
+              ? m[0]!
+              : '<redacted-host>';
+        },
+      );
+    // Build 2212 (M4): single-label hostnames — no dot, so
+    // the dotted pattern above never saw them ("dial tcp
+    // myserver:443", "accepted tcp:node1:8443", "host
+    // router-1"). Destination contexts only, so ordinary
+    // prose keeps its words: a tcp/udp prefix, a host:port
+    // shape, or a destination keyword followed by a label.
+    // Build 2213 (rescan 2212 Medium): the label need not
+    // carry a digit/hyphen — "connected to myserver",
+    // "server: myserver", "host myserver" and "via
+    // gateway" all leaked under the digit/hyphen demand.
+    // Plain labels redact now; the prose stoplist keeps
+    // "host unreachable" / "server error" / "via tunnel"
+    // readable, and a keyword word itself is never the
+    // label ("remote host myserver" redacts myserver).
+    if (hasAny(const ['tcp:', 'udp:']))
+      out = out.replaceAllMapped(
+        _rx(r'\b(tcp|udp):([a-zA-Z][a-zA-Z0-9-]*)(:\d{1,5})?\b'),
+        (m) => '${m[1]}:<redacted-host>',
+      );
+    if (lowerOut.contains(':'))
+      out = out.replaceAll(
+        _rx(
+          r'\b(?!(?:code|error|status|phase|build|version|port|count|level|type|mode|exit|http|https):)[a-zA-Z][a-zA-Z0-9-]*[a-zA-Z0-9]:\d{2,5}\b',
+          caseSensitive: false,
+        ),
+        '<redacted-host>',
+      );
+    // Build 2217 (Low C3): relay joins the destination
+    // keywords — a Mozilla relay named by single label
+    // ("relay myrelay", "relay: myrelay") rode shares whole.
+    if (hasDest)
+      out = out.replaceAllMapped(
+        _rx(
+          // Build 2218 (rescan 2217 Low C4): relay in its
+          // other shapes — plural/digit keyword (relays: x,
+          // relay2 x, relay-2 x), parenthesised/bracketed
+          // label (relay (x), relay [x]) and arrow forms
+          // (relay -> x, relay->x) all leaked the label.
+          // The opener/closer ride the capture so the line
+          // keeps its shape; the stoplist keeps prose
+          // ('relay (failed)') whole.
+          // Build 2219 (rescan 2218 Low C3): relay=>x,
+          // relay => x, relay ( x), relay [ x] and
+          // relay#2 x leaked — the => separator, space
+          // after the opener, and the #n suffix join.
+          // Build 2221 (Low C1 + C5): relay dash-attached /
+          // backtick / 2: / #2-dash / hash-space shapes;
+          // dns joins the destination keywords.
+          r"""\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|resolver|nameserver|hostname|fqdn|exit[-_]?node|node|bootstrap|remote[-_]?dns|local[-_]?dns|dns[-_]?server|relays?(?:[-_#]?\d+|\s*[\[(]\s*\d+\s*[\])])?|->|→)(\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|→\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)|\s*#\s*\d+\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)?|\s+\d+\s*[:=：]\s*|\s+\d+\s+|\s+)((?:['"`(\[]\s*)?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over|connected|disconnected|online|offline|resolver|nameserver|hostname|fqdn|bootstrap|exitnode|remotedns|localdns|dnsserver)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")`\]]?)""",
+          caseSensitive: false,
+        ),
+        (m) => '${m[1]}${m[2]}${m[3]}<redacted-host>${m[5]}',
+      );
+    // Long opaque tokens (hex/base64/base64url, 24+ chars).
+    out = out.replaceAll(_rx(r'\b[A-Za-z0-9_+/=-]{24,}\b'), '<redacted>');
+    return out;
   }
-  return orphans;
+
+  /// Build 2217 (rescan 2216 Medium C2 + Low C2): which
+  /// vault keys are orphans — profile/subscription secret
+  /// blobs and URnetwork account keys whose owner no longer
+  /// exists. The native vault maps a key to a file name by
+  /// replacing every character outside [A-Za-z0-9._-] with
+  /// '_' (OpenVpnVault.secretFile), so the enumeration
+  /// returns the SANITIZED name: a live profile with an
+  /// exotic id ('a/b', 'a:b' — a restored or hand-edited
+  /// store) compared raw against its sanitized blob name
+  /// read as an orphan and the sweep deleted the LIVE
+  /// blob. Live ids sanitize the same way before compare.
+  /// A null [liveUrAccountIds] skips the UR keys entirely
+  /// (the caller could not prove the account list's truth).
+  List<String> vaultOrphanKeys(
+    Iterable<String> keys, {
+    required Set<String> liveProfileIds,
+    required Set<String> liveSubscriptionIds,
+    Set<String>? liveUrAccountIds,
+  }) {
+    String sanitized(String id) =>
+        id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    // Build 2221 (Low C6): a live exotic id owns BOTH
+    // its legacy sanitized blob name (migration
+    // fallback, deleted after the first new-key write)
+    // and its hash-suffixed key.
+    final liveProfiles = {
+      for (final id in liveProfileIds) ...[
+        sanitized(id),
+        profileSecretsVaultKey(id).substring(16),
+      ],
+    };
+    final liveSubs = {
+      for (final id in liveSubscriptionIds) ...[
+        sanitized(id),
+        subscriptionSecretsVaultKey(id).substring(21),
+      ],
+    };
+    final liveUr = liveUrAccountIds?.map(sanitized).toSet();
+    final orphans = <String>[];
+    for (final key in keys) {
+      if (key.startsWith('profile_secrets_')) {
+        if (!liveProfiles.contains(key.substring(16))) orphans.add(key);
+      } else if (key.startsWith('subscription_secrets_')) {
+        if (!liveSubs.contains(key.substring(21))) orphans.add(key);
+      } else if (liveUr != null && key.startsWith('urnetwork_api_key_')) {
+        if (!liveUr.contains(key.substring(18))) orphans.add(key);
+      } else if (liveUr != null && key.startsWith('urnetwork_client_jwt_')) {
+        if (!liveUr.contains(key.substring(21))) orphans.add(key);
+      }
+    }
+    return orphans;
+  }
 }

@@ -799,67 +799,75 @@ class EmberToggle extends StatelessWidget {
     enabled: onChanged != null,
     onTap: onChanged == null ? null : () => onChanged!(!value),
     child: ExcludeSemantics(
-      child: GestureDetector(
-        onTap: onChanged == null ? null : () => onChanged!(!value),
-        // Build 2058 (audit §5 shared widgets): the visible knob
-        // stays 50×26, but the tap target carries transparent
-        // padding above/below the track as part of the
-        // GestureDetector. Build 2092 (UI audit 2026-11-16 item 22):
-        // padding 9→11 dp so the shared target meets the app's
-        // 48 dp floor (26 + 11×2); visuals unchanged.
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 50,
-            height: 26,
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              // Build 2119 (audit F-18): the ON gradient is the
-              // design system's one token — this switch used to
-              // hard-code a second stop pair (FF9E42→E65116)
-              // that drifted from Ember.gradient.
-              gradient: value ? Ember.gradient : null,
-              // Build 2144: the OFF track is the reskin samples'
-              // dark charcoal with a hairline rim (was the 2023
-              // mid-slate).
-              color: value ? null : const Color(0xFF2A2B2F),
-              border: value ? null : Border.all(color: const Color(0x33FFFFFF)),
-              boxShadow: value
-                  ? [
-                      BoxShadow(
-                        color: Ember.orange.withValues(alpha: 0.35),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            // Build 2149 (owner expansion 2026-11-25, un-holding
-            // the toggle-form decision): the approved samples
-            // (pro6-settings, pro7-dns) draw a SLIDING SWITCH —
-            // a knob, no state word — so the knob replaces the
-            // ON/OFF text the 2137 V-05 fix put inside the pill.
-            // ON: white knob on the orange track; OFF: grey knob
-            // on the dark track. The switch semantics above
-            // (toggled state for TalkBack) are unchanged, so the
-            // state stays announced without the word.
+      // Build 2225 (Low B3): a disabled toggle dims
+      // centrally — Mozilla/HTTPS toggles rendered
+      // full-opacity orange while untappable.
+      child: Opacity(
+        opacity: onChanged == null ? 0.45 : 1,
+        child: GestureDetector(
+          onTap: onChanged == null ? null : () => onChanged!(!value),
+          // Build 2058 (audit §5 shared widgets): the visible knob
+          // stays 50×26, but the tap target carries transparent
+          // padding above/below the track as part of the
+          // GestureDetector. Build 2092 (UI audit 2026-11-16 item 22):
+          // padding 9→11 dp so the shared target meets the app's
+          // 48 dp floor (26 + 11×2); visuals unchanged.
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              width: 20,
-              height: 20,
+              width: 50,
+              height: 26,
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 3),
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: value ? Colors.white : const Color(0xFF9A9AA0),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x55000000),
-                    blurRadius: 3,
-                    offset: Offset(0, 1),
-                  ),
-                ],
+                borderRadius: BorderRadius.circular(999),
+                // Build 2119 (audit F-18): the ON gradient is the
+                // design system's one token — this switch used to
+                // hard-code a second stop pair (FF9E42→E65116)
+                // that drifted from Ember.gradient.
+                gradient: value ? Ember.gradient : null,
+                // Build 2144: the OFF track is the reskin samples'
+                // dark charcoal with a hairline rim (was the 2023
+                // mid-slate).
+                color: value ? null : const Color(0xFF2A2B2F),
+                border: value
+                    ? null
+                    : Border.all(color: const Color(0x33FFFFFF)),
+                boxShadow: value
+                    ? [
+                        BoxShadow(
+                          color: Ember.orange.withValues(alpha: 0.35),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              // Build 2149 (owner expansion 2026-11-25, un-holding
+              // the toggle-form decision): the approved samples
+              // (pro6-settings, pro7-dns) draw a SLIDING SWITCH —
+              // a knob, no state word — so the knob replaces the
+              // ON/OFF text the 2137 V-05 fix put inside the pill.
+              // ON: white knob on the orange track; OFF: grey knob
+              // on the dark track. The switch semantics above
+              // (toggled state for TalkBack) are unchanged, so the
+              // state stays announced without the word.
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: value ? Colors.white : const Color(0xFF9A9AA0),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x55000000),
+                      blurRadius: 3,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

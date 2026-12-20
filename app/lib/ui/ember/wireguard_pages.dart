@@ -1659,7 +1659,10 @@ class _WgProfileRow extends StatelessWidget {
                     : p.delayFailed
                     ? Ember.red
                     : null,
-                onTap: () => xray.testDelay(p),
+                // Build 2225 (Low B5): busy ping chip
+                // disables — duplicate taps raced.
+                enabled: !xray.isTesting(p.id),
+                onTap: xray.isTesting(p.id) ? null : () => xray.testDelay(p),
               ),
               if (p.exitIp.isNotEmpty)
                 EmberChip(

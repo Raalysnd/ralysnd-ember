@@ -769,42 +769,49 @@ class _CloudflarePageState extends State<CloudflarePage> {
                     ),
                   if (installed && code != null) ...[
                     const Divider(height: 1),
-                    InkWell(
-                      onTap: (fetching || _busy)
-                          ? null
-                          : () => _fetchConfigs(code),
-                      borderRadius: BorderRadius.circular(Ember.radiusControl),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.download_rounded,
-                              color: Ember.dim,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                localizeEngineMessage(
-                                  AppLocalizations.of(context),
-                                  (fetching
-                                      ? AppLocalizations.of(context)
-                                            .cloudflareGettingConfigs
-                                      : AppLocalizations.of(context)
-                                            .cloudflareGetConfigs),
-                                ),
-                                style: Ember.body,
+                    Opacity(
+                      // Build 2225 (Low B3): disabled
+                      // while fetching/busy dims.
+                      opacity: (fetching || _busy) ? 0.45 : 1,
+                      child: InkWell(
+                        onTap: (fetching || _busy)
+                            ? null
+                            : () => _fetchConfigs(code),
+                        borderRadius: BorderRadius.circular(
+                          Ember.radiusControl,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.download_rounded,
+                                color: Ember.dim,
                               ),
-                            ),
-                            if (fetching)
-                              const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (fetching
+                                        ? AppLocalizations.of(context)
+                                              .cloudflareGettingConfigs
+                                        : AppLocalizations.of(context)
+                                              .cloudflareGetConfigs),
+                                  ),
+                                  style: Ember.body,
                                 ),
                               ),
-                          ],
+                              if (fetching)
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -826,50 +833,55 @@ class _CloudflarePageState extends State<CloudflarePage> {
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(Ember.radiusControl),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: Ember.field,
-            borderRadius: BorderRadius.circular(Ember.radiusControl),
-            border: Border.all(color: MapUi.line),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      localizeEngineMessage(
-                        AppLocalizations.of(context),
-                        (title),
-                      ),
-                      style: Ember.body,
-                    ),
-                    if (url != null && url.isNotEmpty)
+      // Build 2225 (Low B3): a disabled row dims —
+      // the GST relay row looked tappable while busy.
+      child: Opacity(
+        opacity: onTap == null ? 0.45 : 1,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(Ember.radiusControl),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Ember.field,
+              borderRadius: BorderRadius.circular(Ember.radiusControl),
+              border: Border.all(color: MapUi.line),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
                         localizeEngineMessage(
                           AppLocalizations.of(context),
-                          (url),
+                          (title),
                         ),
-                        style: Ember.caption,
+                        style: Ember.body,
                       ),
-                    if (trailing != null)
-                      Text(
-                        localizeEngineMessage(
-                          AppLocalizations.of(context),
-                          (trailing),
+                      if (url != null && url.isNotEmpty)
+                        Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (url),
+                          ),
+                          style: Ember.caption,
                         ),
-                        style: Ember.caption,
-                      ),
-                  ],
+                      if (trailing != null)
+                        Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (trailing),
+                          ),
+                          style: Ember.caption,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(Icons.chevron_right_rounded, color: Ember.dim),
-            ],
+                const Icon(Icons.chevron_right_rounded, color: Ember.dim),
+              ],
+            ),
           ),
         ),
       ),

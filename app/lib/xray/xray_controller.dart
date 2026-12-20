@@ -21057,6 +21057,17 @@ class XrayController extends ChangeNotifier {
         ok: false,
       );
     }
+    // Build 2225 (Low A4): REALITY with an invalid
+    // public key — journaled, TLS substituted.
+    if (p.hasRealityInvalidPublicKey) {
+      diagnostics.add(
+        'xray',
+        'This REALITY profile has an invalid public '
+            'key; this session runs with TLS instead. '
+            'Fix the public key (pbk) in the editor.',
+        ok: false,
+      );
+    }
     // Build 2224 (Low A3): REALITY with no public
     // key — journaled, TLS substituted at emit.
     if (p.hasRealityMissingPublicKey) {
@@ -22857,7 +22868,23 @@ class XrayController extends ChangeNotifier {
   /// `delayTestTimeoutSec` setting (default 8 s — the fixed
   /// value of every build ≤2108); the bulk budget is
   /// [delayTestBulkBudgetMs] of that timeout.
-  Future<int> testDelay(Profile p, {bool bulk = false}) async {
+  /// Build 2225 (Low B5): in-flight delay tests
+  /// coalesce per profile — a duplicate tap (or a
+  /// bulk pass meeting a manual ping) raced two
+  /// cores and cleared each other's state.
+  final Map<String, Future<int>> _testDelayInFlight = {};
+
+  Future<int> testDelay(Profile p, {bool bulk = false}) {
+    final inFlight = _testDelayInFlight[p.id];
+    if (inFlight != null) return inFlight;
+    final future = _testDelayOnce(p, bulk: bulk).whenComplete(() {
+      _testDelayInFlight.remove(p.id);
+    });
+    _testDelayInFlight[p.id] = future;
+    return future;
+  }
+
+  Future<int> _testDelayOnce(Profile p, {bool bulk = false}) async {
     // Build 2075: sidecar-served profiles test through their
     // sidecar (see _testConfigFor); a profile no engine
     // serves still refuses outright (none today — AnyTLS

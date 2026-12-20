@@ -667,10 +667,11 @@ class _ModeSwitch extends StatelessWidget {
       Widget child = InkWell(
         customBorder: const StadiumBorder(),
         onTap: onSelected == null || chosen ? null : () => onSelected(m.value),
-        // Build 2224 (Low B5): 48dp target — option
-        // min-height 40 + the track's 4dp padding.
+        // Build 2225 (Low B2): the InkWell ITSELF is
+        // 48dp — 2224's 40 + track padding left the
+        // actual tap target under the floor.
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
+          constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(

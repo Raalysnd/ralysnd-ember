@@ -448,3 +448,60 @@ Profile sanitizeImportedProfile(Profile p) {
   }
   return p;
 }
+
+/// Build 2225 (Low A6): a WireGuard endpoint host
+/// that can actually dial — moved from wg_conf so
+/// every import route (link, Clash, .conf, JSON)
+/// validates the same shape: no empty labels
+/// ('host..example', trailing dot), numeric-dotted
+/// values are real IPv4, IPv6 groups/embedded IPv4
+/// real, zone a single non-empty %name.
+bool wgEndpointHostPlausible(String host) {
+  if (host.isEmpty || host.length > 253) return false;
+  if (!RegExp(r'^[A-Za-z0-9._:%-]+$').hasMatch(host)) return false;
+  // Build 2224 (Low A5): 'host..example' and a
+  // numeric-dotted non-address (999.1.1.1) reject;
+  // an embedded-IPv4 IPv6 (::ffff:1.2.3.4) accepts
+  // with real octets only.
+  if (host.contains(':')) {
+    // Build 2225 (Low A6): the zone is ONE % with a
+    // real name — 'fe80::1%' (empty zone) and
+    // 'fe80::1%a%b' passed and dialled nothing.
+    final zoneParts = host.split('%');
+    if (zoneParts.length > 2) return false;
+    if (zoneParts.length == 2 &&
+        !RegExp(r'^[A-Za-z0-9._~-]+$').hasMatch(zoneParts[1])) {
+      return false;
+    }
+    final addr = zoneParts.first;
+    if ('::'.allMatches(addr).length > 1) return false;
+    final groups = addr.split(':');
+    var groupCount = groups.length;
+    if (groups.last.contains('.')) {
+      final octets = groups.last.split('.');
+      if (octets.length != 4 ||
+          octets.any(
+            (o) => !RegExp(r'^\d{1,3}$').hasMatch(o) || int.parse(o) > 255,
+          )) {
+        return false;
+      }
+      groupCount += 1;
+      groups[groups.length - 1] = '0';
+    }
+    if (!addr.contains('::') && groupCount != 8) return false;
+    if (groupCount < 3 || groupCount > 8) return false;
+    return groups.every(
+      (g) => g.isEmpty || RegExp(r'^[0-9A-Fa-f]{1,4}$').hasMatch(g),
+    );
+  }
+  if (host.contains('%')) return false;
+  final labels = host.split('.');
+  if (labels.any((l) => l.isEmpty || l.startsWith('-') || l.endsWith('-'))) {
+    return false;
+  }
+  if (labels.every((l) => RegExp(r'^\d+$').hasMatch(l))) {
+    return labels.length == 4 &&
+        labels.every((l) => l.length <= 3 && int.parse(l) <= 255);
+  }
+  return true;
+}

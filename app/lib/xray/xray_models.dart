@@ -739,6 +739,24 @@ class Profile {
   bool get hasRealityMissingPublicKey =>
       security == 'reality' && publicKey.trim().isEmpty;
 
+  /// Build 2225 (Low A4): a NON-EMPTY public key
+  /// that is not a 32-byte base64url X25519 key —
+  /// the dead realitySettings emit the empty key
+  /// got fixed for in 2224, one shape over. The
+  /// builder substitutes TLS and the connect path
+  /// journals it; the stored key stays for the
+  /// editor to fix.
+  bool get hasRealityInvalidPublicKey {
+    if (security != 'reality') return false;
+    final key = publicKey.trim();
+    if (key.isEmpty) return false;
+    try {
+      return base64Url.decode(base64Url.normalize(key)).length != 32;
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// True when the source config carried Hysteria2 port
   /// hopping no engine applies. Build 2116 (audit B2-2):
   /// an mport profile is served by the sing-box sidecar,

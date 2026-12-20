@@ -1862,16 +1862,13 @@ class _MozillaSectionState extends State<_MozillaSection> {
           // value renders DIMMED (the transport block's
           // treatment) — build 2095 disabled the toggles
           // but still rendered a confident value.
-          trailing: Opacity(
-            opacity: _routing == null ? 0.5 : 1,
-            child: MapToggle(
-              value: _routing ?? false,
-              onChanged: _busy || _routing == null
-                  ? null
-                  : (v) => _edit((config) {
-                      _section(config, 'routing')['enabled'] = v;
-                    }),
-            ),
+          trailing: MapToggle(
+            value: _routing ?? false,
+            onChanged: _busy || _routing == null
+                ? null
+                : (v) => _edit((config) {
+                    _section(config, 'routing')['enabled'] = v;
+                  }),
           ),
         ),
         // Build 2116 (audit AB-06): the routing-lists
@@ -1882,22 +1879,19 @@ class _MozillaSectionState extends State<_MozillaSection> {
         MapSettingRow(
           label: l.doh,
           subtitle: l.dohSub,
-          trailing: Opacity(
-            opacity: _doh == null ? 0.5 : 1,
-            child: MapToggle(
-              value: _doh ?? true,
-              onChanged: _busy || _doh == null
-                  ? null
-                  : (v) => _edit((config) {
-                      _section(config, 'dns')['servers'] = v
-                          ? [
-                              'https://1.1.1.1/dns-query',
-                              'https://8.8.8.8/dns-query',
-                              'https://9.9.9.9/dns-query',
-                            ]
-                          : ['1.1.1.1', '8.8.8.8'];
-                    }),
-            ),
+          trailing: MapToggle(
+            value: _doh ?? true,
+            onChanged: _busy || _doh == null
+                ? null
+                : (v) => _edit((config) {
+                    _section(config, 'dns')['servers'] = v
+                        ? [
+                            'https://1.1.1.1/dns-query',
+                            'https://8.8.8.8/dns-query',
+                            'https://9.9.9.9/dns-query',
+                          ]
+                        : ['1.1.1.1', '8.8.8.8'];
+                  }),
           ),
         ),
         if (_loadFailed)
@@ -1917,16 +1911,13 @@ class _MozillaSectionState extends State<_MozillaSection> {
         MapSettingRow(
           label: l.emberMozillaBootstrapApiRelayToggle,
           subtitle: l.emberMozillaBootstrapApiRelaySub,
-          trailing: Opacity(
-            opacity: _apiRelayEnabled == null ? 0.5 : 1,
-            child: MapToggle(
-              value: _apiRelayEnabled ?? false,
-              onChanged: _busy || _apiRelayEnabled == null
-                  ? null
-                  : (v) => _edit((config) {
-                      _section(config, 'network')['api_relay_enabled'] = v;
-                    }),
-            ),
+          trailing: MapToggle(
+            value: _apiRelayEnabled ?? false,
+            onChanged: _busy || _apiRelayEnabled == null
+                ? null
+                : (v) => _edit((config) {
+                    _section(config, 'network')['api_relay_enabled'] = v;
+                  }),
           ),
         ),
         // Build 2181 (F2): the WARP backup — when Mozilla
@@ -2096,16 +2087,13 @@ class _MozillaSectionState extends State<_MozillaSection> {
         MapSettingRow(
           label: AppLocalizations.of(context).emberSettingsFastFailover,
           subtitle: AppLocalizations.of(context).emberSettingsOnAFailedConnect,
-          trailing: Opacity(
-            opacity: _fastFailover == null ? 0.5 : 1,
-            child: MapToggle(
-              value: _fastFailover ?? false,
-              onChanged: _busy || _fastFailover == null
-                  ? null
-                  : (v) => _edit((config) {
-                      _section(config, 'proxy')['fast_failover'] = v;
-                    }),
-            ),
+          trailing: MapToggle(
+            value: _fastFailover ?? false,
+            onChanged: _busy || _fastFailover == null
+                ? null
+                : (v) => _edit((config) {
+                    _section(config, 'proxy')['fast_failover'] = v;
+                  }),
           ),
         ),
         const Divider(color: MapUi.line, height: 1, thickness: 1),

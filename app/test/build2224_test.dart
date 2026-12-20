@@ -211,7 +211,9 @@ void main() {
       final stream = out['streamSettings'] as Map;
       expect(stream['security'], 'tls');
       expect(stream.containsKey('realitySettings'), isFalse);
-      p.publicKey = 'pk2224';
+      // Build 2225 (Low A4): a valid 32-byte key
+      // emits REALITY; 'pk2224' is invalid now.
+      p.publicKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
       expect(p.hasRealityMissingPublicKey, isFalse);
       final out2 = buildOutbound(p, XraySettings())!;
       expect((out2['streamSettings'] as Map)['security'], 'reality');
@@ -367,7 +369,9 @@ void main() {
 
     test('B5 Mozilla ModeSwitch 48dp', () {
       final overview = _src('ui/overview_page.dart');
-      expect(overview, contains('BoxConstraints(minHeight: 40)'));
+      // Build 2225 (Low B2): 48 inside the InkWell
+      // itself, superseding 2224's 40+padding.
+      expect(overview, contains('BoxConstraints(minHeight: 48)'));
     });
   });
 

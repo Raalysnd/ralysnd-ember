@@ -230,7 +230,12 @@ class QeliServersView extends StatelessWidget {
                 EmberChip(
                   label: l.qeliPing,
                   semanticsLabel: '${l.qeliPing} ${p.name}',
-                  onTap: () => unawaited(_ping(context, p)),
+                  // Build 2225 (Low B5): busy ping
+                  // chip disables + dims.
+                  enabled: !qeli.isPinging(p.id),
+                  onTap: qeli.isPinging(p.id)
+                      ? null
+                      : () => unawaited(_ping(context, p)),
                 ),
                 EmberChip(
                   label: l.qeliShareLink,

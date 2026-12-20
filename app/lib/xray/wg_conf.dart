@@ -6,6 +6,11 @@ import 'store_secrets.dart' show hashedTombstoneKey;
 import 'xray_models.dart';
 
 export 'profile_codec.dart' show profileImportKey;
+// Build 2225 (Low A6): the endpoint-host validator
+// lives in profile_validation so the link/Clash
+// parsers share it without pulling this file's
+// l10n chain; re-exported for existing readers.
+export 'profile_validation.dart' show wgEndpointHostPlausible;
 
 /// A WireGuard `.conf` parser (build 2032): the standalone
 /// WireGuard section's import. A `.conf` carries ONE interface
@@ -790,46 +795,6 @@ WgConfResult parseWgConf(
 /// `https://host` and `Endpoint = host name:51820` a host
 /// with a space — profiles that could never dial and
 /// failed later with no hint at the import that made them.
-bool wgEndpointHostPlausible(String host) {
-  if (host.isEmpty || host.length > 253) return false;
-  if (!RegExp(r'^[A-Za-z0-9._:%-]+$').hasMatch(host)) return false;
-  // Build 2224 (Low A5): 'host..example' and a
-  // numeric-dotted non-address (999.1.1.1) reject;
-  // an embedded-IPv4 IPv6 (::ffff:1.2.3.4) accepts
-  // with real octets only.
-  if (host.contains(':')) {
-    final addr = host.split('%').first;
-    if ('::'.allMatches(addr).length > 1) return false;
-    final groups = addr.split(':');
-    var groupCount = groups.length;
-    if (groups.last.contains('.')) {
-      final octets = groups.last.split('.');
-      if (octets.length != 4 ||
-          octets.any(
-            (o) => !RegExp(r'^\d{1,3}$').hasMatch(o) || int.parse(o) > 255,
-          )) {
-        return false;
-      }
-      groupCount += 1;
-      groups[groups.length - 1] = '0';
-    }
-    if (!addr.contains('::') && groupCount != 8) return false;
-    if (groupCount < 3 || groupCount > 8) return false;
-    return groups.every(
-      (g) => g.isEmpty || RegExp(r'^[0-9A-Fa-f]{1,4}$').hasMatch(g),
-    );
-  }
-  final labels = host.split('.');
-  if (labels.any((l) => l.isEmpty || l.startsWith('-') || l.endsWith('-'))) {
-    return false;
-  }
-  if (labels.every((l) => RegExp(r'^\d+$').hasMatch(l))) {
-    return labels.length == 4 &&
-        labels.every((l) => l.length <= 3 && int.parse(l) <= 255);
-  }
-  return true;
-}
-
 /// Splits "host:port" and "[v6]:port" endpoints. Build
 /// 2198: the port must be a real port (1–65535 — up to
 /// 2197 a 99999 port imported and only the import-boundary
