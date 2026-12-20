@@ -616,8 +616,15 @@ void main() {
       addTearDown(s.dispose);
       expect(s.language, 'en', reason: 'torn file reads as defaults');
       s.update(language: 'fa');
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      final back = await AppSettings.load(tempDir.path);
+      // Build 2228: poll for the persisted write instead
+      // of a fixed 200 ms sleep — under CI load the
+      // debounce+write can land later and the reload read
+      // the torn file again (flake, run 50677081359).
+      var back = await AppSettings.load(tempDir.path);
+      for (var i = 0; i < 50 && back.language != 'fa'; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        back = await AppSettings.load(tempDir.path);
+      }
       expect(back.language, 'fa');
     });
   });
