@@ -29,6 +29,7 @@ import 'smart_iran_page.dart';
 import '../../platform.dart';
 import '../../psiphon/psiphon_controller.dart';
 import '../../qeli/qeli_controller.dart';
+import '../../zurvan/zurvan_controller.dart';
 import '../../xray/config_builder.dart'
     show primaryResolver, dnsGroupMembers, resolverUnderTransport;
 import '../../xray/config_mixins.dart';
@@ -65,6 +66,7 @@ import 'map_widgets.dart';
 import 'openvpn_pages.dart';
 import 'psiphon_pages.dart';
 import 'qeli_pages.dart';
+import 'zurvan_pages.dart';
 import 'dpi_lab_page.dart';
 import 'assistant_page.dart';
 import 'regionhop_page.dart';
@@ -105,6 +107,7 @@ class EmberSettings extends StatelessWidget {
     this.bootstrap,
     this.ur,
     this.qeli,
+    this.zurvan,
   });
 
   final CoreController core;
@@ -123,6 +126,12 @@ class EmberSettings extends StatelessWidget {
   /// Qeli mode could only fall through to Mozilla's
   /// section. Null in tests that do not cover the mode.
   final QeliController? qeli;
+
+  /// The Zurvan engine (build 2228): its Settings toggle +
+  /// page entry. Null in tests that do not cover it; the
+  /// toggle still renders (settings-owned), the entry row
+  /// needs the controller.
+  final ZurvanController? zurvan;
 
   /// The Aether engines (build 2056, audit A-H5): without them
   /// the WARP/MASQUE modes could only fall through to Mozilla's
@@ -200,6 +209,7 @@ class EmberSettings extends StatelessWidget {
             psiphon: psiphon,
             warp: warp,
             masque: masque,
+            zurvan: zurvan,
           )
         else if (psiphonMode)
           _PsiphonSection(psiphon: psiphon)
@@ -2124,6 +2134,7 @@ class _XraySection extends StatelessWidget {
     this.psiphon,
     this.warp,
     this.masque,
+    this.zurvan,
   });
   final XrayController xray;
 
@@ -2139,6 +2150,10 @@ class _XraySection extends StatelessWidget {
   final PsiphonController? psiphon;
   final AetherController? warp;
   final AetherController? masque;
+
+  /// Build 2228: the Zurvan engine's controller for its
+  /// toggle entry row in this section.
+  final ZurvanController? zurvan;
 
   XraySettings get s => xray.settings;
 
@@ -2837,6 +2852,37 @@ class _XraySection extends StatelessWidget {
                   },
                 ),
               ),
+              // Zurvan engine switch (build 2228). Off (the
+              // default), no Zurvan entry exists and nothing
+              // changes; on, the entry below opens the Zurvan
+              // page, which dials existing profiles through
+              // the Zurvan Rust core (Zurvan-Core/Zurvan,
+              // AGPL-3.0). Turning it off while a Zurvan
+              // session is live leaves the session stoppable
+              // (the entry stays while it runs); the gate
+              // refuses the NEXT connect.
+              MapSettingRow(
+                label: AppLocalizations.of(context).emberSettingsZurvanEngine,
+                subtitle: AppLocalizations.of(context)
+                    .emberSettingsServesZurvanProfiles,
+                trailing: MapToggle(
+                  value: s.zurvanEnabled,
+                  onChanged: (v) async {
+                    s.zurvanEnabled = v;
+                    await _saveSection();
+                  },
+                ),
+              ),
+              if (zurvan != null &&
+                  (s.zurvanEnabled || zurvan!.state.heldOrRunning))
+                MapSettingRow(
+                  label: AppLocalizations.of(context).zurvanTitle,
+                  subtitle: zurvan!.state.heldOrRunning
+                      ? zurvan!.state.profileName
+                      : null,
+                  trailing: _navChevron,
+                  onTap: () => openZurvan(context, zurvan!),
+                ),
               // Build 2139 (leg 1): the RegionHop switch.
               // Off (the default), the app never contacts
               // the regionhop panel and no RegionHop entry

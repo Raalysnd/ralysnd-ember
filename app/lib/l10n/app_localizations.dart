@@ -25230,6 +25230,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Source: litvinovtd/qeli'**
   String get licensesQeliSource;
+
+  /// No description provided for @emberSettingsZurvanEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Zurvan engine'**
+  String get emberSettingsZurvanEngine;
+
+  /// No description provided for @emberSettingsServesZurvanProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows the Zurvan engine (Zurvan-Core/Zurvan, AGPL-3.0) and connects your existing profiles through its Rust core. Off by default.'**
+  String get emberSettingsServesZurvanProfiles;
+
+  /// No description provided for @zurvanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Zurvan'**
+  String get zurvanTitle;
+
+  /// No description provided for @zurvanAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Zurvan is an optional Rust proxy core by ZethRise (Zurvan-Core). It dials your existing profiles itself — including dialMode/Decoy222 desync — instead of the Xray core. Profiles it cannot express are refused with the reason shown, never silently changed.'**
+  String get zurvanAbout;
+
+  /// No description provided for @zurvanConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get zurvanConnected;
+
+  /// No description provided for @zurvanUnproven.
+  ///
+  /// In en, this message translates to:
+  /// **'Tunnel up — traffic unproven'**
+  String get zurvanUnproven;
+
+  /// No description provided for @zurvanConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get zurvanConnecting;
+
+  /// No description provided for @zurvanFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get zurvanFailed;
+
+  /// No description provided for @zurvanNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get zurvanNotConnected;
+
+  /// No description provided for @zurvanKillSwitchHolding.
+  ///
+  /// In en, this message translates to:
+  /// **'Kill switch holding — traffic is blocked'**
+  String get zurvanKillSwitchHolding;
+
+  /// No description provided for @zurvanNoProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No profiles yet. Add a profile on the V2Ray page first; Zurvan dials the same list.'**
+  String get zurvanNoProfiles;
+
+  /// No description provided for @zurvanConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get zurvanConnect;
+
+  /// No description provided for @zurvanDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get zurvanDisconnect;
+
+  /// No description provided for @zurvanCoreMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The Zurvan core is missing from this build, so the engine cannot start.'**
+  String get zurvanCoreMissing;
+
+  /// No description provided for @zurvanDialModeCarried.
+  ///
+  /// In en, this message translates to:
+  /// **'dialMode/Decoy222 is carried into the Zurvan core (sockopt.dial_mode).'**
+  String get zurvanDialModeCarried;
+
+  /// No description provided for @licensesZurvanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Zurvan core (ZethRise / Zurvan-Core)'**
+  String get licensesZurvanTitle;
+
+  /// No description provided for @licensesZurvanLicense.
+  ///
+  /// In en, this message translates to:
+  /// **'GNU AGPL-3.0'**
+  String get licensesZurvanLicense;
+
+  /// No description provided for @licensesZurvanBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The optional Zurvan engine is the Rust proxy core by ZethRise (Zurvan-Core/Zurvan), built from source at a pinned commit and driven over its C ABI. It dials existing profiles only while its Settings switch is on (off by default).'**
+  String get licensesZurvanBody;
+
+  /// No description provided for @licensesZurvanSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source: Zurvan-Core/Zurvan'**
+  String get licensesZurvanSource;
 }
 
 class _AppLocalizationsDelegate

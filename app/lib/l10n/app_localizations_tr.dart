@@ -15535,4 +15535,68 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get licensesQeliSource => 'Source: litvinovtd/qeli';
+
+  @override
+  String get emberSettingsZurvanEngine => 'Zurvan engine';
+
+  @override
+  String get emberSettingsServesZurvanProfiles =>
+      'Shows the Zurvan engine (Zurvan-Core/Zurvan, AGPL-3.0) and connects your existing profiles through its Rust core. Off by default.';
+
+  @override
+  String get zurvanTitle => 'Zurvan';
+
+  @override
+  String get zurvanAbout =>
+      'Zurvan is an optional Rust proxy core by ZethRise (Zurvan-Core). It dials your existing profiles itself — including dialMode/Decoy222 desync — instead of the Xray core. Profiles it cannot express are refused with the reason shown, never silently changed.';
+
+  @override
+  String get zurvanConnected => 'Connected';
+
+  @override
+  String get zurvanUnproven => 'Tunnel up — traffic unproven';
+
+  @override
+  String get zurvanConnecting => 'Connecting…';
+
+  @override
+  String get zurvanFailed => 'Failed';
+
+  @override
+  String get zurvanNotConnected => 'Not connected';
+
+  @override
+  String get zurvanKillSwitchHolding =>
+      'Kill switch holding — traffic is blocked';
+
+  @override
+  String get zurvanNoProfiles =>
+      'No profiles yet. Add a profile on the V2Ray page first; Zurvan dials the same list.';
+
+  @override
+  String get zurvanConnect => 'Connect';
+
+  @override
+  String get zurvanDisconnect => 'Disconnect';
+
+  @override
+  String get zurvanCoreMissing =>
+      'The Zurvan core is missing from this build, so the engine cannot start.';
+
+  @override
+  String get zurvanDialModeCarried =>
+      'dialMode/Decoy222 is carried into the Zurvan core (sockopt.dial_mode).';
+
+  @override
+  String get licensesZurvanTitle => 'Zurvan core (ZethRise / Zurvan-Core)';
+
+  @override
+  String get licensesZurvanLicense => 'GNU AGPL-3.0';
+
+  @override
+  String get licensesZurvanBody =>
+      'The optional Zurvan engine is the Rust proxy core by ZethRise (Zurvan-Core/Zurvan), built from source at a pinned commit and driven over its C ABI. It dials existing profiles only while its Settings switch is on (off by default).';
+
+  @override
+  String get licensesZurvanSource => 'Source: Zurvan-Core/Zurvan';
 }

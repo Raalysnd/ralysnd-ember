@@ -27,6 +27,7 @@ import '../../openvpn/openvpn_controller.dart';
 import '../../openvpn/ovpn_link.dart';
 import '../../psiphon/psiphon_controller.dart';
 import '../../qeli/qeli_controller.dart';
+import '../../zurvan/zurvan_controller.dart';
 import '../../urnetwork/ur_engine_controller.dart';
 import '../../warp_country/warp_country.dart';
 import '../../xray/bridge_platform.dart';
@@ -223,6 +224,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   // default OFF — the chip/row exist only while
   // settings.qeliEnabled is on.
   late final QeliController _qeli = QeliController();
+  // Build 2228: the Zurvan engine (Zurvan-Core/Zurvan Rust
+  // core, own VpnService, dials existing profiles). Not a
+  // home mode — a Settings-gated page (default OFF); the
+  // shell still owns its arbitration, battery label and
+  // claim family so no engine starts over its TUN.
+  late final ZurvanController _zurvan = ZurvanController();
 
   /// The Mozilla bootstrap helper (build 2034): runs the
   /// one-handoff pass fetch before a Mozilla connect when the
@@ -335,6 +342,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _masque.setForeground(_foreground);
     _ur.setForeground(_foreground);
     _qeli.setForeground(_foreground);
+    _zurvan.setForeground(_foreground);
     core.setForeground(_foreground);
     core.setEngineFocus(mode == 0);
   }
@@ -491,6 +499,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopAether() && ok;
       ok = await _stopUr() && ok;
       ok = await _stopQeli() && ok;
+      ok = await _stopZurvan() && ok;
       return ok;
     };
     // Build 2190 (LC2-1): the Lab run-start refusal and
@@ -527,7 +536,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         _engineActive(6) ||
         _engineActive(7) ||
         _engineActive(8) ||
-        _engineActive(9);
+        _engineActive(9) ||
+        _zurvan.state.heldOrRunning;
     // Build 2191 (R2191-1 round 9): per-engine
     // identity for the non-snapshot engines — the
     // OR above masks a Mozilla waiting->running
@@ -681,6 +691,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // at connect time, the same callback shape.
     _qeli.enabled = () => _xray.settings.qeliEnabled;
     _qeli.killSwitchEnabled = () => _xray.settings.killSwitch;
+    // Build 2228: Zurvan reads its gate + the kill switch
+    // at connect time, and dials the existing profile list.
+    _zurvan.enabled = () => _xray.settings.zurvanEnabled;
+    _zurvan.killSwitchEnabled = () => _xray.settings.killSwitch;
+    _zurvan.profilesProvider = () => _xray.profiles;
     _ur.accountsProvider = () => _xray.urAccounts;
     // Build 2097 (post-2096 audit C7): the kill switch
     // reaches the Aether slots' TUN starts the same way —
@@ -746,6 +761,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopAether() && ok;
       ok = await _stopUr() && ok;
       ok = await _stopQeli() && ok;
+      ok = await _stopZurvan() && ok;
       return ok;
     };
     _lantern.stopOtherEngine = () async {
@@ -757,6 +773,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopAether() && ok;
       ok = await _stopUr() && ok;
       ok = await _stopQeli() && ok;
+      ok = await _stopZurvan() && ok;
       return ok;
     };
     _openvpn.stopOtherEngine = () async {
@@ -768,6 +785,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopAether() && ok;
       ok = await _stopUr() && ok;
       ok = await _stopQeli() && ok;
+      ok = await _stopZurvan() && ok;
       return ok;
     };
     _ur.stopOtherEngine = () async {
@@ -784,6 +802,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // with only the native fire-and-forget claim
       // between them. A false here aborts the connect.
       ok = await _stopQeli() && ok;
+      ok = await _stopZurvan() && ok;
       return ok;
     };
     _qeli.stopOtherEngine = () async {
@@ -795,6 +814,19 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
       ok = await _stopUr() && ok;
+      ok = await _stopZurvan() && ok;
+      return ok;
+    };
+    _zurvan.stopOtherEngine = () async {
+      var ok = true;
+      ok = await _stopMozilla(cascadeFrom: 'zurvan') && ok;
+      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      ok = await _stopPsiphon() && ok;
+      ok = await _stopLantern() && ok;
+      ok = await _stopOpenVpn() && ok;
+      ok = await _stopAether() && ok;
+      ok = await _stopUr() && ok;
+      ok = await _stopQeli() && ok;
       return ok;
     };
     // Build 2125 (audit A25-04): the kill switch reaches
@@ -809,6 +841,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopOpenVpn() && ok;
       ok = await _stopUr() && ok;
       ok = await _stopQeli() && ok;
+      ok = await _stopZurvan() && ok;
       if (_masque.state.running || _masque.tunRunning) {
         ok = await _masque.disconnect() && ok;
       }
@@ -823,6 +856,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopOpenVpn() && ok;
       ok = await _stopUr() && ok;
       ok = await _stopQeli() && ok;
+      ok = await _stopZurvan() && ok;
       if (_warp.state.running || _warp.tunRunning) {
         ok = await _warp.disconnect() && ok;
       }
@@ -864,6 +898,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _masque.load();
     _ur.load();
     _qeli.load();
+    _zurvan.load();
     // Build 2065: per-network winner memory, auto-connect
     // triggers and the scheduled-health tick all ride the
     // platform network callback armed here.
@@ -931,6 +966,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _masque.dispose();
     _ur.dispose();
     _qeli.dispose();
+    _zurvan.dispose();
     super.dispose();
   }
 
@@ -1280,6 +1316,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     return true;
   }
 
+  /// The Zurvan engine goes off (build 2228; the other
+  /// engines' hooks pass through here). A kill-switch hold
+  /// counts as running, like Qeli's.
+  Future<bool> _stopZurvan() async {
+    if (_zurvan.state.heldOrRunning || _zurvan.connecting) {
+      return _zurvan.disconnect();
+    }
+    return true;
+  }
+
   /// The Mozilla engine's matching hook, used by the home page:
   /// all other engines go off before Mozilla starts.
   Future<bool> stopXray() async {
@@ -1301,6 +1347,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     ok = await _stopAether() && ok;
     ok = await _stopUr() && ok;
     ok = await _stopQeli() && ok;
+    ok = await _stopZurvan() && ok;
     return ok;
   }
 
@@ -2419,6 +2466,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // false) but is a running engine with its own
     // battery row.
     if (_xray.bridgeSessionActive) return 'Bridge';
+    // Build 2228: Zurvan is not a home mode, so no
+    // _engineActive arm names it; its own row label is
+    // registered here (battery_report.dart untouched).
+    if (_zurvan.state.heldOrRunning) return 'Zurvan';
     return null;
   }
 
@@ -2446,6 +2497,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _masque,
     _ur,
     _qeli,
+    _zurvan,
   ];
 
   bool _batteryTickBusy = false;
@@ -3035,7 +3087,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _engineConnecting(6) ||
       _engineConnecting(7) ||
       _engineConnecting(8) ||
-      _engineConnecting(9);
+      _engineConnecting(9) ||
+      _zurvan.connecting;
 
   /// Build 2095 (whole-app journey audit #1): the mode whose
   /// engine is actually carrying (or starting) a session, or
@@ -3165,6 +3218,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       'urnetwork': {8},
       // Build 2209: Qeli claims under its EngineClaim name.
       'qeli': {9},
+      // Build 2228: Zurvan claims under its EngineClaim
+      // name; it has no home mode, so the family is empty
+      // and the live check below is its controller state.
+      'zurvan': <int>{},
       // Build 2190 (LC5-1): the L3 Bridge session claims
       // 'bridge' (BridgeVpnService, its own process) and
       // is the V2Ray/WireGuard sections' session — its
@@ -3226,6 +3283,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           proven: bridge.running && bridge.trafficProven,
         );
       }
+    }
+    if (owner == 'zurvan' && _zurvan.state.heldOrRunning) {
+      // Build 2228: Zurvan has no mode to adopt; its live
+      // controller state is the agreement evidence.
+      return;
     }
     final running = _runningMode;
     final adopt = claimAdoptMode(family: family, mode: mode, running: running);
@@ -3318,6 +3380,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (_engineActive(4)) return 'openvpn';
     if (_engineActive(8)) return 'urnetwork';
     if (_engineActive(9)) return 'qeli';
+    if (_zurvan.state.heldOrRunning) return 'zurvan';
     return null;
   }
 
@@ -6195,6 +6258,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         ur: _ur,
         // Build 2209: the Qeli engine's Settings section.
         qeli: _qeli,
+        // Build 2228: the Zurvan engine's Settings entry.
+        zurvan: _zurvan,
       ),
     ];
     // Build 2050 (battery): hidden tabs get no tickers.

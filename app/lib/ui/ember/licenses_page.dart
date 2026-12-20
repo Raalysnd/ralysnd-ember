@@ -32,6 +32,7 @@ const _wgTunnelSourceUrl = 'https://github.com/wgtunnel/android';
 const _wgTunnelCoreSourceUrl = 'https://github.com/wgtunnel/core';
 const _concordSourceUrl = 'https://github.com/concord-net/concord';
 const _qeliSourceUrl = 'https://github.com/litvinovtd/qeli';
+const _zurvanSourceUrl = 'https://github.com/Zurvan-Core/Zurvan';
 
 class LicensesPage extends StatelessWidget {
   const LicensesPage({super.key});
@@ -431,6 +432,33 @@ class LicensesPage extends StatelessWidget {
                   AppLocalizations.of(context).licensesQeliSource,
                   () {
                     unawaited(AndroidCore.openUrl(_qeliSourceUrl));
+                  },
+                ),
+              ],
+            ),
+            _entry(
+              context,
+              // Build 2228: the optional Zurvan engine —
+              // ZethRise/Zurvan-Core's Rust proxy core,
+              // built from source in CI at a pinned
+              // commit, AGPL-3.0, credited by name
+              // (engine-copy ruling). Default OFF.
+              title: AppLocalizations.of(context).licensesZurvanTitle,
+              license: AppLocalizations.of(context).licensesZurvanLicense,
+              body: AppLocalizations.of(context).licensesZurvanBody,
+              links: [
+                (
+                  AppLocalizations.of(context).emberLicensesPageReadTheAgpl3,
+                  () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const _AgplTextPage()),
+                    );
+                  },
+                ),
+                (
+                  AppLocalizations.of(context).licensesZurvanSource,
+                  () {
+                    unawaited(AndroidCore.openUrl(_zurvanSourceUrl));
                   },
                 ),
               ],

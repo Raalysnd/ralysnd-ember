@@ -6794,7 +6794,13 @@
   "qeliDeleted": "پروفایل حذف شد",
   "qeliSelected": "انتخاب‌شده",
   "qeliDeleteConfirm": "«{name}» حذف شود؟ قابل بازگشت نیست.",
-  "@qeliDeleteConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "@qeliDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "qeliCancel": "لغو",
   "qeliName": "نام",
   "qeliServerHost": "هاست سرور",
@@ -6831,28 +6837,100 @@
   "engineText1023": "توقف Qeli تأیید نشد",
   "engineText1024": "وضعیت Qeli در دسترس نیست",
   "engineText1025": "کانفیگ Qeli «{value}» را تکرار می‌کند — کلاینت کلید تکراری را رد می‌کند.",
-  "@engineText1025": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1025": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1026": "سرور Qeli ‏«{value}» به شکل host:port نیست (آدرس IPv6 را داخل کروشه بگذار: [addr]:port).",
-  "@engineText1026": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1026": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1027": "لینک qeli:// ‏«{value}» را تکرار می‌کند — رد شد، مقدار دوم نمی‌تواند اولی را پاک کند.",
-  "@engineText1027": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1027": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1028": "‏{value} در Qeli کاراکتر کنترلی دارد — رد شد، می‌توانست خط کانفیگ اضافه تزریق کند.",
-  "@engineText1028": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1028": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1029": "پروتکل Qeli ‏«{value}» ‏tcp یا udp نیست.",
-  "@engineText1029": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1029": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1030": "حالت Qeli ‏«{value}» از حالت‌های کلاینت نیست (plain، fake-tls، obfs، reality، reality-tls).",
-  "@engineText1030": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1030": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1031": "حالت Qeli ‏«{value}» پشتیبانی نمی‌شود.",
-  "@engineText1031": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1031": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1032": "رومینگ Qeli ‏«{value}» ‏auto یا off یا required نیست.",
-  "@engineText1032": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1032": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1033": "‏{name} در Qeli ‏«{value}» عدد معتبری نیست.",
-  "@engineText1033": {"placeholders": {"name": {"type": "String"}, "value": {"type": "String"}}},
+  "@engineText1033": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1034": "‏{name} در Qeli ‏«{value}» ‏true یا false نیست.",
-  "@engineText1034": {"placeholders": {"name": {"type": "String"}, "value": {"type": "String"}}},
+  "@engineText1034": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "qeliShareLossyTitle": "لینک همه‌چیز را نمی‌برد",
   "qeliShareLossyMessage": "لینک qeli:// این فیلدهای پروفایل را نمی‌تواند ببرد، پس در لینک کپی‌شده نیستند: {fields}. باز هم کپی شود؟",
-  "@qeliShareLossyMessage": {"placeholders": {"fields": {"type": "String"}}},
+  "@qeliShareLossyMessage": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
   "qeliShareAnyway": "باز هم کپی کن",
   "engineText1035": "پروفایل پاسخ هدر TCP دارد که Concord نمی‌تواند اعمال کند",
   "engineText1036": "پروفایل جزئیات هدر TCP دارد که Concord نمی‌تواند اعمال کند",
@@ -6869,5 +6947,24 @@
   "licensesQeliTitle": "هستهٔ Qeli (litvinovtd)",
   "licensesQeliLicense": "GNU AGPL-3.0-only · MPL-2.0 (بخش‌های کلاینت)",
   "licensesQeliBody": "موتور اختیاری Qeli هستهٔ Rust از litvinovtd است که از سورس ساخته شده و از راه JNI transport-core ABI آن رانده می‌شود. فقط وقتی کلیدش در تنظیمات روشن باشد پروفایل‌های qeli:// را سرو می‌کند.",
-  "licensesQeliSource": "منبع: litvinovtd/qeli"
+  "licensesQeliSource": "منبع: litvinovtd/qeli",
+  "emberSettingsZurvanEngine": "موتور Zurvan",
+  "emberSettingsServesZurvanProfiles": "موتور Zurvan (Zurvan-Core/Zurvan، AGPL-3.0) را نشان می‌دهد و پروفایل‌های فعلی‌ات را با هستهٔ Rust آن وصل می‌کند. پیش‌فرض خاموش است.",
+  "zurvanTitle": "Zurvan",
+  "zurvanAbout": "Zurvan یک هستهٔ پروکسی Rust اختیاری از ZethRise (Zurvan-Core) است. پروفایل‌های فعلی‌ات را خودش شماره‌گیری می‌کند — از جمله dialMode/Decoy222 — به‌جای هستهٔ Xray. پروفایل‌هایی که نمی‌تواند بیان کند با دلیل رد می‌شوند، هرگز بی‌صدا تغییر نمی‌کنند.",
+  "zurvanConnected": "متصل",
+  "zurvanUnproven": "تونل بالا آمده — ترافیک اثبات نشده",
+  "zurvanConnecting": "در حال اتصال…",
+  "zurvanFailed": "ناموفق",
+  "zurvanNotConnected": "متصل نیست",
+  "zurvanKillSwitchHolding": "کیل‌سوییچ نگه داشته — ترافیک مسدود است",
+  "zurvanNoProfiles": "هنوز پروفایلی نیست. اول در صفحهٔ V2Ray پروفایل اضافه کن؛ Zurvan همان لیست را شماره‌گیری می‌کند.",
+  "zurvanConnect": "اتصال",
+  "zurvanDisconnect": "قطع اتصال",
+  "zurvanCoreMissing": "هستهٔ Zurvan در این بیلد نیست، پس موتور نمی‌تواند شروع شود.",
+  "zurvanDialModeCarried": "dialMode/Decoy222 به هستهٔ Zurvan منتقل می‌شود (sockopt.dial_mode).",
+  "licensesZurvanTitle": "هستهٔ Zurvan (ZethRise / Zurvan-Core)",
+  "licensesZurvanLicense": "GNU AGPL-3.0",
+  "licensesZurvanBody": "موتور اختیاری Zurvan هستهٔ پروکسی Rust از ZethRise (Zurvan-Core/Zurvan) است که از سورس در یک کامیت پین‌شده ساخته و از راه C ABI آن رانده می‌شود. فقط وقتی سوییچش در تنظیمات روشن باشد پروفایل‌های فعلی را شماره‌گیری می‌کند (پیش‌فرض خاموش).",
+  "licensesZurvanSource": "سورس: Zurvan-Core/Zurvan"
 }

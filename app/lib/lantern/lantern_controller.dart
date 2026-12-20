@@ -361,11 +361,38 @@ class LanternController extends ChangeNotifier {
     return AtomicJsonStore(File('$filesDir/lantern_options.json'));
   }
 
+  /// Build 2228 (battery): consecutive refreshes whose
+  /// byte counters did not move, and the earliest moment
+  /// the periodic poller may execute again. A settled
+  /// (connected + proven) foreground session idle for
+  /// [settledIdleTicksToStretch] ticks stretches its
+  /// poll executions from 2 s to 5 s (poll_policy
+  /// settledSessionPollPeriod) — each execution is a
+  /// channel round-trip plus the native state-file read
+  /// and JSON parse, server-list string included. The
+  /// timer itself keeps its base period and simply
+  /// skips executions that are not due; connect/proof
+  /// loops call [refresh] directly and are never gated.
+  int _idlePollTicks = 0;
+  int _nextPollDueMs = 0;
+
   Future<void> refresh() async {
     final before = _state;
     final beforeUpRate = upRate;
     final beforeDownRate = downRate;
     _state = await LanternPlatform.state();
+    // Build 2228 (battery): idle accounting for the
+    // settled-session poll stretch. Counters moving —
+    // or no running session at all — resets it, so the
+    // first busy tick restores the 2 s cadence.
+    if (_state.running &&
+        before.running &&
+        _state.upBytes == before.upBytes &&
+        _state.downBytes == before.downBytes) {
+      _idlePollTicks++;
+    } else {
+      _idlePollTicks = 0;
+    }
     _deriveRates(before);
     _syncPoller();
     // Build 2209 (battery): an unchanged sample (state +
@@ -391,6 +418,10 @@ class LanternController extends ChangeNotifier {
   void setForeground(bool fg) {
     if (fg == _foreground) return;
     _foreground = fg;
+    // Build 2228 (battery): a lifecycle flip executes
+    // the next poll tick at once — the idle stretch
+    // never delays the return-to-foreground refresh.
+    _nextPollDueMs = 0;
     if (_poller != null) {
       _poller!.cancel();
       _poller = null;
@@ -403,14 +434,48 @@ class LanternController extends ChangeNotifier {
     if (want && _poller == null) {
       _poller = Timer.periodic(
         enginePollPeriod(foreground: _foreground),
-        (_) => refresh(),
+        (_) => _pollTimerTick(),
       );
     } else if (!want && _poller != null) {
       _poller!.cancel();
       _poller = null;
+      _idlePollTicks = 0;
+      _nextPollDueMs = 0;
       upRate = 0;
       downRate = 0;
     }
+  }
+
+  /// Build 2228 (battery): one periodic-poller firing.
+  /// Executes [refresh] unless the settled-idle stretch
+  /// (poll_policy settledSessionPollPeriod) says this
+  /// execution is not due yet. Settled means connected
+  /// AND proven with no start in flight — connecting,
+  /// unproven, kill-switch-held and busy sessions poll
+  /// at the unchanged 2 s, as does any session whose
+  /// counters moved on the last tick. The gate only
+  /// ever skips when the policy period exceeds the
+  /// timer's own base period, so background (30 s =
+  /// 30 s) can never skip a whole heartbeat on timer
+  /// drift.
+  void _pollTimerTick() {
+    final period = settledSessionPollPeriod(
+      foreground: _foreground,
+      settled:
+          _state.connected &&
+          _state.proven &&
+          !_busy &&
+          !_startRequested &&
+          !_state.killSwitchHeld,
+      idleTicks: _idlePollTicks,
+    );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (period > enginePollPeriod(foreground: _foreground) &&
+        nowMs < _nextPollDueMs) {
+      return;
+    }
+    _nextPollDueMs = nowMs + period.inMilliseconds;
+    refresh();
   }
 
   void _deriveRates(LanternState before) {

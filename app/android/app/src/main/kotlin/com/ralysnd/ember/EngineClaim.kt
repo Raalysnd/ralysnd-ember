@@ -132,6 +132,10 @@ object EngineClaim {
     // process — the Rust core has no gomobile clash).
     const val QELI = "qeli"
 
+    // Build 2228: the Zurvan engine (ZurvanVpnService,
+    // main process — the Rust core has no gomobile clash).
+    const val ZURVAN = "zurvan"
+
     private const val FILE_NAME = "engine_claim"
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
@@ -405,6 +409,12 @@ object EngineClaim {
                 context,
                 Intent(context, QeliVpnService::class.java)
                     .setAction(QeliVpnService.ACTION_STOP)
+                    .putExtra("stopOrigin", "app"),
+            )
+            ZURVAN -> stopByIntent(
+                context,
+                Intent(context, ZurvanVpnService::class.java)
+                    .setAction(ZurvanVpnService.ACTION_STOP)
                     .putExtra("stopOrigin", "app"),
             )
             BRIDGE -> stopByIntent(

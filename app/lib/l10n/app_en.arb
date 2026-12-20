@@ -10515,7 +10515,13 @@
   "qeliDeleted": "Profile deleted",
   "qeliSelected": "selected",
   "qeliDeleteConfirm": "Delete \"{name}\"? This cannot be undone.",
-  "@qeliDeleteConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "@qeliDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "qeliCancel": "Cancel",
   "qeliName": "Name",
   "qeliServerHost": "Server host",
@@ -10552,28 +10558,100 @@
   "engineText1023": "Qeli stop unconfirmed",
   "engineText1024": "qeliState unavailable",
   "engineText1025": "The Qeli config repeats \"{value}\" — the client rejects duplicate keys.",
-  "@engineText1025": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1025": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1026": "The Qeli server \"{value}\" is not host:port (bracket an IPv6 address: [addr]:port).",
-  "@engineText1026": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1026": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1027": "The qeli:// link repeats \"{value}\" — rejected, a second value cannot clear the first.",
-  "@engineText1027": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1027": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1028": "The Qeli {value} contains control characters — rejected, it could inject extra config lines.",
-  "@engineText1028": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1028": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1029": "Qeli proto \"{value}\" is not tcp or udp.",
-  "@engineText1029": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1029": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1030": "Qeli mode \"{value}\" is not one the client speaks (plain, fake-tls, obfs, reality, reality-tls).",
-  "@engineText1030": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1030": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1031": "Qeli mode \"{value}\" is not supported.",
-  "@engineText1031": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1031": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1032": "Qeli roaming \"{value}\" is not auto, off or required.",
-  "@engineText1032": {"placeholders": {"value": {"type": "String"}}},
+  "@engineText1032": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1033": "Qeli {name} \"{value}\" is not a valid number.",
-  "@engineText1033": {"placeholders": {"name": {"type": "String"}, "value": {"type": "String"}}},
+  "@engineText1033": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "engineText1034": "Qeli {name} \"{value}\" is not true or false.",
-  "@engineText1034": {"placeholders": {"name": {"type": "String"}, "value": {"type": "String"}}},
+  "@engineText1034": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "qeliShareLossyTitle": "Link cannot carry everything",
   "qeliShareLossyMessage": "A qeli:// link cannot carry these profile fields, so the copied link will not include them: {fields}. Copy anyway?",
-  "@qeliShareLossyMessage": {"placeholders": {"fields": {"type": "String"}}},
+  "@qeliShareLossyMessage": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
   "qeliShareAnyway": "Copy anyway",
   "engineText1035": "the profile carries a TCP header response Concord cannot apply",
   "engineText1036": "the profile carries TCP header detail Concord cannot apply",
@@ -10590,5 +10668,24 @@
   "licensesQeliTitle": "Qeli core (litvinovtd)",
   "licensesQeliLicense": "GNU AGPL-3.0-only · MPL-2.0 (client parts)",
   "licensesQeliBody": "The optional Qeli engine is the Rust core by litvinovtd, built from source and driven over its JNI transport-core ABI. It serves qeli:// profiles only while its Settings switch is on.",
-  "licensesQeliSource": "Source: litvinovtd/qeli"
+  "licensesQeliSource": "Source: litvinovtd/qeli",
+  "emberSettingsZurvanEngine": "Zurvan engine",
+  "emberSettingsServesZurvanProfiles": "Shows the Zurvan engine (Zurvan-Core/Zurvan, AGPL-3.0) and connects your existing profiles through its Rust core. Off by default.",
+  "zurvanTitle": "Zurvan",
+  "zurvanAbout": "Zurvan is an optional Rust proxy core by ZethRise (Zurvan-Core). It dials your existing profiles itself — including dialMode/Decoy222 desync — instead of the Xray core. Profiles it cannot express are refused with the reason shown, never silently changed.",
+  "zurvanConnected": "Connected",
+  "zurvanUnproven": "Tunnel up — traffic unproven",
+  "zurvanConnecting": "Connecting…",
+  "zurvanFailed": "Failed",
+  "zurvanNotConnected": "Not connected",
+  "zurvanKillSwitchHolding": "Kill switch holding — traffic is blocked",
+  "zurvanNoProfiles": "No profiles yet. Add a profile on the V2Ray page first; Zurvan dials the same list.",
+  "zurvanConnect": "Connect",
+  "zurvanDisconnect": "Disconnect",
+  "zurvanCoreMissing": "The Zurvan core is missing from this build, so the engine cannot start.",
+  "zurvanDialModeCarried": "dialMode/Decoy222 is carried into the Zurvan core (sockopt.dial_mode).",
+  "licensesZurvanTitle": "Zurvan core (ZethRise / Zurvan-Core)",
+  "licensesZurvanLicense": "GNU AGPL-3.0",
+  "licensesZurvanBody": "The optional Zurvan engine is the Rust proxy core by ZethRise (Zurvan-Core/Zurvan), built from source at a pinned commit and driven over its C ABI. It dials existing profiles only while its Settings switch is on (off by default).",
+  "licensesZurvanSource": "Source: Zurvan-Core/Zurvan"
 }

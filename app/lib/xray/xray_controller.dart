@@ -1248,6 +1248,17 @@ class XrayController extends ChangeNotifier {
 
   Timer? _poll;
 
+  /// Build 2228 (battery): consecutive executed poll
+  /// ticks whose byte counters did not move, and the
+  /// earliest moment the poll timer may execute again.
+  /// A settled foreground session idle for
+  /// settledIdleTicksToStretch ticks stretches its poll
+  /// executions from 2 s to 5 s (poll_policy
+  /// settledSessionPollPeriod); the timer keeps its
+  /// base period and skips executions not yet due.
+  int _idlePollTicks = 0;
+  int _nextPollDueMs = 0;
+
   /// Build 2208 round 2 (rescan lane A A1): the Bridge
   /// session's own supervision poll — a Bridge session
   /// had NO live supervision (only the shell's on-resume
@@ -11453,6 +11464,10 @@ class XrayController extends ChangeNotifier {
     // — coming back to the foreground re-renders it at once so
     // the home card never shows a stale number.
     if (fg && _reconnectTimer != null) notifyListeners();
+    // Build 2228 (battery): a lifecycle flip executes
+    // the next poll tick at once — the settled-idle
+    // stretch never delays the return refresh.
+    _nextPollDueMs = 0;
     if (_poll != null) {
       _poll!.cancel();
       _poll = null;
@@ -11487,8 +11502,46 @@ class XrayController extends ChangeNotifier {
       !_foreground && helperOwned
           ? const Duration(seconds: 10)
           : enginePollPeriod(foreground: _foreground),
-      (_) => unawaited(_pollTick()),
+      (_) => _pollTimerTick(),
     );
+  }
+
+  /// Build 2228 (battery): one poll-timer firing.
+  /// Executes [_pollTick] unless the settled-idle
+  /// stretch (poll_policy settledSessionPollPeriod)
+  /// says this execution is not due yet. Settled means
+  /// a running session with no connect, switch or Lab
+  /// run in flight — those poll at the unchanged 2 s,
+  /// as does any session whose counters moved on the
+  /// last executed tick (live rates, watchdog and
+  /// adaptive-probe tick counts keep their wall-clock
+  /// meaning while the tunnel is in use). Foreground
+  /// only: the background heartbeat (30 s, or 10 s
+  /// helper-owned) is never stretched, and the gate
+  /// only skips when the policy period exceeds the
+  /// timer's base period, so timer drift can never
+  /// swallow a whole heartbeat. A drop of an idle
+  /// foreground session is noticed up to ~3 s later
+  /// than before — the stated tradeoff; counters are
+  /// cumulative, so no totals are lost.
+  void _pollTimerTick() {
+    final period = settledSessionPollPeriod(
+      foreground: _foreground,
+      settled:
+          state.running &&
+          !connecting &&
+          !_switchBusy &&
+          !_dpiLabRunning &&
+          !_labRealCheckActive,
+      idleTicks: _idlePollTicks,
+    );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (period > enginePollPeriod(foreground: _foreground) &&
+        nowMs < _nextPollDueMs) {
+      return;
+    }
+    _nextPollDueMs = nowMs + period.inMilliseconds;
+    unawaited(_pollTick());
   }
 
   Future<void> _pollTick() async {
@@ -11523,6 +11576,19 @@ class XrayController extends ChangeNotifier {
           1 << 62,
         );
       }
+    }
+    // Build 2228 (battery): idle accounting for the
+    // settled-session poll stretch. Counters moving —
+    // or no running session — resets it, so the first
+    // busy tick restores the 2 s cadence.
+    if (sample.running &&
+        last != null &&
+        last.running &&
+        sample.upBytes == last.upBytes &&
+        sample.downBytes == last.downBytes) {
+      _idlePollTicks++;
+    } else {
+      _idlePollTicks = 0;
     }
     _lastSample = sample;
     _lastSampleAt = now;
@@ -11855,6 +11921,10 @@ class XrayController extends ChangeNotifier {
       final wasExpected = _expectRunning;
       _poll?.cancel();
       _poll = null;
+      // Build 2228 (battery): the next session starts
+      // at the live cadence, never stretched.
+      _idlePollTicks = 0;
+      _nextPollDueMs = 0;
       upRate = 0;
       downRate = 0;
       _lastSample = null;

@@ -807,25 +807,43 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
         title: Text(
           AppLocalizations.of(context).emberBatteryReportBatteryUsage,
           style: Ember.heading,
+          // Build 2228: one line at any font scale — the
+          // title ellipsises instead of clipping/wrapping
+          // inside the fixed-height app bar.
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
       body: EmberBackground(
         child: ListView(
+          // Build 2228 (owner screenshot 2026-12-20): the
+          // explanatory text ran under the right edge at
+          // his font scale. The page extends behind the
+          // app bar and previously honoured only the TOP
+          // inset — side/bottom device insets (cutout,
+          // gesture/floating-panel area) were ignored, so
+          // text could sit under them. All four insets
+          // now pad the list, on top of the 16 dp margin,
+          // and every text on the page wraps explicitly
+          // (softWrap) inside that padded width at any
+          // font scale.
           padding: EdgeInsets.fromLTRB(
-            16,
+            16 + MediaQuery.of(context).viewPadding.left,
             MediaQuery.of(context).padding.top + kToolbarHeight + 8,
-            16,
-            24,
+            16 + MediaQuery.of(context).viewPadding.right,
+            24 + MediaQuery.of(context).viewPadding.bottom,
           ),
           children: [
             Text(
               AppLocalizations.of(context).emberBatteryReportAndroidDoesNotTell,
               style: Ember.body,
+              softWrap: true,
             ),
             const SizedBox(height: 6),
             Text(
               AppLocalizations.of(context).emberBatteryReportHistoryWindow,
               style: Ember.caption,
+              softWrap: true,
             ),
             const SizedBox(height: 14),
             if (log == null)
@@ -842,6 +860,7 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
                       Text(
                         AppLocalizations.of(context).emberBatteryReportLoading,
                         style: Ember.caption,
+                        softWrap: true,
                       ),
                     ],
                   ),
@@ -856,6 +875,7 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
                         .emberBatteryReportNoSessionsRecordedYet),
                   ),
                   style: Ember.body,
+                  softWrap: true,
                 ),
               )
             else ...[
@@ -903,6 +923,7 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
               Text(
                 localizeEngineMessage(AppLocalizations.of(context), (s.engine)),
                 style: Ember.heading.copyWith(fontSize: Ember.fontBody),
+                softWrap: true,
               ),
               const SizedBox(height: 2),
               Text(
@@ -915,6 +936,7 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
                   )).toString(),
                 ),
                 style: Ember.body,
+                softWrap: true,
               ),
               const SizedBox(height: 2),
               Text(
@@ -937,6 +959,7 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
                             )),
                 ),
                 style: Ember.body,
+                softWrap: true,
               ),
               // Build 2205 (scans 28/29/64/66): what share
               // was actually measured, what was excluded
@@ -972,6 +995,7 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
                   ].join(' · ')),
                 ),
                 style: Ember.caption,
+                softWrap: true,
               ),
             ],
           ),

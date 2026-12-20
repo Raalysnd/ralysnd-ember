@@ -176,3 +176,11 @@
 # is named from the manifest + EngineClaim intents.
 -keep class com.qeli.** { *; }
 -keep class com.ralysnd.ember.QeliVpnService { *; }
+
+# Build 2228 (Zurvan): the JNI shim (cpp/zurvan_jni.c)
+# resolves ZurvanCore's native methods by class name
+# (Java_com_ralysnd_ember_ZurvanCore_*) — R8 must not
+# rename or shrink the owner class, and ZurvanVpnService
+# is named from the manifest + EngineClaim intents.
+-keep class com.ralysnd.ember.ZurvanCore { *; }
+-keep class com.ralysnd.ember.ZurvanVpnService { *; }

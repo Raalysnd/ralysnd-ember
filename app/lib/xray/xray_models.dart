@@ -3106,6 +3106,14 @@ class XraySettings {
   /// and connect refuses in plain words. Default OFF.
   bool qeliEnabled = false;
 
+  /// Zurvan engine (build 2228): when on, the Zurvan entry
+  /// appears in Settings and existing profiles connect
+  /// through the Zurvan Rust core (Zurvan-Core/Zurvan,
+  /// AGPL-3.0, libzurvan.so built from source in CI) as a
+  /// top-level TUN engine; off, the entry is absent and
+  /// connect refuses in plain words. Default OFF.
+  bool zurvanEnabled = false;
+
   /// Build 2095 (V2Ray journey audit #28): the core log
   /// level the builder writes ('warning' | 'info' |
   /// 'debug'); it hardcoded 'warning', so the logs page
@@ -4222,6 +4230,7 @@ class XraySettings {
     'concordUserChoice': concordUserChoice,
     'concordDefaultOnMigrated2209': concordDefaultOnMigrated2209,
     'qeliEnabled': qeliEnabled,
+    'zurvanEnabled': zurvanEnabled,
     'logLevel': logLevel,
     'fakeDns': fakeDns,
     'muxEnabled': muxEnabled,
@@ -4537,6 +4546,8 @@ class XraySettings {
     }
     // Qeli (build 2209): plain stored read, default OFF.
     s.qeliEnabled = _storedBool(j, 'qeliEnabled', s.qeliEnabled);
+    // Zurvan (build 2228): plain stored read, default OFF.
+    s.zurvanEnabled = _storedBool(j, 'zurvanEnabled', s.zurvanEnabled);
     s.logLevel = _storedStr(j, 'logLevel', s.logLevel);
     s.fakeDns = _storedBool(j, 'fakeDns', s.fakeDns);
     s.muxEnabled = _storedBool(j, 'muxEnabled', s.muxEnabled);

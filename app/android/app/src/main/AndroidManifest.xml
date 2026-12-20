@@ -383,6 +383,24 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="A VPN that carries the device's traffic through the Qeli core." />
         </service>
+        <!-- The Zurvan engine's VPN (build 2228): the
+             Zurvan-Core/Zurvan Rust core (libzurvan.so,
+             built from source in CI) drives this service's
+             TUN over its C ABI. Main process. Never up at
+             the same time as the other engines; the app
+             turns one off before another on. -->
+        <service
+            android:name=".ZurvanVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="A VPN that carries the device's traffic through the Zurvan core." />
+        </service>
         <!-- The Quick Settings tile that turns the proxy on or off. -->
         <service
             android:name=".QuickTile"

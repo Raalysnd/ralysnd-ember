@@ -84,6 +84,12 @@ class MainActivity : FlutterActivity() {
     /** The Qeli start to run once the permission is given. */
     private var pendingQeliStart: (() -> Unit)? = null
 
+    /** The same wait for the Zurvan engine's VPN permission. */
+    private var pendingZurvanOn: Result? = null
+
+    /** The Zurvan start to run once the permission is given. */
+    private var pendingZurvanStart: (() -> Unit)? = null
+
     /** The same wait for the standalone WARP session's permission. */
     private var pendingWarpOn: Result? = null
 
@@ -142,6 +148,12 @@ class MainActivity : FlutterActivity() {
         pendingQeliOn?.error("vpn_denied", "cancelled", null)
         pendingQeliOn = null
         pendingQeliStart = null
+    }
+
+    private fun cancelParkedZurvan() {
+        pendingZurvanOn?.error("vpn_denied", "cancelled", null)
+        pendingZurvanOn = null
+        pendingZurvanStart = null
     }
 
     private fun cancelParkedWarp() {
@@ -3058,6 +3070,65 @@ class MainActivity : FlutterActivity() {
                     val proto = call.argument<String>("proto") ?: "tcp"
                     inBackground(result) { qeliPing(ini, host, port, proto) }
                 }
+                // The Zurvan engine (ZurvanVpnService.kt,
+                // build 2228): the Zurvan-Core/Zurvan Rust
+                // core drives its own TUN; the config JSON
+                // (credentials inside) rides this call and
+                // the start intent only, never persisted.
+                "zurvanStart" -> {
+                    askForNotifications()
+                    val start = {
+                        ZurvanVpnService.start(
+                            this,
+                            call.argument<String>("profileId") ?: "",
+                            call.argument<String>("name") ?: "",
+                            call.argument<String>("config") ?: "",
+                            call.argument<Boolean>("killSwitch") ?: false,
+                        )
+                    }
+                    startVpnGuarded(
+                        result,
+                        needsConsent = true,
+                        park = { parkedResult, parkedStart ->
+                            pendingZurvanOn?.error("vpn_denied", "superseded", null)
+                            pendingZurvanOn = parkedResult
+                            pendingZurvanStart = parkedStart
+                        },
+                        unpark = {
+                            pendingZurvanOn = null
+                            pendingZurvanStart = null
+                        },
+                        start = start,
+                    )
+                }
+                "zurvanStop" -> {
+                    cancelParkedZurvan()
+                    inControl(result) { ZurvanVpnService.stop(this) }
+                }
+                "zurvanState" -> {
+                    result.success(
+                        mapOf(
+                            "available" to ZurvanVpnService.available(this),
+                            "running" to ZurvanVpnService.running,
+                            "connected" to (ZurvanVpnService.running &&
+                                ZurvanVpnService.phase == "connected"),
+                            "phase" to ZurvanVpnService.phase,
+                            "profileId" to ZurvanVpnService.profileId,
+                            "profileName" to ZurvanVpnService.profileName,
+                            "sinceMs" to ZurvanVpnService.startedAtMs,
+                            "up" to ZurvanVpnService.upBytes,
+                            "down" to ZurvanVpnService.downBytes,
+                            "exitIp" to ZurvanVpnService.exitIp,
+                            "exitCountry" to ZurvanVpnService.exitCountry,
+                            "ipv6Captured" to (ZurvanVpnService.running &&
+                                ZurvanVpnService.ipv6Captured),
+                            "killSwitchHeld" to ZurvanVpnService.killSwitchHeld,
+                            "coreVersion" to ZurvanVpnService.coreVersion,
+                            "error" to ZurvanVpnService.error,
+                            "logTail" to ZurvanVpnService.logTail(),
+                        ),
+                    )
+                }
                 "openVpnPickFile" -> {
                     // Build 2098 (post-2097 audit M9): a second
                     // pick no longer supersedes the first — the
@@ -4105,6 +4176,17 @@ class MainActivity : FlutterActivity() {
             val start = pendingQeliStart
             pendingQeliOn = null
             pendingQeliStart = null
+            if (resultCode == RESULT_OK) {
+                runDeferredVpnStart(pending, start)
+            } else {
+                pending.error("vpn_denied", "the VPN was not allowed", null)
+            }
+            return
+        }
+        pendingZurvanOn?.let { pending ->
+            val start = pendingZurvanStart
+            pendingZurvanOn = null
+            pendingZurvanStart = null
             if (resultCode == RESULT_OK) {
                 runDeferredVpnStart(pending, start)
             } else {

@@ -15497,4 +15497,68 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get licensesQeliSource => 'منبع: litvinovtd/qeli';
+
+  @override
+  String get emberSettingsZurvanEngine => 'موتور Zurvan';
+
+  @override
+  String get emberSettingsServesZurvanProfiles =>
+      'موتور Zurvan (Zurvan-Core/Zurvan، AGPL-3.0) را نشان می‌دهد و پروفایل‌های فعلی‌ات را با هستهٔ Rust آن وصل می‌کند. پیش‌فرض خاموش است.';
+
+  @override
+  String get zurvanTitle => 'Zurvan';
+
+  @override
+  String get zurvanAbout =>
+      'Zurvan یک هستهٔ پروکسی Rust اختیاری از ZethRise (Zurvan-Core) است. پروفایل‌های فعلی‌ات را خودش شماره‌گیری می‌کند — از جمله dialMode/Decoy222 — به‌جای هستهٔ Xray. پروفایل‌هایی که نمی‌تواند بیان کند با دلیل رد می‌شوند، هرگز بی‌صدا تغییر نمی‌کنند.';
+
+  @override
+  String get zurvanConnected => 'متصل';
+
+  @override
+  String get zurvanUnproven => 'تونل بالا آمده — ترافیک اثبات نشده';
+
+  @override
+  String get zurvanConnecting => 'در حال اتصال…';
+
+  @override
+  String get zurvanFailed => 'ناموفق';
+
+  @override
+  String get zurvanNotConnected => 'متصل نیست';
+
+  @override
+  String get zurvanKillSwitchHolding =>
+      'کیل‌سوییچ نگه داشته — ترافیک مسدود است';
+
+  @override
+  String get zurvanNoProfiles =>
+      'هنوز پروفایلی نیست. اول در صفحهٔ V2Ray پروفایل اضافه کن؛ Zurvan همان لیست را شماره‌گیری می‌کند.';
+
+  @override
+  String get zurvanConnect => 'اتصال';
+
+  @override
+  String get zurvanDisconnect => 'قطع اتصال';
+
+  @override
+  String get zurvanCoreMissing =>
+      'هستهٔ Zurvan در این بیلد نیست، پس موتور نمی‌تواند شروع شود.';
+
+  @override
+  String get zurvanDialModeCarried =>
+      'dialMode/Decoy222 به هستهٔ Zurvan منتقل می‌شود (sockopt.dial_mode).';
+
+  @override
+  String get licensesZurvanTitle => 'هستهٔ Zurvan (ZethRise / Zurvan-Core)';
+
+  @override
+  String get licensesZurvanLicense => 'GNU AGPL-3.0';
+
+  @override
+  String get licensesZurvanBody =>
+      'موتور اختیاری Zurvan هستهٔ پروکسی Rust از ZethRise (Zurvan-Core/Zurvan) است که از سورس در یک کامیت پین‌شده ساخته و از راه C ABI آن رانده می‌شود. فقط وقتی سوییچش در تنظیمات روشن باشد پروفایل‌های فعلی را شماره‌گیری می‌کند (پیش‌فرض خاموش).';
+
+  @override
+  String get licensesZurvanSource => 'سورس: Zurvan-Core/Zurvan';
 }

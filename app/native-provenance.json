@@ -29,6 +29,20 @@
       "sha256": "338aa25328d05aa5baa56ccfa4a593fd28ff2e803af79ec5fb5df34b6314aca3",
       "source": "core/ (armanlife/firefox-vpn-client Go tree, in-repo; source pin via scripts/check-native-freshness.py)",
       "toolchain": "go (core/go.mod pin), gomobile/gobind v0.0.0-20260908204917-8b95e45f8d3e, NDK 30.0.16248370, android/arm64 api24"
+    },
+    {
+      "name": "libzurvan.so",
+      "path": "app/android/app/src/main/jniLibs/arm64-v8a/libzurvan.so",
+      "sha256": "PENDING-FIRST-CI-RUN-build2228",
+      "source": "Zurvan-Core/Zurvan @ 44a95026384c6056b4799bba3542c1cc136dc688 (libzurvan_ffi.so renamed; no upstream Cargo.lock, deps float)",
+      "toolchain": "rust 1.100.0, NDK 30.0.16248370, aarch64-linux-android26, cmake/ninja (aws-lc-sys)"
+    },
+    {
+      "name": "libzurvanjni.so",
+      "path": "app/android/app/src/main/jniLibs/arm64-v8a/libzurvanjni.so",
+      "sha256": "PENDING-FIRST-CI-RUN-build2228",
+      "source": "app/android/app/src/main/cpp/zurvan_jni.c (in-tree)",
+      "toolchain": "NDK 30.0.16248370 clang, aarch64-linux-android26"
     }
   ],
   "recordedFrom": "CI run 50572783952 (build 2220, reproducible flags added; source/toolchain pins unchanged from 2219, hashes updated deliberately from the gate log)"

@@ -348,6 +348,120 @@ jobs:
             app/android/app/src/main/jniLibs/arm64-v8a/libqeli.so \
             | grep -q "Java_com_qeli_ConfigCore_nativeRequest$"
 
+      # Build 2228: the Zurvan Rust core
+      # (Zurvan-Core/Zurvan, AGPL-3.0, v0.1.0), built from
+      # source at a pinned commit like Concord/Qeli — never
+      # vendored. Upstream's Android recipe
+      # (packaging/android/build-android.sh + release.yml):
+      # cargo build -p zurvan-ffi --release --features
+      # mobile, with cmake/ninja for aws-lc-sys (rustls/
+      # quinn/russh ride aws-lc-rs) and the NDK clang as
+      # CC/CXX/linker. The cdylib artifact is
+      # libzurvan_ffi.so; it ships as libzurvan.so with a
+      # forced SONAME (the Qeli rename shape), beside
+      # Ember's JNI shim (cpp/zurvan_jni.c ->
+      # libzurvanjni.so; upstream's Kotlin binding is JNA,
+      # Ember has no JNA). No Cargo.lock exists upstream
+      # at the pinned commit, so --locked cannot run and
+      # dependency resolution floats — the recorded-hash
+      # provenance gate below is what catches the drift.
+      - name: Checkout Zurvan (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ZethRise/Zurvan
+          ref: 44a95026384c6056b4799bba3542c1cc136dc688
+          path: zurvan-src
+          fetch-depth: 1
+
+      - name: Cache cargo registry + Zurvan target dir
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: zurvan-src
+          key: zurvan-44a95026-rust1.100.0-ndk30.0.16248370
+
+      - name: Build libzurvan.so + JNI shim (arm64)
+        env:
+          # Upstream rust-toolchain.toml pins 1.99.1; the
+          # CI toolchain (1.100.0, with the Android target
+          # installed) wins so the target is present.
+          RUSTUP_TOOLCHAIN: "1.100.0"
+          SOURCE_DATE_EPOCH: "0"
+          ZERO_AR_DATE: "1"
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
+          CC_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
+          CXX_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++
+          AR_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
+          RANLIB_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib
+          BINDGEN_EXTRA_CLANG_ARGS: --target=aarch64-linux-android26 --sysroot=${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/sysroot
+          ANDROID_ABI: arm64-v8a
+          ANDROID_PLATFORM: android-26
+        run: |
+          set -eu
+          test "$(git -C zurvan-src rev-parse HEAD)" = "44a95026384c6056b4799bba3542c1cc136dc688"
+          # aws-lc-sys cross-build needs cmake + ninja
+          # (upstream release.yml apt-installs both) and a
+          # Go toolchain; the runner image carries Go, the
+          # rest is ensured here, never assumed.
+          if ! command -v cmake >/dev/null || ! command -v ninja >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y cmake ninja-build
+          fi
+          command -v go
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libzurvan.so -C link-arg=-Wl,--build-id=none --remap-path-prefix=$GITHUB_WORKSPACE=/build"
+          cargo build --release \
+            --manifest-path zurvan-src/Cargo.toml \
+            --target aarch64-linux-android \
+            -p zurvan-ffi --features mobile
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          SRC=zurvan-src/target/aarch64-linux-android/release/libzurvan_ffi.so
+          "$NDK_BIN/llvm-strip" --strip-unneeded "$SRC"
+          install -D -m 0644 "$SRC" \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvan.so
+          "$NDK_BIN/aarch64-linux-android26-clang" -shared -fPIC -O2 \
+            -Wl,-z,max-page-size=16384 \
+            -Wl,--build-id=none \
+            -ffile-prefix-map="$GITHUB_WORKSPACE=/build" \
+            -Wdate-time \
+            -Wl,-soname,libzurvanjni.so \
+            -I"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" \
+            app/android/app/src/main/cpp/zurvan_jni.c \
+            -Lapp/android/app/src/main/jniLibs/arm64-v8a -lzurvan \
+            -o app/android/app/src/main/jniLibs/arm64-v8a/libzurvanjni.so
+          "$NDK_BIN/llvm-strip" --strip-unneeded \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvanjni.so
+          sha256sum app/android/app/src/main/jniLibs/arm64-v8a/libzurvan.so \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvanjni.so
+          for lib in libzurvan.so libzurvanjni.so; do
+            echo "== $lib dynamic section =="
+            "$NDK_BIN/llvm-readelf" -d \
+              "app/android/app/src/main/jniLibs/arm64-v8a/$lib" \
+              | grep -E "SONAME|NEEDED" || true
+          done
+          "$NDK_BIN/llvm-readelf" -d \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvan.so \
+            | grep -q "Library soname: \[libzurvan.so\]"
+          "$NDK_BIN/llvm-readelf" -d \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvanjni.so \
+            | grep -q "Library soname: \[libzurvanjni.so\]"
+          "$NDK_BIN/llvm-readelf" -d \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvanjni.so \
+            | grep -q "Shared library: \[libzurvan.so\]"
+          "$NDK_BIN/llvm-nm" -D \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvan.so \
+            | grep -q " zurvan_start_live$"
+          "$NDK_BIN/llvm-nm" -D \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvan.so \
+            | grep -q " zurvan_attach_tun_fd$"
+          "$NDK_BIN/llvm-nm" -D \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvan.so \
+            | grep -q " zurvan_set_protect_path$"
+          "$NDK_BIN/llvm-nm" -D \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvan.so \
+            | grep -q " zurvan_query_stats$"
+          "$NDK_BIN/llvm-nm" -D \
+            app/android/app/src/main/jniLibs/arm64-v8a/libzurvanjni.so \
+            | grep -q "Java_com_ralysnd_ember_ZurvanCore_nativeStartLive$"
+
       # Build 2198 (audit H5): Lantern bridge dex rebuilt
       # from LanternEngine.java on every CI build (was a
       # manual rebuild — source edits silently never
@@ -416,7 +530,8 @@ jobs:
 
       # Build 2220 (rescan 2219 Low D1): recorded-hash
       # provenance gate for every CI-built native
-      # library (libconcord/libconcordjni/libqeli and
+      # library (libconcord/libconcordjni/libqeli/
+      # libzurvan/libzurvanjni and
       # core.aar's libgojni) — verified against
       # app/native-provenance.json, not against another
       # CI-built copy. A mismatch fails here; updating

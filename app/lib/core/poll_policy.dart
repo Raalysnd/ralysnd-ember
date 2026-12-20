@@ -191,3 +191,53 @@ bool batteryLogRetryAllowed({
 /// in both states (failure detection is not stretched).
 Duration xrayReproofPeriod({required bool foreground}) =>
     foreground ? const Duration(minutes: 10) : const Duration(minutes: 30);
+
+/// Build 2228 (battery): how many consecutive foreground
+/// poll ticks with flat byte counters mark a settled
+/// session idle enough to stretch. At the 2 s base
+/// cadence that is ~6 s of no traffic either way.
+const int settledIdleTicksToStretch = 3;
+
+/// Build 2228 (battery): the effective poll period for a
+/// SETTLED V2Ray/Lantern session (connected and proven,
+/// no connect/switch/lab in flight — the callers judge
+/// settled, this stays pure). Traffic-aware, foreground
+/// only:
+///
+/// - backgrounded: the 30 s heartbeat, unchanged;
+/// - not settled (connecting, unproven, switching): the
+///   live 2 s cadence, unchanged — connect and proof
+///   detection never slow down;
+/// - settled with traffic moving (or only briefly flat):
+///   2 s, unchanged — live rates and the watchdog /
+///   adaptive-probe tick counts keep their wall-clock
+///   meaning exactly while the tunnel is in use;
+/// - settled and idle for [settledIdleTicksToStretch]
+///   consecutive ticks: 5 s. The rates being displayed
+///   are zero either way; what is saved is the sample
+///   read itself (channel round-trip, and for Lantern
+///   the state-file read + JSON parse incl. the server
+///   list string) plus the tick's supervision checks,
+///   ~1,800 -> ~720 executions/hour foreground-idle.
+///   The stated tradeoff: a drop of an idle foreground
+///   session is noticed up to ~3 s later than before
+///   (5 s worst case instead of 2 s), and tick-counted
+///   supervision (the adaptive probe's every-N-ticks)
+///   stretches in wall time while — and only while —
+///   the tunnel carries nothing. The first tick that
+///   sees counters move resets the idle count and the
+///   2 s cadence resumes at once. Counters are
+///   cumulative, so no totals are lost by reading less
+///   often, and the stats/reproof cadences above are
+///   untouched.
+Duration settledSessionPollPeriod({
+  required bool foreground,
+  required bool settled,
+  required int idleTicks,
+}) {
+  if (!foreground) return const Duration(seconds: 30);
+  if (!settled) return const Duration(seconds: 2);
+  return idleTicks >= settledIdleTicksToStretch
+      ? const Duration(seconds: 5)
+      : const Duration(seconds: 2);
+}
