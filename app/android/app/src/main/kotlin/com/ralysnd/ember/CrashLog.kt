@@ -149,6 +149,45 @@ object CrashLog {
      */
     fun scrub(text: String): String {
         var out = text
+        // Build 2223 (rescan 2222 Low C6): the private-
+        // key BLOCK rule — Kotlin had none, so a key
+        // block in a crash message rode crash.log
+        // whole. Lowercase and PGP BLOCK forms too;
+        // unterminated redacts to the end (fail
+        // closed). Dart mirror.
+        out = out.replace(
+            Regex(
+                "-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----[\\s\\S]*?" +
+                    "-----END [^-]*PRIVATE KEY(?: BLOCK)?-----",
+                RegexOption.IGNORE_CASE,
+            ),
+            "<redacted-key>",
+        )
+        out = out.replace(
+            Regex(
+                "-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----[\\s\\S]*$",
+                RegexOption.IGNORE_CASE,
+            ),
+            "<redacted-key>",
+        )
+        // Build 2223 (rescan 2222 Medium C2): multi-
+        // word mnemonic value — whole rest of line.
+        // Dart mirror.
+        out = out.replace(
+            Regex(
+                "\\b([A-Za-z0-9_-]*?(?:mnemonic(?:[\\s_-]?(?:phrase|words))?|" +
+                    "seed[\\s_-]?(?:phrase|words)|recovery[\\s_-]?(?:phrase|words)|" +
+                    "backup[\\s_-]?phrase))" +
+                    "(\\s*(?:[:=：]|[-—–])\\s*|\\s+(?:is\\s+)?)" +
+                    "(?![\"'\\[{])" +
+                    "(?!required\\b|missing\\b|empty\\b|none\\b|failed\\b|error\\b|" +
+                    "invalid\\b|expired\\b|field\\b|input\\b|prompt\\b|dialog\\b|" +
+                    "screen\\b|page\\b|settings\\b|setup\\b|check\\b|verification\\b|" +
+                    "reset\\b|recovery\\b|change\\b|update\\b|is\\b|the\\b|a\\b|an\\b|phrase\\b|words\\b)" +
+                    "[^\\n}\\]]+",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted>" }
         out = out.replace(Regex("[a-zA-Z][a-zA-Z0-9+.-]*://\\S+"), "<redacted-url>")
         out = out.replace(
             Regex("\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b"),
@@ -197,6 +236,13 @@ object CrashLog {
                 // preshared / authStr / access-
                 // security-backup-recovery-oneTime
                 // code — Dart mirror.
+                // Build 2223 (Medium C1): new stems —
+                // Dart mirror.
+                "mnemonic[\\s_-]?(?:phrase|words)|seed[\\s_-]?words|" +
+                "recovery[\\s_-]?words|auth[\\s_-]?string|credentials|" +
+                "pass[_-]words|secret[\\s_-]?answer|mfa[\\s_-]?code|" +
+                "two[\\s_-]?factor[\\s_-]?code|verification[\\s_-]?code|" +
+                "reset[\\s_-]?code|security[\\s_-]?answer|" +
                 "mnemonic|recovery[\\s_-]?phrase|backup[\\s_-]?phrase|" +
                 "seed[\\s_-]?phrase|pre[\\s_-]?shared|auth[\\s_-]?str|" +
                 "access[\\s_-]?code|security[\\s_-]?code|backup[\\s_-]?code|" +
@@ -209,9 +255,10 @@ object CrashLog {
                 // it too, indexes chain/quote — Dart mirror.
                 // Build 2222 (Low C1): digit suffix —
                 // Dart mirror.
-                "\\d*(?:[_-]?(?:id|hash|code|value|material))*\\d*"
+                // Build 2223 (Low C1): password_2 tail.
+                "(?:[_-]?\\d+)?(?:[_-]?(?:id|hash|code|value|material))*(?:[_-]?\\d+)?"
         val secretKeyword =
-            "(?:authorization\\d*(?:[_-]?(?:id|hash|code|value|material))*\\d*|" +
+            "(?:authorization(?:[_-]?\\d+)?(?:[_-]?(?:id|hash|code|value|material))*(?:[_-]?\\d+)?|" +
                 "(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?" +
                 secretSuffix + ")"
         // Build 2219 (rescan 2218 Low C2/C3): indexed
@@ -240,7 +287,8 @@ object CrashLog {
         // the *token* / _token_ / <token> closers —
         // Dart mirror.
         val keywordThenSep =
-            "(?:[`)\\]}*_>]*\\s*[,;/|#@]\\s*|[`)\\]}*_>]*\\s*->\\s*|" +
+            // Build 2223 (Low C2): ~+%&^$!? separators.
+            "(?:[`)\\]}*_>]*\\s*[,;/|#@~+%&^$!?]\\s*|[`)\\]}*_>]*\\s*->\\s*|" +
                 "[`)\\]}*_>]*\\s*[-—–]\\s*|[`)\\]}*_>]*\\s*：\\s*|" +
                 "[`)\\]}*_>]*\\.\\s+|[`)\\]}*_>]*\\s+\\(\\s*|" +
                 "[`)\\]}*_>]*\\s+(?:is\\s+)?)"
@@ -255,6 +303,27 @@ object CrashLog {
                 "\\[(?:$quotedString|[^\\]])*\\])*\\]|" +
                 "\\{(?:$quotedString|[^{}]|" +
                 "\\{(?:$quotedString|[^}])*\\})*\\})"
+        // Build 2223 (Medium C1): passWords camel,
+        // case-sensitive — Dart mirror.
+        out = out.replace(
+            Regex(
+                "\\b([A-Za-z0-9_-]*?passWords(?:[_-]?\\d+)?)" +
+                    "(\\s*[\"']?\\s*[:=：]\\s*[\"']?|\\s+(?:is\\s+)?)" +
+                    "[\"']?([^\\s,}\\]\"']+)[\"']?",
+            ),
+        ) { m ->
+            val prose = setOf(
+                "required", "missing", "empty", "none", "failed", "error",
+                "invalid", "expired", "field", "input", "prompt", "dialog",
+                "screen", "page", "settings", "setup", "check", "reset",
+                "recovery", "change", "update", "is", "the",
+            )
+            if (m.groupValues[3].lowercase() in prose) {
+                m.value
+            } else {
+                "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted>"
+            }
+        }
         out = out.replace(
             Regex(
                 "(['\"])($secretKeyword$indexSegment*)\\1(\\s*:\\s*)" +
@@ -295,7 +364,7 @@ object CrashLog {
         // whole value, the Dart scrub's shape.
         out = out.replace(
             Regex(
-                "\\b(headers(?:\\[\\s*['\"]?|\\.\\s*['\"]?)(?:authorization|set-cookie|cookie)['\"]?\\s*\\]?$indexSegment*)" +
+                "\\b(headers(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json)?(?:\\[\\s*['\"]?|\\.\\s*['\"]?)(?:authorization|set-cookie|cookie)['\"]?\\s*\\]?$indexSegment*)" +
                     "(\\s*[:=：]\\s*)" +
                     "(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^\\n}\\]]+)",
                 RegexOption.IGNORE_CASE,
@@ -305,7 +374,7 @@ object CrashLog {
         // Dart mirror, single value.
         out = out.replace(
             Regex(
-                "\\b(headers(?:\\[\\s*['\"]?|\\.\\s*['\"]?)$secretKeyword['\"]?\\s*\\]?$indexSegment*)" +
+                "\\b(headers(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json)?(?:\\[\\s*['\"]?|\\.\\s*['\"]?)$secretKeyword['\"]?\\s*\\]?$indexSegment*)" +
                     "(\\s*[:=：]\\s*)" +
                     "(?:$bracketValue|\"[^\"\\n]*\"|'[^'\\n]*'|[^\\s,}\\]]+)",
                 RegexOption.IGNORE_CASE,
@@ -374,7 +443,7 @@ object CrashLog {
             if (labels.size == 2 &&
                 (labels[0] == "headers" ||
                     (labels[1] in setOf("value", "id", "hash", "code", "material") &&
-                        Regex("(?:password|passwd|passphrase|passcode|credential|cred|login|bearer|basic|signature|seed|otp|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user|mnemonic|seedphrase|recoveryphrase|backupphrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode)$")
+                        Regex("(?:password|passwd|passphrase|passcode|credential|cred|login|bearer|basic|signature|seed|otp|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user|mnemonic|mnemonicphrase|mnemonicwords|seedphrase|seedwords|recoveryphrase|recoverywords|backupphrase|preshared|authstr|authstring|accesscode|securitycode|backupcode|recoverycode|onetimecode|credentials|passwords|secretanswer|mfacode|twofactorcode|verificationcode|resetcode|securityanswer)$")
                             .containsMatchIn(labels[0])))
             ) {
                 m.value
@@ -409,7 +478,7 @@ object CrashLog {
                 // relay-2, relay (x), relay [x], relay
                 // -> x, relay->x — Dart mirror.
                 "\\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?(?:[-_#]?\\d+|\\s*[\\[(]\\s*\\d+\\s*[\\])])?|->|→)" +
-                    "(\\s*(?:=+\\s*>\\s*|:=\\s*|[:=：]\\s*|->\\s*|→\\s*|[-—–]\\s*|[/|#@]\\s*)|\\s+#\\s*\\d+\\s*(?:=+\\s*>\\s*|:=\\s*|[:=：]\\s*|->\\s*|[-—–]\\s*|[/|#@]\\s*)?|\\s*#\\s*\\d+\\s*(?:=+\\s*>\\s*|:=\\s*|[:=：]\\s*|->\\s*|[-—–]\\s*|[/|#@]\\s*)?|\\s+\\d+\\s*[:=：]\\s*|\\s+\\d+\\s+|\\s+)((?:['\"`(\\[]\\s*)?)" +
+                    "(\\s*(?:=+\\s*>\\s*|:=\\s*|[:=：]\\s*|->\\s*|→\\s*|[-—–]\\s*|[/|#@~+%&^$!?]\\s*)|\\s+#\\s*\\d+\\s*(?:=+\\s*>\\s*|:=\\s*|[:=：]\\s*|->\\s*|[-—–]\\s*|[/|#@~+%&^$!?]\\s*)?|\\s*#\\s*\\d+\\s*(?:=+\\s*>\\s*|:=\\s*|[:=：]\\s*|->\\s*|[-—–]\\s*|[/|#@~+%&^$!?]\\s*)?|\\s+\\d+\\s*[:=：]\\s*|\\s+\\d+\\s+|\\s+)((?:['\"`(\\[]\\s*)?)" +
                     "(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over)\\b)" +
                     "([a-zA-Z][a-zA-Z0-9_-]*)(['\")`\\]]?)",
                 RegexOption.IGNORE_CASE,

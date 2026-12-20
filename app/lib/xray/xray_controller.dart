@@ -4927,6 +4927,8 @@ class XrayController extends ChangeNotifier {
             damagedIds: _damagedSubscriptionIds,
             damagedEntries: _damagedSubscriptionEntries,
           );
+          // Build 2223 (Low C5): load-trim retention.
+          _retainTrimmedTombstones(subscriptions);
           _storeGeneration++;
           if (doc['settings'] is Map) {
             settings = XraySettings.fromJson(
@@ -6390,6 +6392,35 @@ class XrayController extends ChangeNotifier {
   /// the scrub survives a restart; capped so a bulk
   /// delete cannot grow it without bound; Clear-logs
   /// drops it with the journal it protects.
+  /// Build 2223 (rescan 2222 Low C5): retain what
+  /// the load cap-trim dropped from each
+  /// subscription's tombstones — key components,
+  /// identifiers, secrets, TUIC method and
+  /// unknown/nested values, exactly like a
+  /// cap-trimmed delete — then clear the transient
+  /// lists so they never re-retain or serialize.
+  void _retainTrimmedTombstones(List<Subscription> subs) {
+    for (final sub in subs) {
+      if (sub.trimmedTombstoneKeys.isEmpty &&
+          sub.trimmedTombstoneData.isEmpty) {
+        continue;
+      }
+      for (final k in sub.trimmedTombstoneKeys) {
+        _retainDeletedScrubValues(tombstoneKeyComponents(k));
+      }
+      for (final entry in sub.trimmedTombstoneData) {
+        _retainDeletedScrubValues([
+          ...diagnosticProfileIdentifiers(entry),
+          ...diagnosticSecretsFromFields(entry, profileSecretFields),
+          ...diagnosticTuicMethod(entry),
+          ...diagnosticDamagedSecrets(entry),
+        ]);
+      }
+      sub.trimmedTombstoneKeys = [];
+      sub.trimmedTombstoneData = [];
+    }
+  }
+
   final Map<String, int> _deletedScrubValues = {};
   static const int _deletedScrubRetentionMs = 7 * 24 * 60 * 60 * 1000;
   static const int _deletedScrubCap = 2000;
@@ -10425,6 +10456,8 @@ class XrayController extends ChangeNotifier {
     _storeShapeComplete = doc['subscriptions'] is List;
     profiles = newProfiles;
     subscriptions = newSubscriptions;
+    // Build 2223 (Low C5): restore-trim retention.
+    _retainTrimmedTombstones(subscriptions);
     // Build 2218 (Medium C): the restore's damaged
     // entries own their blobs too, and the replacement
     // moves the generation under any running sweep.

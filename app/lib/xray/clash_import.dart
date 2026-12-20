@@ -196,9 +196,22 @@ String _clashEch(Map<String, dynamic> e) {
   if (ech is Map) {
     final m = ech.cast<String, dynamic>();
     if (m['enable'] == false) return '';
-    return _s(m, 'config');
+    final config = _s(m, 'config');
+    if (config.isNotEmpty) return config;
+    // Build 2223 (Low A6): an empty config falls
+    // through to the flat alias spellings.
   }
-  return '';
+  final flat = _s(e, 'echConfigList');
+  return flat.isNotEmpty ? flat : _s(e, 'ech');
+}
+
+/// Build 2223 (rescan 2222 Low A4): the SNI under
+/// either spelling — vless/vmess read only
+/// servername, hy2/tuic only sni, so a panel using
+/// the other name imported with no SNI.
+String _clashSni(Map<String, dynamic> e) {
+  final sni = _s(e, 'sni');
+  return sni.isNotEmpty ? sni : _s(e, 'servername');
 }
 
 /// One Clash proxy entry → a profile, or null when the
@@ -253,7 +266,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.aid = _i(e, 'alterId');
       p.scy = _s(e, 'cipher');
       if (e['tls'] == true) p.security = 'tls';
-      p.sni = _s(e, 'servername');
+      p.sni = _clashSni(e);
       p.alpn = _joinList(e['alpn']);
       p.echConfigList = _clashEch(e);
       _applyClashTransport(p, e);
@@ -271,7 +284,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       } else if (e['tls'] == true) {
         p.security = 'tls';
       }
-      p.sni = _s(e, 'servername');
+      p.sni = _clashSni(e);
       p.alpn = _joinList(e['alpn']);
       p.echConfigList = _clashEch(e);
       _applyClashTransport(p, e);
@@ -296,7 +309,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       // Build 2095 (audit 3.4): the hopping port list is
       // carried like the link route's mport.
       p.hyMport = _joinList(e['ports']);
-      p.sni = _s(e, 'sni');
+      p.sni = _clashSni(e);
       p.alpn = _joinList(e['alpn']);
       // Build 2198: mihomo's fingerprint on a hy2 entry
       // is the certificate pin (SHA-256), not a uTLS
@@ -311,7 +324,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.method = _c(e, 'password');
       p.congestionControl = _s(e, 'congestion-controller');
       p.udpRelayMode = _s(e, 'udp-relay-mode');
-      p.sni = _s(e, 'sni');
+      p.sni = _clashSni(e);
       p.alpn = _joinList(e['alpn']);
       // Build 2198: the TUIC extras mihomo entries carry.
       p.disableSni = e['disable-sni'] == true;
@@ -328,6 +341,39 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.secretKey = _c(e, 'private-key');
       p.peerPublicKey = _s(e, 'public-key');
       p.preSharedKey = _c(e, 'pre-shared-key');
+      // Build 2223 (rescan 2222 Low A5): mihomo's
+      // peers[] shape — server/port/public-key/
+      // pre-shared-key/allowed-ips/keepalive ride
+      // the peer entry, not the top level, so such
+      // an entry imported serverless and skipped.
+      // The first usable peer is the profile's peer
+      // (the model carries one); top-level fields
+      // win where both spellings ride.
+      Map<String, dynamic>? wgPeer;
+      final peersRaw = e['peers'];
+      if (peersRaw is List) {
+        for (final raw in peersRaw) {
+          if (raw is Map) {
+            final m = raw.cast<String, dynamic>();
+            if (_s(m, 'server').isNotEmpty) {
+              wgPeer = m;
+              break;
+            }
+          }
+        }
+      }
+      if (wgPeer != null) {
+        if (p.address.isEmpty) p.address = _s(wgPeer, 'server');
+        if (p.port < 1 || p.port > 65535) {
+          p.port = _i(wgPeer, 'port');
+        }
+        if (p.peerPublicKey.isEmpty) {
+          p.peerPublicKey = _s(wgPeer, 'public-key');
+        }
+        if (p.preSharedKey.isEmpty) {
+          p.preSharedKey = _c(wgPeer, 'pre-shared-key');
+        }
+      }
       final ip = _s(e, 'ip');
       final ipv6 = _s(e, 'ipv6');
       p.localAddress = [ip, ipv6].where((x) => x.isNotEmpty).join(',');
@@ -341,7 +387,23 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       // silently became a FULL tunnel (the empty list
       // maps to 0.0.0.0/0 + ::/0 in the builder).
       p.keepAlive = _i(e, 'persistent-keepalive', _i(e, 'keepalive'));
+      if (p.keepAlive == 0 && wgPeer != null) {
+        p.keepAlive = _i(
+          wgPeer,
+          'persistent-keepalive',
+          _i(wgPeer, 'keepalive'),
+        );
+      }
       p.wgAllowedIPs = _joinList(e['allowed-ips']);
+      if (p.wgAllowedIPs.isEmpty && wgPeer != null) {
+        p.wgAllowedIPs = _joinList(wgPeer['allowed-ips']);
+      }
+      if (p.reserved.isEmpty && wgPeer != null) {
+        final peerReserved = wgPeer['reserved'];
+        if (peerReserved is List) {
+          p.reserved = peerReserved.map((x) => x.toString()).join(',');
+        }
+      }
       final dns = e['dns'];
       if (dns is List) {
         p.wgDns = dns.map((x) => x.toString()).join(',');
@@ -438,27 +500,25 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       }
       return p;
     case 'socks5':
-      final p = base(Protocol.socks);
+    case 'http':
+      // Build 2223 (rescan 2222 Low A4): socks/http
+      // read the whole TLS/transport set every other
+      // type reads — alpn, ech-opts and the
+      // network/ws-opts/grpc-opts transport — a
+      // ws-fronted TLS proxy imported as plain tcp
+      // with no ALPN/ECH.
+      final p = base(type == 'http' ? Protocol.http : Protocol.socks);
       p.username = _c(e, 'username');
       p.uuidOrPassword = _c(e, 'password');
       if (e['tls'] == true) {
         p.security = 'tls';
         // Build 2222 (rescan 2221 Low A5): the
-        // servername alias every other TLS type
-        // reads — a panel spelling it that way
-        // imported with no SNI and failed the TLS
-        // handshake against its own proxy.
-        p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
+        // servername alias (see _clashSni).
+        p.sni = _clashSni(e);
+        p.alpn = _joinList(e['alpn']);
+        p.echConfigList = _clashEch(e);
       }
-      return p;
-    case 'http':
-      final p = base(Protocol.http);
-      p.username = _c(e, 'username');
-      p.uuidOrPassword = _c(e, 'password');
-      if (e['tls'] == true) {
-        p.security = 'tls';
-        p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
-      }
+      _applyClashTransport(p, e);
       return p;
     default:
       return null;
@@ -471,12 +531,27 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
 Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   final p = _clashEntryRaw(e, id);
   if (p == null) return null;
+  // Build 2223 (rescan 2222 Low A2): an entry whose
+  // port is absent/invalid (abc / 0 / 99999) skips —
+  // the sanitizer manufactured 443 and the profile
+  // dialled a server the document never named. The
+  // Mieru port-range first port and the WG peers[]
+  // port already landed in p.port above; what is
+  // still invalid here has no real port at all.
+  if (p.port < 1 || p.port > 65535) return null;
   // client-fingerprint is set by panels for every TLS
   // type; the raw mapping never read it, so every
   // Clash-imported TLS profile fell back to the core
   // default where the panel intended a pinned one.
   final fp = _s(e, 'client-fingerprint');
   if (fp.isNotEmpty) p.fingerprint = fp;
+  // Build 2223 (Low A9): cipher suites cross-type
+  // like the fingerprint — a hy2/socks/http entry
+  // carrying cs dropped it whole.
+  final cs = _s(e, 'cipher-suites').isNotEmpty
+      ? _s(e, 'cipher-suites')
+      : _s(e, 'cs');
+  if (cs.isNotEmpty) p.cipherSuites = cs;
   // Build 2210: dialMode exact text (Decoy222.<domain> /
   // oob.0 / ttl.10), under the camelCase name the link
   // and config-JSON routes use and the hyphenated Clash
@@ -485,9 +560,13 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // rule) — a trimmed value is a different mode. Cross-
   // type like client-fingerprint: every entry type keeps
   // it, not only the stream types.
-  final rawDialMode = e['dialMode'] ?? e['dial-mode'];
-  if (rawDialMode is String && rawDialMode.isNotEmpty) {
-    p.dialMode = rawDialMode;
+  // Build 2223 (Low A6): an EMPTY canonical falls
+  // through to the alias spelling.
+  for (final rawDialMode in [e['dialMode'], e['dial-mode']]) {
+    if (rawDialMode is String && rawDialMode.isNotEmpty) {
+      p.dialMode = rawDialMode;
+      break;
+    }
   }
   // Build 2217 (rescan 2216 Low A2): fm / finalMask /
   // final-mask import cross-type like dialMode — a Clash
@@ -495,11 +574,18 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // YAML shape) dropped it whole, so the imported node
   // dialled unmasked. A map/list re-encodes to the JSON
   // text the model field carries everywhere else.
-  final rawFm = e['fm'] ?? e['finalMask'] ?? e['final-mask'];
-  if (rawFm is String && rawFm.isNotEmpty) {
-    p.finalMask = rawFm;
-  } else if (rawFm is Map || rawFm is List) {
-    p.finalMask = jsonEncode(rawFm);
+  // Build 2223 (Low A6): empty fm falls through to
+  // finalMask / final-mask (string or YAML shape).
+  for (final rawFm in [e['fm'], e['finalMask'], e['final-mask']]) {
+    if (rawFm is String && rawFm.isNotEmpty) {
+      p.finalMask = rawFm;
+      break;
+    }
+    if ((rawFm is Map && rawFm.isNotEmpty) ||
+        (rawFm is List && rawFm.isNotEmpty)) {
+      p.finalMask = jsonEncode(rawFm);
+      break;
+    }
   }
   // Build 2198 (2197 audit, Clash field loss):
   // skip-cert-verify is set by panels for every TLS

@@ -409,10 +409,13 @@ void main() {
 
     test('B3 WARP reset mounted guard after confirm', () {
       final warp = _src('ui/ember/warp_settings_page.dart');
-      final reset = warp.substring(warp.indexOf('if (!confirmed) return;'));
+      // Build 2223 (Low B3): the busy slot claims
+      // before the dialog; the mounted guard rides
+      // the confirm check itself.
+      expect(warp, contains('if (!confirmed || !mounted) return;'));
       expect(
-        reset.indexOf('if (!mounted) return;'),
-        lessThan(reset.indexOf('setState(() => _resetting = true)')),
+        warp.indexOf('setState(() => _resetting = true)'),
+        lessThan(warp.indexOf('showEmberConfirm')),
       );
     });
   });
@@ -603,11 +606,11 @@ void main() {
     });
   });
 
-  test('pubspec is 2.2.0+2222', () {
+  test('pubspec is 2.2.0+2223', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2222'),
+      contains('version: 2.2.0+2223'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2222'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2223'"));
   });
 }

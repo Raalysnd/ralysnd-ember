@@ -866,7 +866,11 @@ Map<String, dynamic>? buildOutbound(
       return out;
     case Protocol.hysteria2:
       out['protocol'] = 'hysteria';
-      out['settings'] = {'version': 2, 'address': unbracketedHost(p.address), 'port': p.port};
+      out['settings'] = {
+        'version': 2,
+        'address': unbracketedHost(p.address),
+        'port': p.port,
+      };
       // The TLS tricks that apply to a QUIC handshake (build
       // 2033): the mixed-case server name — the same Dart-side
       // reshaping applyAntiFilter does for TCP TLS profiles
@@ -874,7 +878,11 @@ Map<String, dynamic>? buildOutbound(
       // applied here) — and ECH: the core's TLS stack consumes
       // echConfigList generically, the hysteria dialer included
       // (verified in the bundled fork's source).
-      final hy2Sni = p.sni.isEmpty ? p.address : p.sni;
+      // Build 2223 (rescan 2222 Low A8): the SNI is
+      // unbracketed like every other serverName —
+      // a bracketed stored address/SNI rode into
+      // the TLS handshake verbatim and failed it.
+      final hy2Sni = unbracketedHost(p.sni.isEmpty ? p.address : p.sni);
       // The certificate pin (build 2053, audit F-H5): the core's
       // TLSConfig has exactly one pin field,
       // `pinnedPeerCertSha256` (infra/conf/transport_security.go)
@@ -905,9 +913,25 @@ Map<String, dynamic>? buildOutbound(
           // as the TLS branch above does — Hy2 ignored it.
           if (p.allowInsecure && hyPin.isEmpty)
             'verifyPeerCertByName': p.verifyPeerCertByName.isNotEmpty
-                ? p.verifyPeerCertByName
+                ? unbracketedHost(p.verifyPeerCertByName)
                 : hy2Sni,
-          'alpn': ['h3'],
+          // Build 2223 (rescan 2222 Low A9): the
+          // profile's own ALPN / uTLS fingerprint /
+          // cipher suites ride the Hy2 TLS settings
+          // like every other TLS branch — ALPN was
+          // hard-coded h3 and fp/cs dropped whole,
+          // so an imported shaping never applied.
+          'alpn': () {
+            final alpn = p.alpn
+                .split(',')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
+            return alpn.isEmpty ? ['h3'] : alpn;
+          }(),
+          if (p.fingerprint.isNotEmpty && !isValidTlsCertPin(p.fingerprint))
+            'fingerprint': p.fingerprint,
+          if (p.cipherSuites.isNotEmpty) 'cipherSuites': p.cipherSuites,
           if (hyPin.isNotEmpty) 'pinnedPeerCertSha256': hyPin,
           if (p.echConfigList.isNotEmpty) 'echConfigList': p.echConfigList,
         },
@@ -1114,9 +1138,7 @@ Map<String, dynamic>? buildOutbound(
           preserveGrpcPath: s.grpcPathPreservationEnabled,
         );
       } else {
-        final socksStream = <String, dynamic>{
-          'sockopt': _dialModeSockopt(p),
-        };
+        final socksStream = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
         // Build 2214 (Medium A): profile finalMask merges in.
         mergeProfileFinalMask(socksStream, p);
         out['streamSettings'] = socksStream;

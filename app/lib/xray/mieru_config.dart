@@ -42,8 +42,13 @@ String? mieruConfigError(Profile p) {
     return 'This Mieru config has transport "${p.network}"; '
         'the client speaks tcp or udp.';
   }
-  if (p.username.isEmpty) return 'This Mieru config has no username.';
-  if (p.uuidOrPassword.isEmpty) return 'This Mieru config has no password.';
+  // Build 2223 (Low A7): whitespace-only is empty.
+  if (p.username.trim().isEmpty) {
+    return 'This Mieru config has no username.';
+  }
+  if (p.uuidOrPassword.trim().isEmpty) {
+    return 'This Mieru config has no password.';
+  }
   return null;
 }
 
@@ -83,7 +88,9 @@ Map<String, dynamic> buildMieruConfig(
   final isIp =
       RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(address) ||
       address.contains(':');
-  final transport = p.network.toLowerCase() == 'udp' ? 'UDP' : 'TCP';
+  // Build 2223 (Low A7): ' UDP ' trims before the
+  // fold — untrimmed it silently became TCP.
+  final transport = p.network.trim().toLowerCase() == 'udp' ? 'UDP' : 'TCP';
   return {
     'profiles': [
       {

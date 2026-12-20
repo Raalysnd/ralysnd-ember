@@ -385,6 +385,67 @@ Map<String, dynamic> mergeTombstoneProfileData(
   return out;
 }
 
+/// Build 2223 (rescan 2222 Low C5): the tombstone
+/// cap — one number for the delete path and the
+/// load trim.
+const tombstoneCap = 500;
+
+/// Build 2223 (rescan 2222 Low C4): merge two
+/// tombstone ENTRIES of any shape. A legacy twin
+/// that is not a Map (a string/list tombstone) and
+/// its hashed Map twin used to lose one side whole
+/// (deep scrub kept the first non-empty, extract
+/// kept the second, fromJson skipped the non-Map).
+/// Both sides survive: maps merge, a non-Map rides
+/// under __nonMapTombstone__, two distinct non-Maps
+/// keep both under __dup__.
+Object? mergeTombstoneEntry(Object? a, Object? b, {bool vault = false}) {
+  if (a == b) return a;
+  if (!_deepNonEmpty(a)) return b;
+  if (!_deepNonEmpty(b)) return a;
+  if (a is Map && b is Map) {
+    return vault
+        ? mergeDamagedVaultBlobs(
+            a.cast<String, Object?>(),
+            b.cast<String, Object?>(),
+          )
+        : mergeTombstoneProfileData(
+            a.cast<String, dynamic>(),
+            b.cast<String, dynamic>(),
+          );
+  }
+  if (a is Map) {
+    return {
+      ...a.cast<String, dynamic>(),
+      '__nonMapTombstone__': mergeTombstoneEntry(
+        a['__nonMapTombstone__'],
+        b,
+        vault: vault,
+      ),
+    };
+  }
+  if (b is Map) {
+    return {
+      ...b.cast<String, dynamic>(),
+      '__nonMapTombstone__': mergeTombstoneEntry(
+        a,
+        b['__nonMapTombstone__'],
+        vault: vault,
+      ),
+    };
+  }
+  List<Object?> dupOf(Object? v) =>
+      v is Map && v['__dup__'] is List ? (v['__dup__'] as List) : [v];
+  final prior = dupOf(a);
+  return {
+    '__dup__': [
+      ...prior,
+      for (final v in dupOf(b))
+        if (!prior.contains(v)) v,
+    ],
+  };
+}
+
 Object? _firstScalar(Object? v) {
   if (v is Map && v['__dup__'] is List) {
     final list = v['__dup__'] as List;
@@ -612,7 +673,14 @@ bool _isHeaderContainerKey(String key) {
   // headerx carried credential values past the
   // exact-suffix test (deep scrub, extract and
   // diagnostic all read this one test).
-  return RegExp(r'headers?(?:list|map)?(?:\d+|x)?$').hasMatch(n);
+  // Build 2223 (rescan 2222 Low C3): the container
+  // family completes — headersArray / headerCollection
+  // / headersEntries / headerDict / headersData /
+  // headerValues / headersJson carried credentials
+  // past the list/map suffix test.
+  return RegExp(
+    r'headers?(?:list|map|array|collection|entries|dict|data|values|json)?(?:\d+|x)?$',
+  ).hasMatch(n);
 }
 
 bool _isSensitiveDeepKey(String key, Set<String> secretFields) {
@@ -642,6 +710,20 @@ final _secretAssignmentPattern = RegExp(
   // Build 2222 (Medium C-M1): mnemonic / recovery-
   // backup-seed phrase / preshared / authStr /
   // access-security-backup-recovery-oneTime code.
+  // Build 2223 (rescan 2222 Medium C1): the next
+  // stem family — mnemonicPhrase/Words, seedWords,
+  // recoveryWords, authString, credentials,
+  // passWords, secretAnswer, mfaCode,
+  // twoFactorCode, verificationCode, resetCode,
+  // securityAnswer — on every surface (deep/text/
+  // extract/diagnostic, Dart+Kotlin). Longer stems
+  // first so the short stem cannot eat a prefix
+  // and leave the tail standing.
+  r'mnemonic[\s_-]?(?:phrase|words)|seed[\s_-]?words|'
+  r'recovery[\s_-]?words|auth[\s_-]?string|credentials|'
+  r'pass[\s_-]?words|secret[\s_-]?answer|mfa[\s_-]?code|'
+  r'two[\s_-]?factor[\s_-]?code|verification[\s_-]?code|'
+  r'reset[\s_-]?code|security[\s_-]?answer|'
   r'mnemonic|recovery[\s_-]?phrase|backup[\s_-]?phrase|'
   r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
   r'access[\s_-]?code|security[\s_-]?code|backup[\s_-]?code|'
@@ -700,13 +782,25 @@ List<String> _unknownTextSecretTails(String text) {
       // digit-suffixed keys (password2) and the
       // wrapper/separator residuals below mirror
       // the diagnostic scrubber.
+      // Build 2223 (Medium C1 + Low C1): new stems
+      // (see _secretAssignmentPattern) and the
+      // digit tail password_2 / token-2-value.
+      r'mnemonic[\s_-]?(?:phrase|words)|seed[\s_-]?words|'
+      r'recovery[\s_-]?words|auth[\s_-]?string|credentials|'
+      // passWords camel rides its own case-sensitive
+      // pattern below — case-insensitive pass+words
+      // also matches the prose plural 'passwords'.
+      r'pass[_-]words|secret[\s_-]?answer|mfa[\s_-]?code|'
+      r'two[\s_-]?factor[\s_-]?code|verification[\s_-]?code|'
+      r'reset[\s_-]?code|security[\s_-]?answer|'
       r'mnemonic|recovery[\s_-]?phrase|backup[\s_-]?phrase|'
       r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
       r'access[\s_-]?code|security[\s_-]?code|backup[\s_-]?code|'
       r'recovery[\s_-]?code|one[\s_-]?time[\s_-]?code|'
       r'credential|cred|login|bearer|basic|signature|seed|otp|'
       r'token|secret|session|auth|cookie|username|user|uuid|pin|'
-      r'psk|pass|key)\d*';
+      r'psk|pass|key)(?:[_-]?\d+)?'
+      r'(?:[_-]?(?:id|hash|code|value|material))*(?:[_-]?\d+)?';
   const index =
       r'(?:\s*\[[^\]]*\]|\s*\.{1,2}\s*(?:value|id|hash|code|material))*';
   const quote =
@@ -732,16 +826,42 @@ List<String> _unknownTextSecretTails(String text) {
       'psk|bearer|basic|credential|login|otp|seed|signature|value|values|'
       'mnemonic|phrase|preshared|authstr|accesscode|securitycode|'
       'backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|'
-      'backupphrase';
+      'backupphrase|mnemonicphrase|mnemonicwords|seedwords|'
+      'recoverywords|authstring|credentials|passwords|secretanswer|'
+      'mfacode|twofactorcode|verificationcode|resetcode|'
+      'securityanswer|words|answer';
   for (final m in RegExp(
     '$quote$keyword$index$quote'
-    r'(?:\s*[,;/|#@]\s*|\s*->\s*|\s*[-—–]\s*|\.\s+|\s*：\s*|'
+    // Build 2223 (Low C2): token~x / token+x /
+    // token%x / token&x / token^x / token$x /
+    // token!x / token?x separators.
+    r'(?:\s*[,;/|#@~+%&^$!?]\s*|\s*->\s*|\s*[-—–]\s*|\.\s+|\s*：\s*|'
     r'\s+\(\s*|\s+(?:is\s+)?)'
     '(?!($prose)\\b)$quote'
     r'([A-Za-z0-9._~+/=-]+)',
     caseSensitive: false,
   ).allMatches(text)) {
     out.add(m[2]!);
+  }
+  // Build 2223 (rescan 2222 Medium C2): a multi-word
+  // mnemonic value is MANY words — every word of the
+  // rest of the line is a diagnostic-known tail, not
+  // only the first (the scrub below redacts the whole
+  // rest; the tails must know what it removed).
+  for (final m in RegExp(
+    r'\b[A-Za-z0-9_-]*?(?:mnemonic(?:[\s_-]?(?:phrase|words))?|'
+    r'seed[\s_-]?(?:phrase|words)|recovery[\s_-]?(?:phrase|words)|'
+    r'backup[\s_-]?phrase)\s*(?:[:=：]|[-—–]|\s+(?:is\s+)?)\s*'
+    r'(?!required\b|missing\b|empty\b|none\b|failed\b|error\b|'
+    r'invalid\b|expired\b|field\b|input\b|prompt\b|dialog\b|'
+    r'screen\b|page\b|settings\b|setup\b|check\b|verification\b|'
+    r'reset\b|recovery\b|change\b|update\b|phrase\b|words\b)'
+    r'([^\n}\]]+)',
+    caseSensitive: false,
+  ).allMatches(text)) {
+    for (final word in m[1]!.split(RegExp(r'[^A-Za-z0-9._~+/=-]+'))) {
+      if (word.isNotEmpty) out.add(word);
+    }
   }
   return out.where((t) => t.isNotEmpty).toList();
 }
@@ -805,12 +925,11 @@ Object? _deepScrub(
               ? scrubProfileJson((t.value as Map).cast<String, dynamic>())
               : _scrubTombstone(t.value);
           final prior = mergedData[mk];
-          mergedData[mk] = prior is Map && scrubbed is Map
-              ? mergeTombstoneProfileData(
-                  prior.cast<String, dynamic>(),
-                  scrubbed.cast<String, dynamic>(),
-                )
-              : (prior != null && _deepNonEmpty(prior) ? prior : scrubbed);
+          // Build 2223 (Low C4): non-Map twins merge
+          // too — neither side is dropped.
+          mergedData[mk] = prior == null
+              ? scrubbed
+              : mergeTombstoneEntry(prior, scrubbed);
         }
         out[key] = mergedData;
       } else if (key == 'deletedProfileData') {
@@ -895,13 +1014,12 @@ Object? _extractDeepSecrets(
             // Build 2222 (Low C5): fold BOTH twins —
             // the vault merge keeps conflicting
             // values instead of last-wins.
+            // Build 2223 (Low C4): a non-Map twin
+            // folds too, preserved under its key.
             final prior = folded[foldedKey];
-            folded[foldedKey] = prior is Map && got is Map
-                ? mergeDamagedVaultBlobs(
-                    prior.cast<String, Object?>(),
-                    got.cast<String, Object?>(),
-                  )
-                : got;
+            folded[foldedKey] = prior == null
+                ? got
+                : mergeTombstoneEntry(prior, got, vault: true);
           }
         }
         if (folded.isNotEmpty) out[key] = folded;
@@ -1263,19 +1381,26 @@ Map<String, Object?> extractSubscriptionSecrets(
   if (deleted is Map) {
     final folded = <String, Object?>{};
     deleted.forEach((key, entry) {
-      if (key is String && entry is Map) {
-        final secrets = extractProfileSecrets(entry.cast<String, dynamic>());
-        // Build 2221 (Medium C-M2): folded under the
-        // hashed key the document carries.
-        if (secrets.isNotEmpty) {
-          // Build 2222 (Low C5): legacy + hashed
-          // twins both fold (vault merge).
-          final mk = migrateTombstoneKey(key);
-          final prior = folded[mk];
-          folded[mk] = prior is Map
-              ? mergeDamagedVaultBlobs(prior.cast<String, Object?>(), secrets)
-              : secrets;
-        }
+      if (key is! String) return;
+      // Build 2223 (Low C4): a non-Map tombstone
+      // folds raw under its key — the scrub redacts
+      // it in the document, so the vault is the only
+      // whole copy.
+      final secrets = entry is Map
+          ? extractProfileSecrets(entry.cast<String, dynamic>())
+          : <String, Object?>{
+              if (_deepNonEmpty(entry)) '__nonMapTombstone__': entry,
+            };
+      // Build 2221 (Medium C-M2): folded under the
+      // hashed key the document carries.
+      if (secrets.isNotEmpty) {
+        // Build 2222 (Low C5): legacy + hashed
+        // twins both fold (vault merge).
+        final mk = migrateTombstoneKey(key);
+        final prior = folded[mk];
+        folded[mk] = prior == null
+            ? secrets
+            : mergeTombstoneEntry(prior, secrets, vault: true);
       }
     });
     if (folded.isNotEmpty) out[deletedProfileDataBlobKey] = folded;
@@ -1359,21 +1484,33 @@ Map<String, dynamic> applySubscriptionSecrets(
       // hashed shape.
       final migrated = migrateTombstoneKey('$key');
       final entrySecrets = folded[migrated] ?? folded[key];
-      final restoredEntry = entry is Map && entrySecrets is Map
-          ? applyProfileSecrets(
-              entry.cast<String, dynamic>(),
-              entrySecrets.cast<String, Object?>(),
-            )
-          : entry;
+      // Build 2223 (Low C4): the vaulted non-Map
+      // tombstone restores whole (it rode under
+      // __nonMapTombstone__); a Map entry gets it
+      // back under the same key.
+      Object? restoredEntry;
+      if (entry is Map && entrySecrets is Map) {
+        restoredEntry = applyProfileSecrets(
+          entry.cast<String, dynamic>(),
+          entrySecrets.cast<String, Object?>(),
+        );
+        if (entrySecrets.containsKey('__nonMapTombstone__')) {
+          (restoredEntry as Map<String, dynamic>)['__nonMapTombstone__'] =
+              entrySecrets['__nonMapTombstone__'];
+        }
+      } else if (entrySecrets is Map &&
+          entrySecrets.containsKey('__nonMapTombstone__')) {
+        restoredEntry = entrySecrets['__nonMapTombstone__'];
+      } else {
+        restoredEntry = entry;
+      }
       // Build 2222 (Low C5): duplicate legacy+hashed
       // document keys merge, plaintext wins.
+      // Build 2223 (Low C4): non-Map twins merge too.
       final prior = restored[migrated];
-      restored[migrated] = prior is Map && restoredEntry is Map
-          ? mergeTombstoneProfileData(
-              prior.cast<String, dynamic>(),
-              restoredEntry.cast<String, dynamic>(),
-            )
-          : restoredEntry;
+      restored[migrated] = prior == null
+          ? restoredEntry
+          : mergeTombstoneEntry(prior, restoredEntry);
     });
     out['deletedProfileData'] = restored;
   }
@@ -1564,10 +1701,14 @@ bool _diagnosticSecretKey(String key) {
   // password2 / token2 / secret2 / credential2)
   // named secrets the endsWith set missed. The test
   // runs on the digit-stripped key.
+  // Build 2223 (rescan 2222 Low C1): digits ANYWHERE
+  // in the key are decoration — password2value /
+  // token_2_hash / secret2id named credentials the
+  // trailing-digit strip missed.
   final k = key
       .toLowerCase()
       .replaceAll(RegExp(r'[_-]'), '')
-      .replaceAll(RegExp(r'\d+$'), '');
+      .replaceAll(RegExp(r'\d+'), '');
   // Build 2215 (rescan 2214 Medium 3): the endsWith
   // set completed — lanSharePass (pass), set-cookie
   // (cookie), Authorization, sshUser (user) and a
@@ -1641,6 +1782,22 @@ bool _diagnosticSecretKey(String key) {
     'backupcode',
     'recoverycode',
     'onetimecode',
+    // Build 2223 (rescan 2222 Medium C1): the next
+    // stem family (deep/extract/diagnostic read
+    // this one test).
+    'mnemonicphrase',
+    'mnemonicwords',
+    'seedwords',
+    'recoverywords',
+    'authstring',
+    'credentials',
+    'passwords',
+    'secretanswer',
+    'mfacode',
+    'twofactorcode',
+    'verificationcode',
+    'resetcode',
+    'securityanswer',
   ];
   if (stems.any(k.contains)) return true;
   return k.endsWith('password') ||
@@ -1860,11 +2017,48 @@ String scrubDiagnosticText(
       '<redacted>',
     );
   }
+  // Build 2223 (rescan 2222 Low C6): lowercase and
+  // PGP blocks — '-----begin private key-----' and
+  // '-----BEGIN PGP PRIVATE KEY BLOCK-----' rode
+  // shares whole (case-sensitive, no BLOCK). An
+  // unterminated block redacts to the end: fail
+  // closed, the tail is key material either way.
   out = out.replaceAll(
     RegExp(
-      r'-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----',
+      r'-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?'
+      r'-----END [^-]*PRIVATE KEY(?: BLOCK)?-----',
+      caseSensitive: false,
     ),
     '<redacted-key>',
+  );
+  out = out.replaceAll(
+    RegExp(
+      r'-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*$',
+      caseSensitive: false,
+    ),
+    '<redacted-key>',
+  );
+  // Build 2223 (rescan 2222 Medium C2): a multi-word
+  // mnemonic value — the WHOLE rest of the line
+  // redacts. The assignment patterns below took the
+  // first word only and left words 2..12 standing.
+  // A quoted/bracket value keeps its shape for the
+  // patterns below; prose (required/field/…) stays.
+  out = out.replaceAllMapped(
+    RegExp(
+      r'\b([A-Za-z0-9_-]*?(?:mnemonic(?:[\s_-]?(?:phrase|words))?|'
+      r'seed[\s_-]?(?:phrase|words)|recovery[\s_-]?(?:phrase|words)|'
+      r'backup[\s_-]?phrase))'
+      r'(\s*(?:[:=：]|[-—–])\s*|\s+(?:is\s+)?)'
+      r'''(?!["'\[{])'''
+      r'(?!required\b|missing\b|empty\b|none\b|failed\b|error\b|'
+      r'invalid\b|expired\b|field\b|input\b|prompt\b|dialog\b|'
+      r'screen\b|page\b|settings\b|setup\b|check\b|verification\b|'
+      r'reset\b|recovery\b|change\b|update\b|is\b|the\b|a\b|an\b|phrase\b|words\b)'
+      r'[^\n}\]]+',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
   );
   // Share links / URLs whole (they carry credentials in
   // userinfo, path and query).
@@ -1949,6 +2143,13 @@ String scrubDiagnosticText(
       // oneTime code — 'seedPhrase: x' leaked as
       // 'seed <redacted>: x' (phrase eaten as the
       // value, the secret left standing).
+      // Build 2223 (Medium C1): new stems, longer
+      // first (see _secretAssignmentPattern).
+      r'mnemonic[\s_-]?(?:phrase|words)|seed[\s_-]?words|'
+      r'recovery[\s_-]?words|auth[\s_-]?string|credentials|'
+      r'pass[_-]words|secret[\s_-]?answer|mfa[\s_-]?code|'
+      r'two[\s_-]?factor[\s_-]?code|verification[\s_-]?code|'
+      r'reset[\s_-]?code|security[\s_-]?answer|'
       r'mnemonic|recovery[\s_-]?phrase|backup[\s_-]?phrase|'
       r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
       r'access[\s_-]?code|security[\s_-]?code|backup[\s_-]?code|'
@@ -1957,11 +2158,14 @@ String scrubDiagnosticText(
       r'username|user|token|secret|'
       r'session|auth|cookie|pin|uuid|pass|psk|key)'
       // Build 2222 (Low C1): a digit suffix is the
-      // same credential (password2 / token2 /
-      // secret2 / credential2 / key2 …).
-      r'\d*(?:[_-]?(?:id|hash|code|value|material))*\d*';
+      // same credential (password2 / token2 …).
+      // Build 2223 (Low C1): the digit tail takes
+      // its separator too — password_2 / token-2 /
+      // password_2_value leaked whole.
+      r'(?:[_-]?\d+)?(?:[_-]?(?:id|hash|code|value|material))*'
+      r'(?:[_-]?\d+)?';
   const secretKeyword =
-      '(?:authorization\\d*(?:[_-]?(?:id|hash|code|value|material))*\\d*|'
+      '(?:authorization(?:[_-]?\\d+)?(?:[_-]?(?:id|hash|code|value|material))*(?:[_-]?\\d+)?|'
       '(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?'
       '$secretSuffix)';
   // Build 2218 (rescan 2217 Low C1): indexes may be
@@ -1995,8 +2199,11 @@ String scrubDiagnosticText(
   // token->x and the fullwidth token：x leaked whole;
   // wrapper closers (*token* / _token_ / <token>)
   // join the closer class.
+  // Build 2223 (rescan 2222 Low C2): token~x /
+  // token+x / token%x / token&x / token^x /
+  // token$x / token!x / token?x leaked whole.
   const keywordThenSep =
-      r'(?:[`)\]}*_>]*\s*[,;/|#@]\s*|[`)\]}*_>]*\s*->\s*|'
+      r'(?:[`)\]}*_>]*\s*[,;/|#@~+%&^$!?]\s*|[`)\]}*_>]*\s*->\s*|'
       r'[`)\]}*_>]*\s*[-—–]\s*|[`)\]}*_>]*\s*：\s*|'
       r'[`)\]}*_>]*\.\s+|[`)\]}*_>]*\s+\(\s*|'
       r'[`)\]}*_>]*\s+(?:is\s+)?)';
@@ -2014,6 +2221,46 @@ String scrubDiagnosticText(
       '\\[(?:$quotedString|[^\\]])*\\])*\\]|'
       '\\{(?:$quotedString|[^{}]|'
       '\\{(?:$quotedString|[^}])*\\})*\\})';
+  // Build 2223 (Medium C1): passWords camelCase —
+  // case-sensitive, so 'passwords hunter' prose
+  // survives while 'passWords: x' redacts.
+  out = out.replaceAllMapped(
+    RegExp(
+      r'\b([A-Za-z0-9_-]*?passWords(?:[_-]?\d+)?)'
+      r'''(\s*["']?\s*[:=：]\s*["']?|\s+(?:is\s+)?)'''
+      r'''["']?([^\s,}\]"']+)["']?''',
+    ),
+    (m) {
+      const prose = {
+        'required',
+        'missing',
+        'empty',
+        'none',
+        'failed',
+        'error',
+        'invalid',
+        'expired',
+        'field',
+        'input',
+        'prompt',
+        'dialog',
+        'screen',
+        'page',
+        'settings',
+        'setup',
+        'check',
+        'reset',
+        'recovery',
+        'change',
+        'update',
+        'is',
+        'the',
+      };
+      return prose.contains(m[3]!.toLowerCase())
+          ? m[0]!
+          : '${m[1]}${m[2]}<redacted>';
+    },
+  );
   // JSON-quoted key: "password": "multi word" / 123456.
   out = out.replaceAllMapped(
     RegExp(
@@ -2071,7 +2318,7 @@ String scrubDiagnosticText(
       // Build 2218 (Low C1): the header name may be
       // quoted (headers['Authorization']) and indexed
       // again (headers[Authorization][0]).
-      r'''\b(headers(?:\[\s*['"]?|\.\s*['"]?)(?:authorization|set-cookie|cookie)['"]?\s*\]?'''
+      r'''\b(headers(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json)?(?:\[\s*['"]?|\.\s*['"]?)(?:authorization|set-cookie|cookie)['"]?\s*\]?'''
       '$indexSegment*)'
       r'(\s*[:=：]\s*)'
       r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
@@ -2089,7 +2336,7 @@ String scrubDiagnosticText(
       // trailing index (headers['X-Api-Key'],
       // headers[X-Api-Key][0]) — same leak, one bracket
       // further out.
-      "\\b(headers(?:\\[\\s*['\\\"]?|\\.\\s*['\\\"]?)$secretKeyword['\\\"]?\\s*\\]?$indexSegment*)"
+      "\\b(headers(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json)?(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json)?(?:\\[\\s*['\\\"]?|\\.\\s*['\\\"]?)$secretKeyword['\\\"]?\\s*\\]?$indexSegment*)"
       '(\\s*[:=：]\\s*)'
       '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s,}\\]]+)',
       caseSensitive: false,
@@ -2224,7 +2471,7 @@ String scrubDiagnosticText(
             'material',
           }.contains(labels[1]) &&
           RegExp(
-            r'(?:password|passwd|passphrase|passcode|credential|cred|login|bearer|basic|signature|seed|otp|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user|mnemonic|seedphrase|recoveryphrase|backupphrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode)$',
+            r'(?:password|passwd|passphrase|passcode|credential|cred|login|bearer|basic|signature|seed|otp|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user|mnemonic|mnemonicphrase|mnemonicwords|seedphrase|seedwords|recoveryphrase|recoverywords|backupphrase|preshared|authstr|authstring|accesscode|securitycode|backupcode|recoverycode|onetimecode|credentials|passwords|secretanswer|mfacode|twofactorcode|verificationcode|resetcode|securityanswer)$',
           ).hasMatch(labels[0])) {
         return m[0]!;
       }
@@ -2287,7 +2534,7 @@ String scrubDiagnosticText(
       // Build 2221 (Low C1 + C5): relay dash-attached /
       // backtick / 2: / #2-dash / hash-space shapes;
       // dns joins the destination keywords.
-      r"""\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?(?:[-_#]?\d+|\s*[\[(]\s*\d+\s*[\])])?|->|→)(\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|→\s*|[-—–]\s*|[/|#@]\s*)|\s*#\s*\d+\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|[-—–]\s*|[/|#@]\s*)?|\s+\d+\s*[:=：]\s*|\s+\d+\s+|\s+)((?:['"`(\[]\s*)?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")`\]]?)""",
+      r"""\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?(?:[-_#]?\d+|\s*[\[(]\s*\d+\s*[\])])?|->|→)(\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|→\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)|\s*#\s*\d+\s*(?:=+\s*>\s*|:=\s*|[:=：]\s*|->\s*|[-—–]\s*|[/|#@~+%&^$!?]\s*)?|\s+\d+\s*[:=：]\s*|\s+\d+\s+|\s+)((?:['"`(\[]\s*)?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")`\]]?)""",
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}${m[3]}<redacted-host>${m[5]}',

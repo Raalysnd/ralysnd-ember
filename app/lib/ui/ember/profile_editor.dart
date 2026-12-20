@@ -701,7 +701,12 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
   /// flag live in this wrapper so _saveInner's many early
   /// returns all release the Save pill through the finally.
   Future<void> _save() async {
-    if (_saving) return;
+    // Build 2223 (rescan 2222 Low B1): Save and
+    // Save & Connect exclude each other — the
+    // connect path called _saveInner directly,
+    // bypassing _saving, so Save + Save & Connect
+    // raced two saves (and a pop) over one form.
+    if (_saving || _connecting) return;
     setState(() => _saving = true);
     try {
       await _saveInner();
@@ -1360,7 +1365,9 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
   /// Build 2092 (item 42): the re-entry guard — repeated
   /// taps used to queue concurrent connect/disconnect cycles.
   Future<void> _connectFromEditor(bool connectedThis) async {
-    if (_connecting) return;
+    // Build 2223 (Low B1): mutual exclusion with
+    // Save (see _save).
+    if (_connecting || _saving) return;
     setState(() => _connecting = true);
     final xray = widget.xray;
     try {
@@ -1823,18 +1830,24 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                 // as a plain label).
                 child: Semantics(
                   button: true,
-                  enabled: !_saving,
+                  // Build 2223 (Low B1): disabled while
+                  // Save & Connect runs too.
+                  enabled: !_saving && !_connecting,
                   label: _saving
                       ? '${l.saveAction}, ${l.emberA11yBusy}'
                       : l.saveAction,
                   excludeSemantics: true,
-                  onTap: _saving ? null : () => unawaited(_save()),
+                  onTap: _saving || _connecting
+                      ? null
+                      : () => unawaited(_save()),
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
                       // Build 2074 (audit item 9): while a save is
                       // running the pill is disabled and spins.
-                      onTap: _saving ? null : () => unawaited(_save()),
+                      onTap: _saving || _connecting
+                          ? null
+                          : () => unawaited(_save()),
                       borderRadius: BorderRadius.circular(999),
                       // Build 2092 (item 42): transparent vertical
                       // padding — the pill's hit height is 48 dp;
@@ -3797,7 +3810,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                               selected: connectedThis,
                               // Build 2092 (item 42): inert while a
                               // connect cycle is in flight.
-                              onTap: saved && !_connecting
+                              // Build 2223 (Low B1+B2): inert
+                              // while Save runs too, and the
+                              // disabled state shows/announces.
+                              enabled: saved && !_connecting && !_saving,
+                              onTap: saved && !_connecting && !_saving
                                   ? () => unawaited(
                                       _connectFromEditor(connectedThis),
                                     )

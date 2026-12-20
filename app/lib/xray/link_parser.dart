@@ -268,6 +268,13 @@ Profile? _parseLinkRaw(String rawLink) {
             // Build 2222 (Low A1): cs + the transport
             // set profile_codec now writes.
             'cs',
+            // Build 2223 (Low A6): canonical alias
+            // spellings are proxy-link parameters too.
+            'echConfigList',
+            'cipherSuites',
+            'dial-mode',
+            'finalMask',
+            'final-mask',
             'type',
             'host',
             'path',
@@ -387,7 +394,11 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
     final user = (entry['user'] as Map?)?.cast<String, dynamic>() ?? {};
     final username = user['name']?.toString() ?? '';
     final password = user['password']?.toString() ?? '';
-    if (username.isEmpty || password.isEmpty) continue;
+    // Build 2223 (rescan 2222 Low A7): whitespace-
+    // only credentials are no credentials — they
+    // imported a profile that could never auth.
+    // Real edge spaces stay verbatim.
+    if (username.trim().isEmpty || password.trim().isEmpty) continue;
     final servers = entry['servers'];
     if (servers is! List) continue;
     for (final rawServer in servers) {
@@ -426,8 +437,11 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
           username: username,
           uuidOrPassword: password,
         );
+        // Build 2223 (Low A7): ' UDP ' trimmed —
+        // untrimmed it read as neither and silently
+        // became TCP.
         final transport =
-            binding['protocol']?.toString().toLowerCase() ?? 'tcp';
+            binding['protocol']?.toString().trim().toLowerCase() ?? 'tcp';
         if (transport == 'udp' || transport == 'tcp') {
           p.network = transport;
         }
@@ -474,12 +488,41 @@ Profile? _outboundToProfile(Map<String, dynamic> config) {
 /// bare hostname alike (2221 A4).
 (String, int)? _wgJsonEndpoint(String endpoint) {
   bool validPort(int? v) => v != null && v >= 1 && v <= 65535;
+  // Build 2223 (rescan 2222 Low A1): the host itself
+  // is validated — 'host:51820:extra' and 'a:b:c'
+  // read as a bare IPv6 whole, 'user@host' and
+  // 'ho st' imported as hosts that can never dial.
+  // A multi-colon value is a bare IPv6 only when it
+  // actually parses as one (hex groups, one '::'
+  // run at most, optional %zone).
+  bool plausibleHost(String host) {
+    if (host.isEmpty || host.length > 253) return false;
+    if (host.contains(':')) {
+      final zone = host.indexOf('%');
+      final addr = zone >= 0 ? host.substring(0, zone) : host;
+      if (zone >= 0 && zone == host.length - 1) return false;
+      if ('::'.allMatches(addr).length > 1) return false;
+      final groups = addr.split(':');
+      // No compression run: a real IPv6 literal has
+      // all 8 groups — 'a:b:c' is three hex-ish
+      // labels, not an address.
+      if (!addr.contains('::') && groups.length != 8) return false;
+      if (groups.length < 3 || groups.length > 8) return false;
+      return groups.every(
+        (g) => g.isEmpty || RegExp(r'^[0-9A-Fa-f]{1,4}$').hasMatch(g),
+      );
+    }
+    return RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(host) &&
+        !host.startsWith('.') &&
+        !host.startsWith('-');
+  }
+
   if (endpoint.isEmpty) return null;
   if (endpoint.startsWith('[')) {
     final close = endpoint.indexOf(']');
     if (close <= 1) return null;
     final host = unbracketedHost(endpoint.substring(1, close));
-    if (host.isEmpty) return null;
+    if (!plausibleHost(host)) return null;
     final tail = endpoint.substring(close + 1);
     if (tail.isEmpty) return (host, 51820);
     if (!tail.startsWith(':')) return null;
@@ -487,14 +530,17 @@ Profile? _outboundToProfile(Map<String, dynamic> config) {
     return validPort(port) ? (host, port!) : null;
   }
   if (':'.allMatches(endpoint).length > 1) {
-    // Bare IPv6, no port.
-    return (endpoint, 51820);
+    // Bare IPv6, no port — only when it is one.
+    return plausibleHost(endpoint) ? (endpoint, 51820) : null;
   }
   final colon = endpoint.lastIndexOf(':');
-  if (colon < 0) return (endpoint, 51820);
+  if (colon < 0) {
+    return plausibleHost(endpoint) ? (endpoint, 51820) : null;
+  }
   if (colon == 0) return null;
+  final host = endpoint.substring(0, colon);
   final port = int.tryParse(endpoint.substring(colon + 1));
-  return validPort(port) ? (endpoint.substring(0, colon), port!) : null;
+  return validPort(port) && plausibleHost(host) ? (host, port!) : null;
 }
 
 Profile? _profileFromOutbounds(Map<String, dynamic> config) {
@@ -550,8 +596,23 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         }
       }
       final sockopt = (stream['sockopt'] as Map?)?.cast<String, dynamic>();
-      final rawDialMode = sockopt?['dialMode'];
-      if (rawDialMode is String) profile.dialMode = rawDialMode;
+      // Build 2223 (Low A6): an EMPTY canonical value
+      // falls through to its alias — '' is not null,
+      // so ?? kept the empty and dropped the alias.
+      String firstNonEmpty(List<dynamic> values) {
+        for (final v in values) {
+          if (v is String && v.isNotEmpty) return v;
+        }
+        return '';
+      }
+
+      final rawDialMode = firstNonEmpty([
+        sockopt?['dialMode'],
+        sockopt?['dial-mode'],
+        stream['dialMode'],
+        stream['dial-mode'],
+      ]);
+      if (rawDialMode.isNotEmpty) profile.dialMode = rawDialMode;
       // Build 2215 (rescan 2214 A1): every stream block
       // applies only on its own network/security — the
       // 2214 kcp/tcp guard extended to ws/httpupgrade/
@@ -581,10 +642,13 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         // silently lost ECH + cipher shaping for every
         // protocol riding base(). The link aliases
         // (ech / cs) read too, canonical name first.
-        final rawEch = tls['echConfigList'] ?? tls['ech'];
-        if (rawEch is String) profile.echConfigList = rawEch;
-        final rawCs = tls['cipherSuites'] ?? tls['cs'];
-        if (rawCs is String) profile.cipherSuites = rawCs;
+        // Build 2223 (Low A6): empty canonical falls
+        // through to the alias (see dialMode above).
+        profile.echConfigList = firstNonEmpty([
+          tls['echConfigList'],
+          tls['ech'],
+        ]);
+        profile.cipherSuites = firstNonEmpty([tls['cipherSuites'], tls['cs']]);
         // TLS certificate pin (build 2047): a raw core JSON
         // carrying a valid pin keeps it; anything else reads as
         // no pin, as before.
@@ -786,6 +850,15 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       final finalmask = stream['finalmask'];
       if (finalmask is Map && finalmask.isNotEmpty) {
         profile.finalMask = jsonEncode(finalmask);
+      } else {
+        // Build 2223 (Low A6): an empty/absent
+        // finalmask falls through to fm / finalMask.
+        final fm = firstNonEmpty([
+          stream['fm'],
+          stream['finalMask'],
+          stream['final-mask'],
+        ]);
+        if (fm.isNotEmpty) profile.finalMask = fm;
       }
       return profile;
     }
@@ -1023,6 +1096,27 @@ Map<String, String> _queryParams(String query) {
       out[_percentDecode(pair.substring(0, eq))] = _percentDecode(
         pair.substring(eq + 1),
       );
+    }
+  }
+  // Build 2223 (rescan 2222 Low A6): canonical/alias
+  // pairs fold here, once, for every link route —
+  // an empty canonical (echConfigList=) hid a real
+  // alias (ech=…) and vice versa. The first
+  // non-empty spelling wins into BOTH names, so
+  // readers of either see the value.
+  for (final (canonical, alias) in const [
+    ('echConfigList', 'ech'),
+    ('cipherSuites', 'cs'),
+    ('dialMode', 'dial-mode'),
+    ('finalMask', 'fm'),
+    ('final-mask', 'fm'),
+  ]) {
+    final value = (out[canonical] ?? '').isNotEmpty
+        ? out[canonical]!
+        : (out[alias] ?? '');
+    if (value.isNotEmpty) {
+      out[canonical] = value;
+      out[alias] = value;
     }
   }
   return out;
@@ -1304,6 +1398,10 @@ Profile? _hysteria2(String link) {
   // "domain+resolver" query form); stored verbatim and handed
   // to the core's TLS settings by the builder.
   p.echConfigList = q['ech'] ?? '';
+  // Build 2223 (rescan 2222 Low A9): cipher suites
+  // ride the Hy2 link like every TLS shape — the
+  // builder/share dropped cs whole.
+  p.cipherSuites = q['cs'] ?? '';
   // Congestion control (build 2036): Ember's own parameter —
   // no standard hy2 link field exists for it — so an export
   // round-trips the choice; other clients ignore the unknown
@@ -1850,8 +1948,12 @@ Profile? _openconnect(String link) {
 ///   http://user:pass@host:port#name
 ///   http://host:port#name
 /// A plain HTTP proxy — the form panels and subscription lists
-/// actually serve. `https://` is treated the same way: the
-/// scheme names the proxy protocol, not a TLS hop to the proxy.
+/// actually serve. Build 2223 (rescan 2222 Medium A):
+/// `https://` names a TLS hop TO the proxy — it used
+/// to import as plaintext, silently downgrading the
+/// encryption the link promised (credentials in
+/// clear). It now lands as an http profile with
+/// security=tls and SNI=host; `http://` stays plain.
 /// Parsed by hand like [_socks]: the no-auth form has no
 /// userinfo, which [_authority] insists on.
 Profile? _http(String link) {
@@ -1909,12 +2011,20 @@ Profile? _http(String link) {
         !hostPort.substring(close + 1).startsWith(':')) {
       return null;
     }
-    port = int.tryParse(hostPort.substring(close + 2).split('/').first) ?? 8080;
+    // Build 2223 (Low A2): a present-but-invalid
+    // port (abc / 0 / 99999) skips the link — it
+    // manufactured 8080, or 443 at the sanitizer,
+    // dialling a server the link never named.
+    final parsed = int.tryParse(hostPort.substring(close + 2).split('/').first);
+    if (parsed == null || parsed < 1 || parsed > 65535) return null;
+    port = parsed;
   } else {
     final colon = hostPort.lastIndexOf(':');
     if (colon < 0) return null;
     host = hostPort.substring(0, colon);
-    port = int.tryParse(hostPort.substring(colon + 1).split('/').first) ?? 8080;
+    final parsed = int.tryParse(hostPort.substring(colon + 1).split('/').first);
+    if (parsed == null || parsed < 1 || parsed > 65535) return null;
+    port = parsed;
   }
   if (host.isEmpty) return null;
   final profile = Profile(
@@ -1928,7 +2038,15 @@ Profile? _http(String link) {
     dialMode: dialMode,
     finalMask: finalMask,
   );
-  _applyProxyTlsQuery(profile, query);
+  _applyProxyTlsQuery(profile, query, forceTls: scheme == 'https');
+  // Build 2223 (Medium A): the https scheme itself
+  // is the TLS hop — explicit query shaping above
+  // (sni/cs/…) stands, the scheme fills security
+  // and the SNI default.
+  if (scheme == 'https') {
+    profile.security = 'tls';
+    if (profile.sni.isEmpty) profile.sni = unbracketedHost(host);
+  }
   return profile;
 }
 
@@ -1937,9 +2055,13 @@ Profile? _http(String link) {
 /// security=tls + SNI and the TLS shaping set read
 /// back, so export→import keeps the encryption. A
 /// link without the parameters is plain, as before
-/// (an https:// scheme alone still names only the
-/// proxy protocol).
-void _applyProxyTlsQuery(Profile p, Map<String, String> q) {
+/// (build 2223: an https:// scheme alone now names
+/// the TLS hop itself — see [_http]).
+void _applyProxyTlsQuery(
+  Profile p,
+  Map<String, String> q, {
+  bool forceTls = false,
+}) {
   // Build 2222 (rescan 2221 Low A1): the non-TCP
   // transport set rides the share link too (codec
   // _proxyTlsQuery) — type/host/path/serviceName/
@@ -1959,7 +2081,12 @@ void _applyProxyTlsQuery(Profile p, Map<String, String> q) {
   if ((q['mode'] ?? '').isNotEmpty) {
     p.mode = q['mode']!.trim().toLowerCase();
   }
-  if ((q['security'] ?? '').trim().toLowerCase() != 'tls') return;
+  // Build 2223 (Medium A): forceTls (the https
+  // scheme) applies the TLS shaping set even when
+  // the query carries no security= of its own.
+  if (!forceTls && (q['security'] ?? '').trim().toLowerCase() != 'tls') {
+    return;
+  }
   p.security = 'tls';
   p.sni = q['sni'] ?? '';
   p.alpn = q['alpn'] ?? '';
@@ -2077,19 +2204,37 @@ Profile? _socks(String link) {
 
   String host;
   int port;
+  // Build 2223 (rescan 2222 Low A2): a present-but-
+  // invalid port skips the link — 'abc' manufactured
+  // 1080, 0/99999 became 443 at the sanitizer, and
+  // '[v6]x1080' (no colon) read its tail as a port.
+  // Only an ABSENT port takes the 1080 default.
   if (hostPort.startsWith('[')) {
     final close = hostPort.indexOf(']');
     if (close < 0) return null;
     host = hostPort.substring(1, close);
-    port = hostPort.length > close + 1
-        ? int.tryParse(hostPort.substring(close + 2)) ?? 1080
-        : 1080;
+    final tail = hostPort.substring(close + 1);
+    if (tail.isEmpty) {
+      port = 1080;
+    } else if (tail.startsWith(':')) {
+      final parsed = int.tryParse(tail.substring(1).split('/').first);
+      if (parsed == null || parsed < 1 || parsed > 65535) return null;
+      port = parsed;
+    } else {
+      return null;
+    }
   } else {
     final colon = hostPort.lastIndexOf(':');
     host = colon >= 0 ? hostPort.substring(0, colon) : hostPort;
-    port = colon >= 0
-        ? int.tryParse(hostPort.substring(colon + 1)) ?? 1080
-        : 1080;
+    if (colon < 0) {
+      port = 1080;
+    } else {
+      final parsed = int.tryParse(
+        hostPort.substring(colon + 1).split('/').first,
+      );
+      if (parsed == null || parsed < 1 || parsed > 65535) return null;
+      port = parsed;
+    }
   }
   if (host.isEmpty) return null;
   final profile = Profile(
@@ -2145,9 +2290,17 @@ Profile? _vmess(String link) {
       sni: j['sni'] as String? ?? '',
       alpn: j['alpn'] as String? ?? '',
       fingerprint: j['fp'] as String? ?? '',
-      cipherSuites: j['cs'] as String? ?? '',
-      dialMode: j['dialMode'] as String? ?? '',
-      finalMask: j['fm'] as String? ?? '',
+      // Build 2223 (Low A6): empty canonical falls
+      // through to its alias, and vice versa.
+      cipherSuites: (j['cipherSuites'] as String? ?? '').isNotEmpty
+          ? j['cipherSuites'] as String
+          : j['cs'] as String? ?? '',
+      dialMode: (j['dialMode'] as String? ?? '').isNotEmpty
+          ? j['dialMode'] as String
+          : j['dial-mode'] as String? ?? '',
+      finalMask: (j['finalMask'] as String? ?? '').isNotEmpty
+          ? j['finalMask'] as String
+          : j['fm'] as String? ?? '',
       // VMess aid/scy/ech (build 2057, audit §6 codec drops):
       // the JSON's own fields — `aid` may be a number or a
       // string in the wild, and an absent one is 0, NOT the
@@ -2158,7 +2311,9 @@ Profile? _vmess(String link) {
           ? (j['aid'] as num).toInt()
           : int.tryParse('${j['aid'] ?? ''}') ?? 0,
       scy: j['scy'] as String? ?? '',
-      echConfigList: j['ech'] as String? ?? '',
+      echConfigList: (j['echConfigList'] as String? ?? '').isNotEmpty
+          ? j['echConfigList'] as String
+          : j['ech'] as String? ?? '',
     );
     if (p.network == 'grpc') {
       p.serviceName = p.path;

@@ -361,6 +361,9 @@ String profileToLink(Profile p) {
           : (isValidTlsCertPin(p.fingerprint) ? p.fingerprint : '');
       if (hyPin.isNotEmpty) q['pinSHA256'] = hyPin;
       if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
+      // Build 2223 (rescan 2222 Low A9): cipher
+      // suites share like every TLS shape.
+      if (p.cipherSuites.isNotEmpty) q['cs'] = p.cipherSuites;
       // Build 2198: insecure + port hopping — parsed and
       // applied, previously dropped on share (and two
       // nodes differing only by mport collapsed to one

@@ -70,6 +70,12 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
   /// cannot stack; Reset identity likewise.
   bool _saving = false;
   bool _resetting = false;
+
+  /// Build 2223 (rescan 2222 Low B3): Save / Renew /
+  /// Reset exclude each other — each guarded only
+  /// itself, so Save popped+persisted mid-renew and
+  /// Reset deleted the identity Renew was minting.
+  bool get _busy => _saving || _renewing || _resetting;
   bool _logExpanded = false;
 
   /// The last renewal's outcome, shown inline under the
@@ -130,7 +136,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
   }
 
   Future<void> _save() async {
-    if (_saving) return;
+    if (_busy) return;
     setState(() => _saving = true);
     try {
       await _persist();
@@ -285,12 +291,12 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
         actions: [
           Semantics(
             button: true,
-            enabled: (_saving ? null : () => unawaited(_save())) != null,
+            enabled: !_busy,
             label: AppLocalizations.of(context).save,
-            onTap: _saving ? null : () => unawaited(_save()),
+            onTap: _busy ? null : () => unawaited(_save()),
             excludeSemantics: true,
             child: IconButton(
-              onPressed: _saving ? null : () => unawaited(_save()),
+              onPressed: _busy ? null : () => unawaited(_save()),
               icon: _saving
                   ? const SizedBox(
                       width: 20,
@@ -736,31 +742,40 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                               : AppLocalizations.of(context)
                                     .emberHomeRenewWarpKey),
                         ),
-                        onTap: _renewing
+                        // Build 2223 (Low B2+B3): disabled
+                        // state shows/announces; excluded
+                        // while Save/Reset run.
+                        enabled: !_busy,
+                        onTap: _busy
                             ? null
                             : () async {
                                 setState(() {
                                   _renewing = true;
                                   _renewNote = null;
                                 });
-                                // Build 2056: renew persists the form
-                                // but stays on this page — the old
-                                // call saved through [_save], whose
-                                // pop closed the whole settings page.
-                                await _persist();
-                                final ok = await widget.xray
-                                    .renewWarpIdentity();
-                                if (mounted) {
-                                  setState(() {
-                                    _renewing = false;
-                                    _renewNote = ok
-                                        ? AppLocalizations.of(
-                                            context,
-                                          ).emberWarpSettingsPageAFreshWarpIdentity
-                                        : AppLocalizations.of(
-                                            context,
-                                          ).emberWarpSettingsPageTheRenewalDidNot;
-                                  });
+                                try {
+                                  // Build 2056: renew persists the form
+                                  // but stays on this page — the old
+                                  // call saved through [_save], whose
+                                  // pop closed the whole settings page.
+                                  await _persist();
+                                  final ok = await widget.xray
+                                      .renewWarpIdentity();
+                                  if (mounted) {
+                                    setState(() {
+                                      _renewNote = ok
+                                          ? AppLocalizations.of(
+                                              context,
+                                            ).emberWarpSettingsPageAFreshWarpIdentity
+                                          : AppLocalizations.of(
+                                              context,
+                                            ).emberWarpSettingsPageTheRenewalDidNot;
+                                    });
+                                  }
+                                } finally {
+                                  if (mounted) {
+                                    setState(() => _renewing = false);
+                                  }
                                 }
                               },
                       ),
@@ -775,29 +790,30 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                         // Build 2092 (item 27): the reset
                         // discards the saved identity — it
                         // confirms first and shows busy.
-                        onTap: _resetting
+                        enabled: !_busy,
+                        onTap: _busy
                             ? null
                             : () async {
-                                final confirmed = await showEmberConfirm(
-                                  context,
-                                  title: AppLocalizations.of(context)
-                                      .emberWarpSettingsPageResetIdentity2,
-                                  message: AppLocalizations.of(
-                                    context,
-                                  ).emberWarpSettingsPageTheSavedWarpIdentity,
-                                  confirmLabel: AppLocalizations.of(context)
-                                      .emberLabelReset,
-                                );
-                                if (!confirmed) return;
-                                // Build 2222 (rescan 2221 Low
-                                // B3): the page can unmount
-                                // while the confirm dialog
-                                // is up — this setState was
-                                // the one unguarded await
-                                // tail on the page.
-                                if (!mounted) return;
+                                // Build 2223 (Low B3): claim
+                                // the busy slot BEFORE the
+                                // dialog so Save/Renew cannot
+                                // start under it.
                                 setState(() => _resetting = true);
                                 try {
+                                  final confirmed = await showEmberConfirm(
+                                    context,
+                                    title: AppLocalizations.of(context)
+                                        .emberWarpSettingsPageResetIdentity2,
+                                    message: AppLocalizations.of(
+                                      context,
+                                    ).emberWarpSettingsPageTheSavedWarpIdentity,
+                                    confirmLabel: AppLocalizations.of(context)
+                                        .emberLabelReset,
+                                  );
+                                  // Build 2222 (Low B3): the
+                                  // page can unmount while
+                                  // the confirm dialog is up.
+                                  if (!confirmed || !mounted) return;
                                   await widget.xray.resetWarpIdentity();
                                 } finally {
                                   if (mounted) {
@@ -891,7 +907,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                       ? AppLocalizations.of(context).emberLabelSaving
                       : AppLocalizations.of(context).save,
                   icon: Icons.check_rounded,
-                  onTap: _saving ? null : () => unawaited(_save()),
+                  onTap: _busy ? null : () => unawaited(_save()),
                 ),
               ],
             );

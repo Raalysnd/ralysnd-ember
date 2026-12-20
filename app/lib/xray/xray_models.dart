@@ -8,7 +8,11 @@ import 'dart:math';
 
 import 'dns_hosts.dart';
 import 'profile_validation.dart';
-import 'store_secrets.dart' show mergeTombstoneProfileData, migrateTombstoneKey;
+import 'store_secrets.dart'
+    show
+        mergeTombstoneEntry,
+        migrateTombstoneKey,
+        tombstoneCap;
 import 'smart_groups.dart';
 import 'sni_spoof.dart';
 import 'zapret_args.dart';
@@ -51,14 +55,32 @@ String unbracketedHost(String address) {
     }
     a = a.substring(1, close).trim();
   }
-  return a;
+  // Build 2223 (rescan 2222 Low A8): MALFORMED
+  // brackets normalize too — '[2001:db8::1' (no
+  // close), '2001:db8::1]' (no open), '[[2001:db8::1]'
+  // and '[2001:db8::1]]' stored verbatim and
+  // exported as garbage authority ('[[2001:db8::1]').
+  // Brackets are authority punctuation, never part
+  // of a host: stray leading/trailing ones strip.
+  // A zone id stores RAW ('fe80::1%eth0'); the URI
+  // spelling '%25eth0' decodes to it here and
+  // authorityHost re-encodes on composition.
+  a = a.replaceAll('[', '').replaceAll(']', '');
+  if (a.contains(':') && a.contains('%25')) {
+    a = a.replaceFirst('%25', '%');
+  }
+  return a.trim();
 }
 
 /// [address] as an authority host: bracketed iff it is
 /// an IPv6 literal (contains a colon), never doubled.
+/// Build 2223 (Low A8): a zone id percent-encodes
+/// ('fe80::1%eth0' → '[fe80::1%25eth0]') — the raw
+/// '%' is not a legal URI authority character.
 String authorityHost(String address) {
   final a = unbracketedHost(address);
-  return a.contains(':') ? '[$a]' : a;
+  if (!a.contains(':')) return a;
+  return '[${a.replaceFirst('%', '%25')}]';
 }
 
 /// The bundled Xray core's version (build 2183, diag
@@ -1886,6 +1908,54 @@ class Subscription {
   /// have no entry here and keep the legacy behaviour.
   Map<String, Map<String, dynamic>> deletedProfileData;
 
+  /// Build 2223 (rescan 2222 Low C5): what the load
+  /// trim dropped (keys + retained data), transient
+  /// — never serialized. The controller retains
+  /// their scrub values like a cap-trimmed delete,
+  /// then clears these.
+  List<String> trimmedTombstoneKeys = [];
+  List<Map<String, dynamic>> trimmedTombstoneData = [];
+
+  /// Build 2223 (Low C5): cap the tombstone lists
+  /// and data at load — the delete path capped at
+  /// 500, but a restored/damaged document could
+  /// load 100k tombstones whole (store growth, bin
+  /// listing, diagnostic scan). The newest 500
+  /// stand; dropped entries collect above for
+  /// scrub retention.
+  void trimTombstonesOnLoad() {
+    List<String> capKeys(List<String> keys) {
+      if (keys.length <= tombstoneCap) return keys;
+      trimmedTombstoneKeys.addAll(keys.sublist(0, keys.length - tombstoneCap));
+      return keys.sublist(keys.length - tombstoneCap);
+    }
+
+    final droppedDeleted = deletedProfileKeys.length > tombstoneCap
+        ? deletedProfileKeys
+              .sublist(0, deletedProfileKeys.length - tombstoneCap)
+              .toSet()
+        : const <String>{};
+    deletedProfileKeys = capKeys(deletedProfileKeys);
+    purgedProfileKeys = capKeys(purgedProfileKeys);
+    final kept = <String, Map<String, dynamic>>{};
+    for (final e in deletedProfileData.entries) {
+      if (droppedDeleted.contains(e.key)) {
+        trimmedTombstoneData.add(e.value);
+      } else {
+        kept[e.key] = e.value;
+      }
+    }
+    if (kept.length > tombstoneCap) {
+      final excess = kept.length - tombstoneCap;
+      final dropKeys = kept.keys.take(excess).toList();
+      for (final k in dropKeys) {
+        trimmedTombstoneKeys.add(k);
+        trimmedTombstoneData.add(kept.remove(k)!);
+      }
+    }
+    deletedProfileData = kept;
+  }
+
   /// Build 2116 (AB-12): the last auto-update ATTEMPT,
   /// success or failure (lastUpdatedMs only moves on
   /// success). A failed attempt used to leave no trace, so
@@ -2123,13 +2193,19 @@ class Subscription {
               ? () {
                   final merged = <String, Map<String, dynamic>>{};
                   for (final e in (j['deletedProfileData'] as Map).entries) {
-                    if (e.value is! Map) continue;
                     final mk = migrateTombstoneKey(e.key.toString());
-                    final data = (e.value as Map).cast<String, dynamic>();
+                    // Build 2223 (Low C4): a non-Map
+                    // tombstone wraps instead of
+                    // vanishing on load, and merges
+                    // with its Map twin.
+                    final data = e.value is Map
+                        ? (e.value as Map).cast<String, dynamic>()
+                        : <String, dynamic>{'__nonMapTombstone__': e.value};
                     final prior = merged[mk];
                     merged[mk] = prior == null
                         ? data
-                        : mergeTombstoneProfileData(prior, data);
+                        : (mergeTombstoneEntry(prior, data)
+                              as Map<String, dynamic>);
                   }
                   return merged;
                 }()
@@ -2148,7 +2224,9 @@ class Subscription {
           j,
           'allowCleartextFallbackConfirmed',
           false,
-        );
+        )
+        // Build 2223 (Low C5): load cap trim.
+        ..trimTombstonesOnLoad();
 }
 
 /// Reads a stored string map tolerantly (build 2051): only

@@ -415,35 +415,50 @@ class DashedAddButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: Ember.radius,
-      child: CustomPaint(
-        painter: _DashedBorderPainter(),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: Ember.orange, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                localizeEngineMessage(AppLocalizations.of(context), (label)),
-                style: const TextStyle(
-                  color: Ember.orange,
-                  fontSize: Ember.fontTitle,
-                  fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) =>
+      // Build 2223 (rescan 2222 Low B2): the button
+      // announces itself — button, enabled/disabled,
+      // label — a disabled EmberButton (onTap null)
+      // read as plain text to TalkBack.
+      Semantics(
+        button: true,
+        enabled: true,
+        label: localizeEngineMessage(AppLocalizations.of(context), (label)),
+        excludeSemantics: true,
+        onTap: onTap,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: Ember.radius,
+            child: CustomPaint(
+              painter: _DashedBorderPainter(),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, color: Ember.orange, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (label),
+                      ),
+                      style: const TextStyle(
+                        color: Ember.orange,
+                        fontSize: Ember.fontTitle,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
 class _DashedBorderPainter extends CustomPainter {
@@ -865,6 +880,16 @@ class EmberChip extends StatelessWidget {
   /// a chip in a selection group passes a value.
   final bool? selected;
   final VoidCallback? onTap;
+
+  /// Build 2223 (rescan 2222 Low B2): a DISABLED
+  /// action chip (enabled: false) dims and announces
+  /// button+disabled to TalkBack — before, onTap:null
+  /// rendered pixel-identical to an enabled chip and
+  /// read as plain text, so a busy Save & Connect /
+  /// Renew / Reset looked tappable and said nothing.
+  /// A plain badge chip keeps the default (enabled,
+  /// no onTap) and stays a label.
+  final bool enabled;
   final Color? dot;
 
   /// Build 2215 (B3): the TalkBack name when the visual
@@ -880,6 +905,7 @@ class EmberChip extends StatelessWidget {
     required this.label,
     this.selected,
     this.onTap,
+    this.enabled = true,
     this.dot,
     this.compact = false,
     this.semanticsLabel,
@@ -942,7 +968,28 @@ class EmberChip extends StatelessWidget {
         ],
       ),
     );
-    if (onTap == null) return chip;
+    if (onTap == null) {
+      if (enabled) return chip;
+      // Build 2223 (Low B2): disabled action chip —
+      // dimmed visual, button+disabled semantics.
+      return Semantics(
+        button: true,
+        enabled: false,
+        selected: selected,
+        label: localizeEngineMessage(
+          AppLocalizations.of(context),
+          (semanticsLabel ?? label),
+        ),
+        excludeSemantics: true,
+        child: Opacity(
+          opacity: 0.45,
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: compact ? 13 : 11),
+            child: chip,
+          ),
+        ),
+      );
+    }
     // Round-2 (scan 92): a tappable chip announces as a
     // selectable button, not a bare text.
     return Semantics(
@@ -1254,73 +1301,90 @@ class EmberButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
-    child: InkWell(
-      onTap: onTap,
-      // Build 2144: the primary button is the samples' full
-      // pill (the flat accent now comes from Ember.gradient);
-      // fields keep the radiusButton token — this radius is
-      // the button's own, not the shared token.
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
-        decoration: BoxDecoration(
-          gradient: onTap == null ? null : Ember.gradient,
-          color: onTap == null ? Ember.cardSoft : null,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        // Round-2 (scan 62): no shrink-to-fit — a long
-        // label wraps at full size and the pill grows.
-        // Flexible (loose) so the text takes its natural
-        // width when there is room and wraps when
-        // squeezed. mainAxisSize.min keeps the flex child
-        // legal under an unbounded width (a plain Row
-        // child — the AutoConnect Add button), where a
-        // max-size Row with a flex child is a layout
-        // error.
-        // The Align centres the content when the pill is
-        // stretched tight, and its width/height factors
-        // shrink-wrap the pill to the label's natural size
-        // under loose constraints (a dialog action, a
-        // plain Row child) instead of expanding to fill.
-        child: Align(
-          alignment: Alignment.center,
-          widthFactor: 1,
-          heightFactor: 1,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 19,
-                  // Build 2050 (audit A-H2): a disabled button
-                  // drops the gradient for a dark fill — the
-                  // label/icon switch to the dim tone with it,
-                  // instead of staying near-black on dark grey.
-                  color: onTap == null ? Ember.dim : const Color(0xFF1A1206),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Flexible(
-                child: Text(
-                  localizeEngineMessage(AppLocalizations.of(context), (label)),
-                  style: TextStyle(
-                    fontSize: Ember.fontTitle,
-                    fontWeight: FontWeight.w800,
-                    color: onTap == null ? Ember.dim : const Color(0xFF1A1206),
-                  ),
-                  textAlign: TextAlign.center,
+  Widget build(BuildContext context) =>
+      // Build 2223 (rescan 2222 Low B2): announces
+      // button + enabled/disabled + label.
+      Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: localizeEngineMessage(AppLocalizations.of(context), (label)),
+        excludeSemantics: true,
+        onTap: onTap,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            // Build 2144: the primary button is the samples' full
+            // pill (the flat accent now comes from Ember.gradient);
+            // fields keep the radiusButton token — this radius is
+            // the button's own, not the shared token.
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
+              decoration: BoxDecoration(
+                gradient: onTap == null ? null : Ember.gradient,
+                color: onTap == null ? Ember.cardSoft : null,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              // Round-2 (scan 62): no shrink-to-fit — a long
+              // label wraps at full size and the pill grows.
+              // Flexible (loose) so the text takes its natural
+              // width when there is room and wraps when
+              // squeezed. mainAxisSize.min keeps the flex child
+              // legal under an unbounded width (a plain Row
+              // child — the AutoConnect Add button), where a
+              // max-size Row with a flex child is a layout
+              // error.
+              // The Align centres the content when the pill is
+              // stretched tight, and its width/height factors
+              // shrink-wrap the pill to the label's natural size
+              // under loose constraints (a dialog action, a
+              // plain Row child) instead of expanding to fill.
+              child: Align(
+                alignment: Alignment.center,
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(
+                        icon,
+                        size: 19,
+                        // Build 2050 (audit A-H2): a disabled button
+                        // drops the gradient for a dark fill — the
+                        // label/icon switch to the dim tone with it,
+                        // instead of staying near-black on dark grey.
+                        color: onTap == null
+                            ? Ember.dim
+                            : const Color(0xFF1A1206),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (label),
+                        ),
+                        style: TextStyle(
+                          fontSize: Ember.fontTitle,
+                          fontWeight: FontWeight.w800,
+                          color: onTap == null
+                              ? Ember.dim
+                              : const Color(0xFF1A1206),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
 /// An input field in the Ember field style.
