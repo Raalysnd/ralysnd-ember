@@ -85,7 +85,14 @@ void main() {
   tearDown(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('app/android'), null);
-    await tempDir.delete(recursive: true);
+    // Build 2225: a late controller write can land
+    // mid-delete (CI flake, errno 39) — retry once.
+    try {
+      await tempDir.delete(recursive: true);
+    } on FileSystemException {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await tempDir.delete(recursive: true);
+    }
   });
 
   Future<(XrayController, Subscription)> seeded() async {
