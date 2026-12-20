@@ -6,7 +6,7 @@
 ///   (lib/ui/ember/xray_logs_page.dart; the text comes from
 ///   XrayController.readLogs, lib/xray/xray_controller.dart
 ///   line 12378). The vendored core (patterniha/xray-core,
-///   XTLS v26.11.1) writes, among others:
+///   XTLS v26.12.15) writes, among others:
 ///     `2026/11/29 07:12:03 [Info] [386294736] app/dispatcher: sniffed domain: www.example.com`
 ///     `2026/11/29 07:12:03 [Info] [386294736] proxy/vless/outbound: tunneling request to tcp:www.example.com:443 via 203.0.113.7:443`
 ///     `2026/11/29 07:12:03 127.0.0.1:54321 accepted tcp:www.example.com:443 [socks -> proxy]`

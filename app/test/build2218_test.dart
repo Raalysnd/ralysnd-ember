@@ -287,7 +287,7 @@ void main() {
       expect(c.substring(ren, ren + 1200), contains('oldDisplay'));
       // Tombstone-only sub replacement retains per entry.
       expect(c, contains('TOMBSTONE-ONLY'));
-      expect(c, contains('old.deletedProfileData.entries'));
+      expect(c, contains('_retainSubscriptionScrubValues(old, live: live)'));
       // Cap slot refresh: remove before reinsert.
       final ret = c.indexOf('void _retainDeletedScrubValues');
       expect(

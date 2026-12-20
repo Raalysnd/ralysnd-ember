@@ -10221,7 +10221,8 @@ class XrayController extends ChangeNotifier {
         final live = liveSubById[old.id];
         if (live != null) {
           // Build 2217/2218 + 2220 (Low C3): same id,
-          // different subscription — every retired
+          // different subscription (a TOMBSTONE-ONLY
+          // difference included) — every retired
           // value retains (url/fallback/hwid/dns/
           // headers/tombstone secrets included), diffed
           // against the live copy; the blob is the

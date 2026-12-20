@@ -190,7 +190,7 @@ void main() {
       expect(xc, contains('what the\n    // restore REPLACES'));
       expect(
         xc,
-        contains('_retainDeletedScrubValues([sub.name, sub.id, sub.certPin])'),
+        contains('_retainSubscriptionScrubValues(sub)'),
       );
       expect(xc, contains('_sweepVaultOrphans'));
       // PIN UPDATED by build 2217 (Medium C2): the prefix

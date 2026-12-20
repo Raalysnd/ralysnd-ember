@@ -1,6 +1,6 @@
 /// TLS certificate pinning (build 2047).
 ///
-/// The bundled core (patterniha/xray-core @ 12fd84e = XTLS v26.11.1)
+/// The bundled core (patterniha/xray-core v26.12.15 = XTLS v26.12.15)
 /// supports a per-config certificate pin: the TLS settings'
 /// `pinnedPeerCertSha256` field carries one or more SHA-256 hashes
 /// of the server certificate, validated in the core's

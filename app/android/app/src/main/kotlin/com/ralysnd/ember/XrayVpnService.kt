@@ -3781,7 +3781,7 @@ class XrayVpnService : VpnService() {
         // The Dart side's xrayCoreVersion is the same pin;
         // a core swap updates both, never one alone.
         private const val XRAY_CORE_VERSION =
-            "XTLS v26.11.1 (patterniha/xray-core @ 12fd84e)"
+            "XTLS v26.12.15 (patterniha/xray-core)"
         private const val MTU = 1500
 
         /** Build 2080: the initial ChainSupervisor grace for a

@@ -1,6 +1,6 @@
 /// VLESS Encryption (mlkem768) validation — build 2046.
 ///
-/// The bundled core (patterniha/xray-core @ 12fd84e = XTLS v26.11.1)
+/// The bundled core (patterniha/xray-core v26.12.15 = XTLS v26.12.15)
 /// supports a post-quantum-encrypted VLESS user: the outbound user's
 /// `encryption` field carries
 /// `mlkem768x25519plus.<mode>.<rtt>.<key parts>`, validated in the

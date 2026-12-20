@@ -321,12 +321,12 @@ void main() {
     test('Dart and Kotlin pin the same core, from the recorded commit', () {
       expect(
         xrayCoreVersion,
-        'XTLS v26.11.1 (patterniha/xray-core @ 12fd84e)',
+        'XTLS v26.12.15 (patterniha/xray-core)',
       );
       final service = ktSrc('XrayVpnService.kt');
       expect(service.contains('XRAY_CORE_VERSION'), isTrue);
       expect(
-        service.contains('XTLS v26.11.1 (patterniha/xray-core @ 12fd84e)'),
+        service.contains('XTLS v26.12.15 (patterniha/xray-core)'),
         isTrue,
       );
     });

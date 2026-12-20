@@ -303,11 +303,11 @@ void main() {
         'android/app/src/main/kotlin/com/ralysnd/ember/CrashLog.kt',
       ).readAsStringSync();
       for (final needle in [
-        r'|\\s*\\.\\s*(?:value|id|hash|code|material)',
+        r'|\\s*\\.{1,2}\\s*(?:value|id|hash|code|material)',
         'secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])',
-        r'relays?(?:[-_#]?\\d+)?',
-        r'=\\s*>\\s*',
-        r'\\s+#\\d+\\s+',
+        r'relays?(?:[-_#]?\\d+|',
+        r'=+\\s*>\\s*',
+        r'\\s+#\\s*\\d+',
       ]) {
         expect(kt, contains(needle), reason: needle);
       }

@@ -43,7 +43,7 @@ import 'dart:io';
 /// lines 1486-1710) builds server entries of the shape
 /// `{address, domains, expectIPs, skipFallback, finalQuery,
 /// tag}` — the vendored core (patterniha/xray-core, XTLS
-/// v26.11.1; see lib/xray/vless_encryption.dart line 3) has
+/// v26.12.15; see lib/xray/vless_encryption.dart line 3) has
 /// no per-server or per-domain query-type field, and its
 /// `hosts` map answers names, not query types. The only
 /// qtype-aware knob in the tree is the dns outbound's
