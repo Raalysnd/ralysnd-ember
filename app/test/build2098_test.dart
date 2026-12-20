@@ -401,7 +401,12 @@ Endpoint = 188.114.96.125:2408
         sanitizeImportedProfile(mk(Protocol.shadowsocks, 'reality')).security,
         '',
       );
-      expect(sanitizeImportedProfile(mk(Protocol.socks, 'tls')).security, '');
+      // 2221 (Medium A-M1): SOCKS TLS is real (UR HTTPS /
+      // Clash tls:true) and is preserved.
+      expect(
+        sanitizeImportedProfile(mk(Protocol.socks, 'tls')).security,
+        'tls',
+      );
       expect(
         sanitizeImportedProfile(mk(Protocol.http, 'reality')).security,
         '',

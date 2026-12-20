@@ -393,7 +393,7 @@ object CrashLog {
                 // relay-2, relay (x), relay [x], relay
                 // -> x, relay->x — Dart mirror.
                 "\\b(host|server|endpoint|address|sni|domain|dns|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?(?:[-_#]?\\d+|\\s*[\\[(]\\s*\\d+\\s*[\\])])?|->|→)" +
-                    "(\\s*(?:=+\\s*>\\s*|:=\\s*|[:=]\\s*|->\\s*|→\\s*|[-—–]\\s*)|\\s*#\\s*\\d+\\s*(?:=+\\s*>\\s*|:=\\s*|[:=]\\s*|->\\s*|[-—–]\\s*)?|\\s+\\d+\\s*[:=]\\s*|\\s+\\d+\\s+|\\s+)((?:['\"`(\\[]\\s*)?)" +
+                    "(\\s*(?:=+\\s*>\\s*|:=\\s*|[:=]\\s*|->\\s*|→\\s*|[-—–]\\s*)|\\s+#\\s*\\d+\\s*(?:=+\\s*>\\s*|:=\\s*|[:=]\\s*|->\\s*|[-—–]\\s*)?|\\s*#\\s*\\d+\\s*(?:=+\\s*>\\s*|:=\\s*|[:=]\\s*|->\\s*|[-—–]\\s*)?|\\s+\\d+\\s*[:=]\\s*|\\s+\\d+\\s+|\\s+)((?:['\"`(\\[]\\s*)?)" +
                     "(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|dns|peer|node|target|destination|upstream|remote|relays?|settings|config|resolution|lookup|query|leak|over)\\b)" +
                     "([a-zA-Z][a-zA-Z0-9_-]*)(['\")`\\]]?)",
                 RegexOption.IGNORE_CASE,

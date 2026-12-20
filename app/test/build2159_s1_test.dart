@@ -234,7 +234,7 @@ void main() {
         _headerSentinel,
       );
       final folded =
-          (blob[deletedProfileDataBlobKey] as Map)['tombstone-1'] as Map;
+          (blob[deletedProfileDataBlobKey] as Map).values.single as Map;
       expect(folded['uuidOrPassword'], _deletedUuidSentinel);
 
       final scrubbed = scrubSubscriptionJson(j);
@@ -251,7 +251,7 @@ void main() {
         _headerSentinel,
       );
       final restoredDeleted =
-          (restored['deletedProfileData'] as Map)['tombstone-1'] as Map;
+          (restored['deletedProfileData'] as Map).values.single as Map;
       expect(restoredDeleted['uuidOrPassword'], _deletedUuidSentinel);
     });
 
@@ -406,7 +406,7 @@ void main() {
       expect(sub.fallbackUrl, _subFallbackSentinel);
       expect(sub.customHeaders['Authorization'], _headerSentinel);
       expect(
-        sub.deletedProfileData['tombstone-1']!['uuidOrPassword'],
+        sub.deletedProfileData.values.single['uuidOrPassword'],
         _deletedUuidSentinel,
       );
       await settleDispose(c2);
