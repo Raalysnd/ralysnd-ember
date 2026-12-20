@@ -1687,197 +1687,197 @@ class _V2rayServersState extends State<_V2rayServers> {
                             onTap: () => unawaited(_importMenu()),
                           ),
                           const SizedBox(width: 4),
-                          PopupMenuButton<String>(
-                            // Build 2225 (Low B3): the sort
-                            // icon dims while the menu is
-                            // disabled (no profiles/subs).
-                            icon: Icon(
-                              Icons.sort_rounded,
-                              color:
-                                  xray.profiles.isNotEmpty ||
-                                      xray.subscriptions.isNotEmpty
-                                  ? null
-                                  : Ember.faint.withValues(alpha: 0.45),
-                            ),
-                            tooltip: AppLocalizations.of(context)
-                                .emberLabelSort,
-                            color: Ember.card,
-                            padding: EdgeInsets.zero,
-                            // Build 2170 (F2): the subscription
-                            // update items below must stay
-                            // reachable in the zero-config state
-                            // they exist to repair — the menu
-                            // used to disable itself exactly
-                            // then (profiles empty).
-                            enabled:
+                          // Build 2225 (Low B3): the sort
+                          // button dims while the menu is
+                          // disabled (no profiles/subs).
+                          Opacity(
+                            opacity:
                                 xray.profiles.isNotEmpty ||
-                                xray.subscriptions.isNotEmpty,
-                            onSelected: (v) {
-                              if (v == 'delay') xray.sortProfilesByDelay();
-                              if (v == 'name') xray.sortProfilesByName();
-                              if (v == 'country') {
-                                setState(() {
-                                  _groupByCountry = !_groupByCountry;
-                                  // Build 2165 (adversarial
-                                  // review): entering country
-                                  // mode clears the group-chip
-                                  // scope — the country view
-                                  // groups ALL profiles, so a
-                                  // still-selected sub chip
-                                  // would lie about the scope.
-                                  if (_groupByCountry) _groupSel = null;
-                                });
-                              }
-                              if (v == 'keepWorking') {
-                                unawaited(_keepOnlyWorking());
-                              }
-                              if (v == 'keepFastest') {
-                                unawaited(_keepFastestFlow());
-                              }
-                              // Build 2183: the Sort menu's
-                              // 'Ping this group' item is gone —
-                              // the group ping is a visible action
-                              // under the chip strip now — and the
-                              // global 'Ping sweep all configs'
-                              // item is gone with it (owner order:
-                              // no Ping All / Test All, per-group
-                              // ping only).
-                              if (v == 'updateSubs') {
-                                unawaited(_updateAllSubs2170());
-                              }
-                              if (v == 'updateThisSub' && selSubF != null) {
-                                unawaited(_updateOneSub2170(selSubF));
-                              }
-                              if (v == 'manageSubs') {
-                                // Build 2170: the plumbed
-                                // onOpenAccounts callback is
-                                // wired at last — it switches
-                                // the shell to the Accounts tab;
-                                // the pushed page pops first so
-                                // the tab is what the owner sees.
-                                // Build 2212 (rescan 2211 M3):
-                                // with no callback (the
-                                // Cloudflare Combine flow's
-                                // connection list) this was a
-                                // dead no-op that also popped
-                                // the page — push the
-                                // subscriptions page instead.
-                                final openAccounts = widget.onOpenAccounts;
-                                if (openAccounts != null) {
-                                  if (widget.pageLead) {
-                                    widget.onClose?.call();
-                                  }
-                                  openAccounts();
-                                } else {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => V2raySubsPage(xray: xray),
-                                    ),
-                                  );
+                                    xray.subscriptions.isNotEmpty
+                                ? 1
+                                : 0.45,
+                            child: PopupMenuButton<String>(
+                              tooltip: AppLocalizations.of(context)
+                                  .emberLabelSort,
+                              color: Ember.card,
+                              padding: EdgeInsets.zero,
+                              // Build 2170 (F2): the subscription
+                              // update items below must stay
+                              // reachable in the zero-config state
+                              // they exist to repair — the menu
+                              // used to disable itself exactly
+                              // then (profiles empty).
+                              enabled:
+                                  xray.profiles.isNotEmpty ||
+                                  xray.subscriptions.isNotEmpty,
+                              onSelected: (v) {
+                                if (v == 'delay') xray.sortProfilesByDelay();
+                                if (v == 'name') xray.sortProfilesByName();
+                                if (v == 'country') {
+                                  setState(() {
+                                    _groupByCountry = !_groupByCountry;
+                                    // Build 2165 (adversarial
+                                    // review): entering country
+                                    // mode clears the group-chip
+                                    // scope — the country view
+                                    // groups ALL profiles, so a
+                                    // still-selected sub chip
+                                    // would lie about the scope.
+                                    if (_groupByCountry) _groupSel = null;
+                                  });
                                 }
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'delay',
-                                child: Text(l.sortByDelay),
-                              ),
-                              PopupMenuItem(
-                                value: 'name',
-                                child: Text(l.sortByName),
-                              ),
-                              PopupMenuItem(
-                                value: 'country',
-                                // Build 2208 (LC-3): checked state
-                                // was icon-only (checkMenuItem shape).
-                                child: Semantics(
-                                  label: localizeEngineMessage(
-                                    AppLocalizations.of(context),
-                                    (AppLocalizations.of(context)
-                                        .emberServersByCountry),
-                                  ),
-                                  checked: _groupByCountry,
-                                  excludeSemantics: true,
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          localizeEngineMessage(
-                                            AppLocalizations.of(context),
-                                            (AppLocalizations.of(context)
-                                                .emberServersByCountry),
+                                if (v == 'keepWorking') {
+                                  unawaited(_keepOnlyWorking());
+                                }
+                                if (v == 'keepFastest') {
+                                  unawaited(_keepFastestFlow());
+                                }
+                                // Build 2183: the Sort menu's
+                                // 'Ping this group' item is gone —
+                                // the group ping is a visible action
+                                // under the chip strip now — and the
+                                // global 'Ping sweep all configs'
+                                // item is gone with it (owner order:
+                                // no Ping All / Test All, per-group
+                                // ping only).
+                                if (v == 'updateSubs') {
+                                  unawaited(_updateAllSubs2170());
+                                }
+                                if (v == 'updateThisSub' && selSubF != null) {
+                                  unawaited(_updateOneSub2170(selSubF));
+                                }
+                                if (v == 'manageSubs') {
+                                  // Build 2170: the plumbed
+                                  // onOpenAccounts callback is
+                                  // wired at last — it switches
+                                  // the shell to the Accounts tab;
+                                  // the pushed page pops first so
+                                  // the tab is what the owner sees.
+                                  // Build 2212 (rescan 2211 M3):
+                                  // with no callback (the
+                                  // Cloudflare Combine flow's
+                                  // connection list) this was a
+                                  // dead no-op that also popped
+                                  // the page — push the
+                                  // subscriptions page instead.
+                                  final openAccounts = widget.onOpenAccounts;
+                                  if (openAccounts != null) {
+                                    if (widget.pageLead) {
+                                      widget.onClose?.call();
+                                    }
+                                    openAccounts();
+                                  } else {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            V2raySubsPage(xray: xray),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                PopupMenuItem(
+                                  value: 'delay',
+                                  child: Text(l.sortByDelay),
+                                ),
+                                PopupMenuItem(
+                                  value: 'name',
+                                  child: Text(l.sortByName),
+                                ),
+                                PopupMenuItem(
+                                  value: 'country',
+                                  // Build 2208 (LC-3): checked state
+                                  // was icon-only (checkMenuItem shape).
+                                  child: Semantics(
+                                    label: localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberServersByCountry),
+                                    ),
+                                    checked: _groupByCountry,
+                                    excludeSemantics: true,
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            localizeEngineMessage(
+                                              AppLocalizations.of(context),
+                                              (AppLocalizations.of(context)
+                                                  .emberServersByCountry),
+                                            ),
                                           ),
                                         ),
+                                        if (_groupByCountry)
+                                          const Icon(
+                                            Icons.check_rounded,
+                                            size: 17,
+                                            color: Ember.orange,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (xray.profiles.any((p) => p.delayFailed))
+                                  PopupMenuItem(
+                                    value: 'keepWorking',
+                                    child: Text(
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (AppLocalizations.of(context)
+                                            .emberServersKeepWorkingOnly),
                                       ),
-                                      if (_groupByCountry)
-                                        const Icon(
-                                          Icons.check_rounded,
-                                          size: 17,
-                                          color: Ember.orange,
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              if (xray.profiles.any((p) => p.delayFailed))
-                                PopupMenuItem(
-                                  value: 'keepWorking',
-                                  child: Text(
-                                    localizeEngineMessage(
-                                      AppLocalizations.of(context),
-                                      (AppLocalizations.of(context)
-                                          .emberServersKeepWorkingOnly),
                                     ),
                                   ),
-                                ),
-                              // Build 2170 (F2): profile-scoped
-                              // items keep their pre-2170 reach —
-                              // the widened menu enable must not
-                              // surface a prune over an empty
-                              // store.
-                              if (xray.profiles.isNotEmpty)
-                                PopupMenuItem(
-                                  value: 'keepFastest',
-                                  child: Text(
-                                    localizeEngineMessage(
-                                      AppLocalizations.of(context),
-                                      (AppLocalizations.of(context)
-                                          .emberServersKeepFastestN),
+                                // Build 2170 (F2): profile-scoped
+                                // items keep their pre-2170 reach —
+                                // the widened menu enable must not
+                                // surface a prune over an empty
+                                // store.
+                                if (xray.profiles.isNotEmpty)
+                                  PopupMenuItem(
+                                    value: 'keepFastest',
+                                    child: Text(
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (AppLocalizations.of(context)
+                                            .emberServersKeepFastestN),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              // Build 2170 (F2): the
-                              // subscription actions the 2168
-                              // verdict found missing on this
-                              // page — update-all (which first
-                              // re-adds any missing built-in),
-                              // the selected group's own update,
-                              // and the route to the management
-                              // page.
-                              const PopupMenuDivider(),
-                              PopupMenuItem(
-                                value: 'updateSubs',
-                                child: Text(l.updateSubscriptions),
-                              ),
-                              if (selSubF != null)
+                                // Build 2170 (F2): the
+                                // subscription actions the 2168
+                                // verdict found missing on this
+                                // page — update-all (which first
+                                // re-adds any missing built-in),
+                                // the selected group's own update,
+                                // and the route to the management
+                                // page.
+                                const PopupMenuDivider(),
                                 PopupMenuItem(
-                                  value: 'updateThisSub',
-                                  child: Text(l.updateThisSubscription),
+                                  value: 'updateSubs',
+                                  child: Text(l.updateSubscriptions),
                                 ),
-                              PopupMenuItem(
-                                value: 'manageSubs',
-                                child: Text(l.manageSubscriptions),
-                              ),
-                            ],
-                            // Build 2209 (visual lane): 48x48
-                            // target (measured 33x37).
-                            child: const SizedBox(
-                              width: 48,
-                              height: 48,
-                              child: Icon(
-                                Icons.more_vert_rounded,
-                                color: MapUi.dim,
-                                size: 21,
+                                if (selSubF != null)
+                                  PopupMenuItem(
+                                    value: 'updateThisSub',
+                                    child: Text(l.updateThisSubscription),
+                                  ),
+                                PopupMenuItem(
+                                  value: 'manageSubs',
+                                  child: Text(l.manageSubscriptions),
+                                ),
+                              ],
+                              // Build 2209 (visual lane): 48x48
+                              // target (measured 33x37).
+                              child: const SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Icon(
+                                  Icons.more_vert_rounded,
+                                  color: MapUi.dim,
+                                  size: 21,
+                                ),
                               ),
                             ),
                           ),

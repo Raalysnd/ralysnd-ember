@@ -177,7 +177,7 @@ void main() {
       ).readAsStringSync();
       expect(kt, contains('passcode|pwd'));
       expect(kt, contains('secretKeywordIndexed'));
-      expect(kt, contains('headers?(?:'));
+      expect(kt, contains('headers?|vault|box|table|row|column'));
       expect(kt, contains('session|auth|cookie'));
     });
   });

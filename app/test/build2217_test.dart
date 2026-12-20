@@ -174,10 +174,10 @@ void main() {
       // tail (auth+Id, pin+Id, uuid+Value, pass+Value,
       // username+Value, key+Value) — pin the shape.
       for (final needle in [
-        'authorization(?:[_-]?\\\\d+)?(?:[_-]?(?:id|hash|code|value|material))*(?:[_-]?\\\\d+)?',
+        'authorization" + secretTail',
         'username|user|token|secret|session|auth|cookie',
         'pin|uuid|pass|psk|key',
-        '(?:[_-]?(?:id|hash|code|value|material))*',
+        'id|hash|code|value|material|phrase|words?|answer|question',
         'relay',
       ]) {
         expect(kt, contains(needle), reason: needle);

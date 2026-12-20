@@ -20,8 +20,14 @@ RegExp _rx(String pattern, {bool caseSensitive = true}) => _rxCache.putIfAbsent(
 );
 
 const _longRunCap = 192;
-String _capLongRuns(String text) =>
-    text.replaceAll(_rx(r'\S{' + '${_longRunCap + 1}' + r',}'), '<redacted>');
+// A quoted run is structured text (one-line JSON):
+// the quoted-key patterns own it whole — capping it
+// split a multi-word value at its space and leaked
+// the tail. Bare token runs cap whole.
+String _capLongRuns(String text) => text.replaceAllMapped(
+  _rx(r'\S{' + '${_longRunCap + 1}' + r',}'),
+  (m) => m[0]!.contains('"') ? m[0]! : '<redacted>',
+);
 
 /// Build 2159 (S-1): the store document's profile, warp and
 /// subscription secrets — pure helpers over JSON maps.

@@ -736,7 +736,9 @@ void main() {
       );
       expect(
         _src('ui/ember/ember_servers.dart'),
-        contains('Ember.faint.withValues(alpha: 0.45)'),
+        contains(
+          'xray.subscriptions.isNotEmpty\n                                ? 1\n                                : 0.45',
+        ),
       );
       // Mozilla outer wrappers gone (central dim).
       expect(

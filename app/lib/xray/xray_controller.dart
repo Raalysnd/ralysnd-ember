@@ -22872,15 +22872,17 @@ class XrayController extends ChangeNotifier {
   /// coalesce per profile — a duplicate tap (or a
   /// bulk pass meeting a manual ping) raced two
   /// cores and cleared each other's state.
-  final Map<String, Future<int>> _testDelayInFlight = {};
+  // Identity-keyed: duplicate-id profiles are
+  // distinct rows and must test independently.
+  final Map<Profile, Future<int>> _testDelayInFlight = {};
 
   Future<int> testDelay(Profile p, {bool bulk = false}) {
-    final inFlight = _testDelayInFlight[p.id];
+    final inFlight = _testDelayInFlight[p];
     if (inFlight != null) return inFlight;
     final future = _testDelayOnce(p, bulk: bulk).whenComplete(() {
-      _testDelayInFlight.remove(p.id);
+      _testDelayInFlight.remove(p);
     });
-    _testDelayInFlight[p.id] = future;
+    _testDelayInFlight[p] = future;
     return future;
   }
 

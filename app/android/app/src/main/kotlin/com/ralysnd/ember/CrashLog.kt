@@ -169,7 +169,9 @@ object CrashLog {
     fun scrub(text: String): String {
         // Build 2225 (Medium C3): cap long runs whole
         // before any pattern pass scans inside them.
-        var out = text.replace(rx("\\S{193,}"), "<redacted>")
+        var out = text.replace(rx("\\S{193,}")) { m ->
+            if (m.value.contains('"')) m.value else "<redacted>"
+        }
         // Build 2223 (rescan 2222 Low C6): the private-
         // key BLOCK rule — Kotlin had none, so a key
         // block in a crash message rode crash.log

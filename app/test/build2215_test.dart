@@ -204,7 +204,7 @@ void main() {
       // takes the repeating suffix tail.
       expect(
         kt,
-        contains('authorization(?:[_-]?\\\\d+)?(?:[_-]?(?:id|hash|code|value|material))*(?:[_-]?\\\\d+)?|'),
+        contains('authorization\" + secretTail'),
       );
       expect(kt, contains('set-cookie|cookie'));
     });
