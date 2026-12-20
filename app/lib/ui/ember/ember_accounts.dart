@@ -2509,6 +2509,10 @@ Future<void> showAddSubscriptionSheet(
                             ])) {
                               return;
                             }
+                            // Build 2220 (rescan 2219 Low B1):
+                            // the confirm await can outlive
+                            // the sheet.
+                            if (!sheetContext.mounted) return;
                             setSheetState(() => busy = true);
                             try {
                               if (editing) {
@@ -2673,6 +2677,8 @@ Future<void> showAddSubscriptionSheet(
                           final allowCleartextFallback = cleartextAllowedFor(
                             fallbackUrl.text,
                           );
+                          // Build 2220 (Low B1): see above.
+                          if (!sheetContext.mounted) return;
                           setSheetState(() {
                             busy = true;
                             errorText = null;

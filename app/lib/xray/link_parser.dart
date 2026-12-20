@@ -435,7 +435,10 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
   if (outbounds is! List) return null;
   for (final o in outbounds) {
     if (o is! Map<String, dynamic>) continue;
-    final protocol = o['protocol'] as String?;
+    // Build 2220 (rescan 2219 Low A3): protocol case
+    // folds like network/security below — "VLESS" /
+    // "Shadowsocks" imported zero profiles.
+    final protocol = (o['protocol'] as String?)?.trim().toLowerCase();
     final settings = (o['settings'] as Map?)?.cast<String, dynamic>() ?? {};
     final stream = (o['streamSettings'] as Map?)?.cast<String, dynamic>() ?? {};
     Profile base(Protocol p) {
@@ -775,7 +778,12 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         profile.secretKey = settings['secretKey'] as String? ?? '';
         final addresses = settings['address'];
         if (addresses is List && addresses.isNotEmpty) {
-          profile.localAddress = addresses.first.toString();
+          // Build 2220 (Low A4): keep EVERY local address
+          // (the IPv6 local rode second and was dropped).
+          profile.localAddress = addresses
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .join(',');
         }
         profile.mtu = (settings['mtu'] as num?)?.toInt() ?? 1420;
         final reservedList = settings['reserved'];
@@ -792,7 +800,14 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
           final endpoint = peer['endpoint'] as String? ?? '';
           final colon = endpoint.lastIndexOf(':');
           if (colon > 0) {
-            profile.address = endpoint.substring(0, colon);
+            // Build 2220 (Low A4): store the IPv6 host
+            // UNBRACKETED — wgPeerMap brackets it, so a
+            // stored [2001:db8::1] emitted [[...]]:51820.
+            var host = endpoint.substring(0, colon);
+            if (host.startsWith('[') && host.endsWith(']')) {
+              host = host.substring(1, host.length - 1);
+            }
+            profile.address = host;
             profile.port = int.tryParse(endpoint.substring(colon + 1)) ?? 51820;
           } else {
             profile.address = endpoint;

@@ -21,7 +21,7 @@ import 'zapret_args.dart';
 /// version number (checked 2026-12-11), so the
 /// diagnostics header prints this pin and a core swap
 /// must update it with the binary. Never guessed.
-const xrayCoreVersion = 'XTLS v26.11.1 (patterniha/xray-core @ 12fd84e)';
+const xrayCoreVersion = 'XTLS v26.12.15 (patterniha/xray-core)';
 
 enum Protocol {
   vless,
@@ -507,7 +507,7 @@ class Profile {
   /// `mlkem768x25519plus.native.0rtt.<key>` — parsed from the
   /// `encryption` parameter of vless:// links, emitted verbatim
   /// into the outbound user's `encryption` field, and round-tripped
-  /// by share links. The bundled core (XTLS v26.11.1) runs it; ''
+  /// by share links. The bundled core (XTLS v26.12.15) runs it; ''
   /// = no VLESS encryption, the builder emits 'none' as before.
   /// Only a value passing [isValidVlessEncryption] is ever stored
   /// from a link or the editor, and the builder re-validates at

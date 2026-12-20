@@ -42,6 +42,20 @@ byte-exact, its staging test pins the digest.
 | psiphon.aar | The Psiphon engine's core: psiphontunnel-2.0.39-ns, the byte-exact AAR the MLM app ships (sha256 426c0fda…), carrying libpgjni.so (build 2091, the MLM transplant) |
 | wf.jar | WireGuard/AmneziaWG backend support library for the tunnel engine (with the com.wgtunnel:backend 1.10.1 dependencies in build.gradle.kts; github.com/wgtunnel/core, MIT) |
 
+## CI-built libraries (build 2220, rescan 2219 Low D1)
+
+`libconcord.so`, `libconcordjni.so`, `libqeli.so` and
+`core.aar`'s `libgojni.so` are compiled on the CI runner
+from pinned sources/toolchains. Their expected SHA-256
+hashes are recorded in `native-provenance.json` (beside
+this file) and CI verifies the freshly built bytes
+against that manifest (`scripts/check-native-provenance.py`)
+— provenance is no longer self-referential. Reproducible
+inputs: `SOURCE_DATE_EPOCH=0`, `ZERO_AR_DATE=1`,
+`--remap-path-prefix`, `-Wl,--build-id=none` (Rust/C),
+`-trimpath -buildvcs=false -ldflags -buildid=` (Go).
+A hash update is deliberate, with the pin change recorded.
+
 ## Documented but NOT shipped
 
 - **libpsiphonbox.so** — the 2089/2090 Psiphon provider

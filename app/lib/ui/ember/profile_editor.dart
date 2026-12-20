@@ -232,25 +232,38 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     // same-meaning rename where one exists, the default where
     // none does) so the profile always opens. The working copy
     // is clamped; the stored original only changes on save.
-    _p.network = _clampToOptions(
-      _p.network,
-      const {
-        'splithttp': 'xhttp', // the core reads both identically
-        'h2': 'http', // the HTTP/2 transport
-        'raw': 'tcp', // a bare stream is plain TCP
-      },
-      const {
+    // Build 2220 (rescan 2219 Low A1): Mieru exempt —
+    // its network field is the UDP/TCP binding, not an
+    // Xray transport (the sanitizer's rule,
+    // profile_validation.dart); clamping 'udp' to the
+    // Xray set opened UDP profiles as TCP and save
+    // flipped them.
+    if (_p.protocol == Protocol.mieru) {
+      _p.network = _p.network.toLowerCase();
+      if (_p.network != 'udp' && _p.network != 'tcp') {
+        _p.network = 'tcp';
+      }
+    } else {
+      _p.network = _clampToOptions(
+        _p.network,
+        const {
+          'splithttp': 'xhttp', // the core reads both identically
+          'h2': 'http', // the HTTP/2 transport
+          'raw': 'tcp', // a bare stream is plain TCP
+        },
+        const {
+          'tcp',
+          'ws',
+          'grpc',
+          'httpupgrade',
+          'xhttp',
+          'http',
+          'kcp',
+          'quic',
+        },
         'tcp',
-        'ws',
-        'grpc',
-        'httpupgrade',
-        'xhttp',
-        'http',
-        'kcp',
-        'quic',
-      },
-      'tcp',
-    );
+      );
+    }
     // The method dropdown only renders for Shadowsocks — and
     // for TUIC the same field stores the password, so a TUIC
     // profile's value must never be touched here.
@@ -507,6 +520,13 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
   }
 
   String _v(String key) => _fields[key]?.text.trim() ?? '';
+
+  /// Build 2220 (rescan 2219 Low A2): credential fields
+  /// read back VERBATIM — _v() trims, so a password with
+  /// leading/trailing spaces (cred, the TUIC method
+  /// password, SSH/WG/obfs secrets) corrupted on an
+  /// untouched open+save.
+  String _raw(String key) => _fields[key]?.text ?? '';
   int _int(String key, int fallback) => int.tryParse(_v(key)) ?? fallback;
 
   void _readBack() {
@@ -515,8 +535,8 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       ..address = _v('address')
       ..addressMode = _addressMode
       ..port = _int('port', 443)
-      ..uuidOrPassword = _v('cred')
-      ..method = _v('method')
+      ..uuidOrPassword = _raw('cred')
+      ..method = _p.protocol == Protocol.tuic ? _raw('method') : _v('method')
       ..host = _v('host')
       ..path = _v('path')
       ..serviceName = _v('serviceName')
@@ -542,11 +562,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       ..vlessEncryption = _v('vlessEncryption')
       ..tlsCertPin = _v('tlsCertPin')
       ..plugin = _v('plugin')
-      ..secretKey = _v('secretKey')
+      ..secretKey = _raw('secretKey')
       ..sshUser = _v('sshUser')
-      ..sshPassword = _v('sshPassword')
+      ..sshPassword = _raw('sshPassword')
       ..sshPrivateKey = _v('sshPrivateKey')
-      ..sshPrivateKeyPassphrase = _v('sshPrivateKeyPassphrase')
+      ..sshPrivateKeyPassphrase = _raw('sshPrivateKeyPassphrase')
       ..sshHostKeyPin = _v('sshHostKeyPin')
       ..xdnsDomain = _v('xdnsDomain')
       ..xdnsResolver = _v('xdnsResolver')
@@ -556,18 +576,18 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       ..wgAllowedIPs = _v('wgAllowedIPs')
       ..wgDns = _v('wgDns')
       ..peerPublicKey = _v('peerPublicKey')
-      ..preSharedKey = _v('preSharedKey')
+      ..preSharedKey = _raw('preSharedKey')
       ..localAddress = _v('localAddress')
       ..reserved = _v('reserved')
       ..mtu = _int('mtu', 1420)
       ..keepAlive = _int('keepAlive', 0)
-      ..obfsPassword = _v('obfsPassword')
+      ..obfsPassword = _raw('obfsPassword')
       ..upMbps = _int('upMbps', 0)
       ..downMbps = _int('downMbps', 0)
-      ..username = _v('username')
+      ..username = _raw('username')
       ..congestionControl = _v('congestionControl')
       ..udpRelayMode = _v('udpRelayMode')
-      ..tailscaleAuthKey = _v('tsAuthKey')
+      ..tailscaleAuthKey = _raw('tsAuthKey')
       ..snellVersion = _int('snellVersion', 4)
       ..awgJc = _v('awgJc')
       ..awgJmin = _v('awgJmin')

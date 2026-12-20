@@ -706,9 +706,15 @@ Map<String, dynamic> wgPeerMap(Profile p) {
     'publicKey': p.peerPublicKey,
     // IPv6 peer endpoints must be bracketed or the composed
     // string is unparseable (audit, build 2033).
-    'endpoint': p.address.contains(':')
-        ? '[${p.address}]:${p.port}'
-        : '${p.address}:${p.port}',
+    // Build 2220 (Low A4): a stored bracketed IPv6 host
+    // (pre-2220 JSON import) must not double-bracket.
+    'endpoint': () {
+      var host = p.address.trim();
+      if (host.startsWith('[') && host.endsWith(']')) {
+        host = host.substring(1, host.length - 1);
+      }
+      return host.contains(':') ? '[$host]:${p.port}' : '$host:${p.port}';
+    }(),
     if (p.preSharedKey.isNotEmpty) 'preSharedKey': p.preSharedKey,
     if (p.keepAlive > 0) 'keepAlive': p.keepAlive,
     'allowedIPs': wgAllowed.isEmpty ? ['0.0.0.0/0', '::/0'] : wgAllowed,

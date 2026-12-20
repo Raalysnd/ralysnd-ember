@@ -5402,6 +5402,46 @@ class XrayController extends ChangeNotifier {
     }
   }
 
+  /// Build 2220 (Low C1): the stable vault/sweep key
+  /// for a damaged entry's id, whatever JSON type it
+  /// carries — '2219' for the numeric shape, the JSON
+  /// text for a container shape, null for absent/empty.
+  static String? _damagedIdKey(Object? id) {
+    if (id is String) return id.isEmpty ? null : id;
+    if (id is num || id is bool) return '$id';
+    if (id is Map || id is List) return jsonEncode(id);
+    return null;
+  }
+
+  /// Build 2220 (Low C1): a live entry taking a damaged
+  /// entry's id SUPERSEDES it permanently — the damaged
+  /// entry leaves the re-emit lists (its identifiers/
+  /// secrets retain for the diagnostic scrub), so
+  /// deleting the live entry later cannot resurrect
+  /// the damaged blob. Called on every store-doc build
+  /// (save + backup export), on add/update, and before
+  /// a delete removes the live entry.
+  void _purgeSupersededDamaged() {
+    final liveProfileIds = profiles.map((p) => p.id).toSet();
+    _damagedProfileEntries.removeWhere((e) {
+      final key = _damagedIdKey(e['id']);
+      if (key == null || !liveProfileIds.contains(key)) return false;
+      _damagedProfileIds.remove(key);
+      _retainDeletedScrubValues(diagnosticDamagedSecrets(e));
+      return true;
+    });
+    final liveSubIds = subscriptions.map((s) => s.id).toSet();
+    _damagedSubscriptionEntries.removeWhere((e) {
+      final key = _damagedIdKey(e['id']);
+      if (key == null || !liveSubIds.contains(key)) return false;
+      _damagedSubscriptionIds.remove(key);
+      _retainDeletedScrubValues(
+        diagnosticDamagedSecrets(e, subscription: true),
+      );
+      return true;
+    });
+  }
+
   /// Decodes a stored JSON list entry by entry: an element
   /// that is not a map, or whose decoder throws, is skipped
   /// instead of failing the whole list (build 2033).
@@ -5425,8 +5465,14 @@ class XrayController extends ChangeNotifier {
           // Build 2219 (Low C5): the entry itself is kept
           // too, re-emitted on every save (see
           // _damagedProfileEntries).
-          final id = e['id'];
-          if (id is String && id.isNotEmpty) damagedIds?.add(id);
+          // Build 2220 (rescan 2219 Low C1): a
+          // non-string id (2219's own test shape,
+          // id: 2219) stringifies — the entry's blob
+          // vaults under that key and the sweep
+          // treats it as live, instead of the secret
+          // being scrubbed and never vaulted.
+          final idKey = _damagedIdKey(e['id']);
+          if (idKey != null) damagedIds?.add(idKey);
           damagedEntries?.add(e.cast<String, dynamic>());
         }
       }
@@ -5460,6 +5506,11 @@ class XrayController extends ChangeNotifier {
   /// edit still queued in the save chain (or a torn file)
   /// exported stale or partial state.
   Map<String, Object?> _buildStoreDoc({bool scrubSecrets = false}) {
+    // Build 2220 (Low C1): superseded damaged entries
+    // purge here — every save and backup export — so
+    // they can never resurrect after the live entry
+    // that took their id is deleted.
+    _purgeSupersededDamaged();
     // Build 2149 (audit A43-03): with [scrubSecrets], the
     // settings secrets ride as '' — their values live in
     // the vault (see vaultSettingsSecretKeys). The disk
@@ -5481,16 +5532,18 @@ class XrayController extends ChangeNotifier {
         // — unless a live profile took the id, in
         // which case the entry is superseded.
         for (final e in _damagedProfileEntries)
-          if (!profiles.any((p) => p.id == e['id']))
-            scrubSecrets ? scrubProfileJson(e) : Map.of(e),
+          if (!profiles.any((p) => p.id == _damagedIdKey(e['id'])))
+            // Build 2220 (Medium C-M1): deep scrub —
+            // unknown/nested secrets never re-emit.
+            scrubSecrets ? scrubDamagedProfileJson(e) : Map.of(e),
       ],
       'subscriptions': [
         ...subscriptions.map(
           (s) => scrubSecrets ? scrubSubscriptionJson(s.toJson()) : s.toJson(),
         ),
         for (final e in _damagedSubscriptionEntries)
-          if (!subscriptions.any((s) => s.id == e['id']))
-            scrubSecrets ? scrubSubscriptionJson(e) : Map.of(e),
+          if (!subscriptions.any((s) => s.id == _damagedIdKey(e['id'])))
+            scrubSecrets ? scrubDamagedSubscriptionJson(e) : Map.of(e),
       ],
       'settings': scrubSecrets
           ? scrubSettingsSecrets(settingsJson)
@@ -5789,22 +5842,31 @@ class XrayController extends ChangeNotifier {
     // entry already scrubbed extracts nothing and its
     // existing blob is left untouched (put() would
     // delete it as empty).
+    // Build 2220 (Medium C-M1 + Low C1): deep extract
+    // (unknown/nested secrets, TUIC method, tombstone
+    // text) under the STRINGIFIED id key — a numeric
+    // id vaults instead of being scrubbed into
+    // destruction. The merge with the existing blob
+    // keeps a partially-scrubbed entry's earlier
+    // vaulted secrets from being overwritten away.
     for (final e in _damagedProfileEntries) {
-      final id = e['id'];
-      if (id is! String || id.isEmpty) continue;
+      final id = _damagedIdKey(e['id']);
+      if (id == null) continue;
       if (profiles.any((p) => p.id == id)) continue;
-      final blob = extractProfileSecrets(e);
+      final blob = extractDamagedProfileSecrets(e);
       if (blob.isNotEmpty) {
-        await put(profileSecretsVaultKey(id), blob);
+        final existing = await _loadVaultBlob(profileSecretsVaultKey(id));
+        await put(profileSecretsVaultKey(id), {...existing, ...blob});
       }
     }
     for (final e in _damagedSubscriptionEntries) {
-      final id = e['id'];
-      if (id is! String || id.isEmpty) continue;
+      final id = _damagedIdKey(e['id']);
+      if (id == null) continue;
       if (subscriptions.any((s) => s.id == id)) continue;
-      final blob = extractSubscriptionSecrets(e);
+      final blob = extractDamagedSubscriptionSecrets(e);
       if (blob.isNotEmpty) {
-        await put(subscriptionSecretsVaultKey(id), blob);
+        final existing = await _loadVaultBlob(subscriptionSecretsVaultKey(id));
+        await put(subscriptionSecretsVaultKey(id), {...existing, ...blob});
       }
     }
     // Build 2208 (rescan LB7-2): the direct-exit baseline
@@ -6113,6 +6175,21 @@ class XrayController extends ChangeNotifier {
     _retainDeletedScrubValues(
       diagnosticProfileIdentifiers(oldJson).where((v) => !live.contains(v)),
     );
+    // Build 2220 (rescan 2219 Low C3): the replaced
+    // copy's SECRET values retain too — updateProfile
+    // and every refresh replacement kept only the
+    // identifiers, so a rotated-out credential a log
+    // line named rode a share whole.
+    final liveSecrets = diagnosticSecretsFromFields(
+      newJson,
+      profileSecretFields,
+    ).toSet();
+    _retainDeletedScrubValues(
+      diagnosticSecretsFromFields(
+        oldJson,
+        profileSecretFields,
+      ).where((v) => !liveSecrets.contains(v)),
+    );
   }
 
   void _retainReplacedProfile(Profile old, Map<String, Profile> liveById) {
@@ -6139,7 +6216,13 @@ class XrayController extends ChangeNotifier {
     // identifiers stay scrub-known for the journal's
     // life — the logs it left behind still name it.
     if (profile != null) {
-      _retainDeletedScrubValues(diagnosticProfileIdentifiers(profile.toJson()));
+      final json = profile.toJson();
+      _retainDeletedScrubValues(diagnosticProfileIdentifiers(json));
+      // Build 2220 (Low C3): the deleted profile's
+      // secret values retain with its identifiers.
+      _retainDeletedScrubValues(
+        diagnosticSecretsFromFields(json, profileSecretFields),
+      );
     }
     unawaited(SecretStore.delete(profileSecretsVaultKey(profileId)));
   }
@@ -6235,6 +6318,49 @@ class XrayController extends ChangeNotifier {
   /// [_deleteProfileVaultSecrets].
   void _deleteSubscriptionVaultSecrets(String subscriptionId) {
     unawaited(SecretStore.delete(subscriptionSecretsVaultKey(subscriptionId)));
+  }
+
+  /// Build 2220 (rescan 2219 Low C3): EVERY scrub-known
+  /// value a subscription carries — name/id/certPin,
+  /// url/fallbackUrl/hwid/dns, header keys AND values,
+  /// tombstone keys, and each tombstone's identifiers
+  /// AND secret values. deleteSubscription retained
+  /// only name/id/certPin + tombstone identifiers; the
+  /// bearer URL and header credentials it journaled
+  /// rode shares whole after deletion. With [live]
+  /// (a same-id replacement), only values the live
+  /// copy no longer carries retain.
+  void _retainSubscriptionScrubValues(Subscription sub, {Subscription? live}) {
+    Set<String> valuesOf(Subscription x) => {
+      x.name,
+      x.id,
+      x.certPin,
+      x.url,
+      x.fallbackUrl,
+      x.hwid,
+      x.dns,
+      ...x.customHeaders.keys,
+      ...x.customHeaders.values,
+      ...x.deletedProfileKeys,
+      ...x.purgedProfileKeys,
+    };
+    final liveValues = live == null ? const <String>{} : valuesOf(live);
+    _retainDeletedScrubValues(
+      valuesOf(sub).where((v) => v.isNotEmpty && !liveValues.contains(v)),
+    );
+    for (final e in sub.deletedProfileData.entries) {
+      final liveEntry = live?.deletedProfileData[e.key];
+      if (liveEntry == null) {
+        _retainDeletedScrubValues([
+          e.key,
+          ...diagnosticProfileIdentifiers(e.value),
+          ...diagnosticSecretsFromFields(e.value, profileSecretFields),
+          ...diagnosticDamagedSecrets(e.value),
+        ]);
+      } else {
+        _retainReplacedIdentifiers(e.value, liveEntry);
+      }
+    }
   }
 
   // ---- stats sidecar (build 2123, audit B-02 / P-10) ------
@@ -8705,6 +8831,22 @@ class XrayController extends ChangeNotifier {
     // Build 2159 (S-1): the removed profiles' own secret
     // blobs go with them (captured before the removal —
     // the predicate's matches are gone afterwards).
+    // Build 2220 (Low C3): the account's label/id
+    // retain for the scrub — journal lines name the
+    // account ('URnetwork <label>: ... failed') and
+    // rode shares whole after removal.
+    final removedAccount = urAccounts
+        .where((a) => a.id == accountId)
+        .firstOrNull;
+    if (removedAccount != null) {
+      _retainDeletedScrubValues([
+        removedAccount.label,
+        removedAccount.id,
+        urAccountDisplayName(removedAccount, urAccounts),
+      ]);
+    } else {
+      _retainDeletedScrubValues([accountId]);
+    }
     final removedUrProfiles = profiles
         .where((p) => urAccountIdOfProfileId(p.id) == accountId)
         .toList();
@@ -9169,10 +9311,31 @@ class XrayController extends ChangeNotifier {
         if (oldUrl != sub.url) oldUrl,
         if (oldFallbackUrl != sub.fallbackUrl) oldFallbackUrl,
         if (oldHwid != sub.hwid) oldHwid,
+        // Build 2220 (Low C3): the old dns and header
+        // KEYS retire too — only header values rode.
+        if (oldDns != sub.dns) oldDns,
+        for (final k in oldHeaders.keys)
+          if (!sub.customHeaders.containsKey(k)) k,
         for (final v in oldHeaders.values)
           if (!sub.customHeaders.values.contains(v)) v,
       ]);
     } catch (_) {
+      // Build 2220 (Low C3): the ATTEMPTED values were
+      // journaled by the failed refresh (its failure
+      // line names the attempted host/url) — retain
+      // whatever the rollback is about to erase.
+      _retainDeletedScrubValues([
+        if (name != oldName) name,
+        if (url != oldUrl) url,
+        if (fallbackUrl != oldFallbackUrl) fallbackUrl,
+        if (hwid != oldHwid) hwid,
+        if (dns != oldDns) dns,
+        if (certPin != oldCertPin) certPin,
+        for (final k in customHeaders.keys)
+          if (!oldHeaders.containsKey(k)) k,
+        for (final v in customHeaders.values)
+          if (!oldHeaders.values.contains(v)) v,
+      ]);
       sub
         ..name = oldName
         ..url = oldUrl
@@ -9192,6 +9355,9 @@ class XrayController extends ChangeNotifier {
   }
 
   Future<void> deleteSubscription(Subscription sub) async {
+    // Build 2220 (Low C1): purge superseded damaged
+    // entries while the live entries still exist.
+    _purgeSupersededDamaged();
     // Build 2095 (V2Ray journey audit #3): the disconnect
     // guard deleteProfile always had — when the live
     // tunnel's profile belongs to this subscription,
@@ -9221,17 +9387,12 @@ class XrayController extends ChangeNotifier {
     final removedSubProfiles = profiles
         .where((p) => p.subscriptionId == sub.id)
         .toList();
-    // Build 2215 (Medium 4): the subscription's
-    // tombstoned profiles' identifiers stay scrub-known
-    // too — their retained data leaves with the sub.
-    for (final entry in sub.deletedProfileData.values) {
-      _retainDeletedScrubValues(diagnosticProfileIdentifiers(entry));
-    }
-    // Build 2216 (rescan 2215 Medium C2): the
-    // subscription's OWN identifiers — name, id and
-    // cert pin ride journal lines verbatim and were
-    // scrub-known only while it lived.
-    _retainDeletedScrubValues([sub.name, sub.id, sub.certPin]);
+    // Build 2215/2216 + 2220 (Low C3): everything the
+    // subscription carried stays scrub-known — its
+    // url/fallback/hwid/dns/headers and its
+    // tombstones' identifiers AND secrets included
+    // (_retainSubscriptionScrubValues).
+    _retainSubscriptionScrubValues(sub);
     profiles.removeWhere((p) => p.subscriptionId == sub.id);
     subscriptions.removeWhere((s) => s.id == sub.id);
     _deleteSubscriptionVaultSecrets(sub.id);
@@ -9248,6 +9409,9 @@ class XrayController extends ChangeNotifier {
 
   Future<void> addProfile(Profile p) async {
     profiles.add(p);
+    // Build 2220 (Low C1): taking a damaged entry's
+    // id supersedes it now, not at the next save.
+    _purgeSupersededDamaged();
     if (selectedProfileId.isEmpty) selectedProfileId = p.id;
     await _save();
     notifyListeners();
@@ -9265,6 +9429,7 @@ class XrayController extends ChangeNotifier {
       }
       profiles[i] = p;
     }
+    _purgeSupersededDamaged();
     await _save();
     notifyListeners();
     // Build 2093: a rename changes a shortcut's label.
@@ -9428,7 +9593,12 @@ class XrayController extends ChangeNotifier {
     // life, like a manual delete's.
     final purgedData = sub.deletedProfileData[key];
     if (purgedData != null) {
-      _retainDeletedScrubValues(diagnosticProfileIdentifiers(purgedData));
+      _retainDeletedScrubValues([
+        key,
+        ...diagnosticProfileIdentifiers(purgedData),
+        // Build 2220 (Low C3): its secrets retain too.
+        ...diagnosticSecretsFromFields(purgedData, profileSecretFields),
+      ]);
     }
     // Build 2149 (audit A43-11): the retained data goes
     // with the purge — permanent means the config itself
@@ -9490,6 +9660,10 @@ class XrayController extends ChangeNotifier {
   }
 
   Future<void> deleteProfile(Profile p) async {
+    // Build 2220 (Low C1): purge superseded damaged
+    // entries while this live entry still exists —
+    // deleting it must not resurrect the damaged blob.
+    _purgeSupersededDamaged();
     // Build 2096 (post-2095 audit L20): the guard covers
     // the CONNECTING window and the live session profile,
     // not only a running tunnel whose selection still
@@ -10046,38 +10220,16 @@ class XrayController extends ChangeNotifier {
       for (final old in replacedSubscriptions) {
         final live = liveSubById[old.id];
         if (live != null) {
-          // Build 2217 (Low C2): same id, different
-          // subscription — the old name/pin and its
-          // tombstones' identifiers retain; the blob is
-          // the live one's now.
-          // Build 2218 (Low C5): a TOMBSTONE-ONLY
-          // difference retains too — 2217 gated the
-          // tombstones on name/pin/url changing, so a
-          // restore that only dropped tombstoned
-          // profiles leaked their identifiers. Each
-          // retired tombstone (absent or changed in the
-          // live copy) retains on its own; the name/pin
-          // retain only when they actually changed.
-          if (live.name != old.name) {
-            _retainDeletedScrubValues([old.name]);
-          }
-          if (live.certPin != old.certPin) {
-            _retainDeletedScrubValues([old.certPin]);
-          }
-          for (final e in old.deletedProfileData.entries) {
-            final liveEntry = live.deletedProfileData[e.key];
-            if (liveEntry == null) {
-              _retainDeletedScrubValues(diagnosticProfileIdentifiers(e.value));
-            } else {
-              _retainReplacedIdentifiers(e.value, liveEntry);
-            }
-          }
+          // Build 2217/2218 + 2220 (Low C3): same id,
+          // different subscription — every retired
+          // value retains (url/fallback/hwid/dns/
+          // headers/tombstone secrets included), diffed
+          // against the live copy; the blob is the
+          // live one's now.
+          _retainSubscriptionScrubValues(old, live: live);
           continue;
         }
-        _retainDeletedScrubValues([old.name, old.id, old.certPin]);
-        for (final entry in old.deletedProfileData.values) {
-          _retainDeletedScrubValues(diagnosticProfileIdentifiers(entry));
-        }
+        _retainSubscriptionScrubValues(old);
         _deleteSubscriptionVaultSecrets(old.id);
       }
     }
@@ -11060,18 +11212,16 @@ class XrayController extends ChangeNotifier {
     // (it wiped the Bridge identity when a leftover
     // Xray poll ticked after an Xray->Bridge switch) —
     // Bridge supervision is the Bridge poll's job.
-    if (bridgeSessionActive) {
-      await _bridgePollTick();
-      return;
-    }
+    // Build 2220 (rescan 2219 Low C4): ONE poller —
+    // the Bridge timer (_bridgePoll) owns Bridge
+    // supervision; delegating here too read
+    // BridgePlatform.stateStrict twice per period.
+    if (bridgeSessionActive) return;
     final sample = await XrayPlatform.state();
     // 2208r2 (A1): the Bridge connected inside this
     // tick's sample read — same exemption, judged on
     // the fresh flag before any state is stamped.
-    if (bridgeSessionActive) {
-      await _bridgePollTick();
-      return;
-    }
+    if (bridgeSessionActive) return;
     final now = DateTime.now();
     final last = _lastSample;
     final lastAt = _lastSampleAt;
@@ -23238,6 +23388,14 @@ class XrayController extends ChangeNotifier {
           ...diagnosticSecretsFromFields(entry, profileSecretFields),
         ],
       ],
+      // Build 2220 (Medium C-M1): damaged entries'
+      // identifiers and secrets — name/address/id,
+      // unknown/nested leaves, header values,
+      // tombstone text. They were invisible here, so
+      // a copied log naming them rode whole.
+      for (final e in _damagedProfileEntries) ...diagnosticDamagedSecrets(e),
+      for (final e in _damagedSubscriptionEntries)
+        ...diagnosticDamagedSecrets(e, subscription: true),
       // Build 2215 (Medium 4): manually deleted
       // profiles' identifiers, retained for the
       // journal's life.

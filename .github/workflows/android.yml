@@ -213,6 +213,11 @@ jobs:
 
       - name: Build libconcord.so + JNI shim (arm64)
         env:
+          # Build 2220 (rescan 2219 Low D1): reproducible
+          # build inputs; the recorded-hash gate below
+          # verifies the output bytes.
+          SOURCE_DATE_EPOCH: "0"
+          ZERO_AR_DATE: "1"
           CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
           CC_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
           CXX_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++
@@ -233,7 +238,7 @@ jobs:
           # readelf assertions below FAIL the build if either
           # regresses — a silent return to the Lantern-copy
           # dependency cannot ship.
-          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libconcord.so -C link-arg=-static-libstdc++ --remap-path-prefix=$GITHUB_WORKSPACE=/build"
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libconcord.so -C link-arg=-Wl,--build-id=none -C link-arg=-static-libstdc++ --remap-path-prefix=$GITHUB_WORKSPACE=/build"
           cargo build --release --locked \
             --manifest-path concord-src/Cargo.toml \
             --target aarch64-linux-android -p concord-android
@@ -244,6 +249,9 @@ jobs:
             app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so
           "$NDK_BIN/aarch64-linux-android26-clang" -shared -fPIC -O2 \
             -Wl,-z,max-page-size=16384 \
+            -Wl,--build-id=none \
+            -ffile-prefix-map="$GITHUB_WORKSPACE=/build" \
+            -Wdate-time \
             -Wl,-soname,libconcordjni.so \
             -I"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" \
             app/android/app/src/main/cpp/concord_jni.c \
@@ -301,6 +309,8 @@ jobs:
 
       - name: Build libqeli.so (arm64)
         env:
+          SOURCE_DATE_EPOCH: "0"
+          ZERO_AR_DATE: "1"
           CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
           CC_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
           CXX_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++
@@ -309,7 +319,7 @@ jobs:
         run: |
           set -eu
           test "$(git -C qeli-src rev-parse HEAD)" = "1b8d8ecee207341b9b0d9645e85efdadfe95b0db"
-          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libqeli.so --remap-path-prefix=$GITHUB_WORKSPACE=/build"
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libqeli.so -C link-arg=-Wl,--build-id=none --remap-path-prefix=$GITHUB_WORKSPACE=/build"
           cargo build --release --locked \
             --manifest-path qeli-src/qeli/Cargo.toml \
             --target aarch64-linux-android \
@@ -377,12 +387,18 @@ jobs:
       - name: Rebuild core.aar (gomobile, arm64)
         env:
           EMBER_CORE_AAR_CI_REBUILT: "1"
+          # Build 2220 (Low D1): no VCS stamp, no build
+          # id, fixed epoch — byte-reproducible inputs.
+          SOURCE_DATE_EPOCH: "0"
+          ZERO_AR_DATE: "1"
+          GOFLAGS: -buildvcs=false
         run: |
           set -eu
           go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20260908204917-8b95e45f8d3e
           go install golang.org/x/mobile/cmd/gobind@v0.0.0-20260908204917-8b95e45f8d3e
           export PATH="$HOME/go/bin:$PATH"
           (cd core && gomobile bind -trimpath \
+            -ldflags '-buildid=' \
             -target=android/arm64 -androidapi 24 \
             -o ../app/android/app/libs/core.aar ./mobile)
           sha256sum app/android/app/libs/core.aar
@@ -397,6 +413,16 @@ jobs:
           strings "$RUNNER_TEMP/core-aar/jni/arm64-v8a/libgojni.so" \
             | grep -q '<redacted-url>'
           echo "EMBER_CORE_AAR_CI_REBUILT=1" >> "$GITHUB_ENV"
+
+      # Build 2220 (rescan 2219 Low D1): recorded-hash
+      # provenance gate for every CI-built native
+      # library (libconcord/libconcordjni/libqeli and
+      # core.aar's libgojni) — verified against
+      # app/native-provenance.json, not against another
+      # CI-built copy. A mismatch fails here; updating
+      # the manifest is deliberate (see its comment).
+      - name: Gate (CI-built native provenance manifest)
+        run: python3 scripts/check-native-provenance.py
 
       # Build 2205 (scan finding 30): libhevbridge.so's
       # DT_SONAME is upstream's "libhev-socks5-tunnel.so" —
