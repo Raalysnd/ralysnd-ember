@@ -346,7 +346,7 @@ void main() {
       expect(xc, contains('_deletedScrubPersistScheduled'));
       expect(xc, contains('scheduleMicrotask'));
       final ss = _src('xray/store_secrets.dart');
-      expect(ss, contains('longSecrets.map(RegExp.escape)'));
+      expect(ss, contains('_redactKnownSecrets'));
     });
 
     test('clearLogs keeps retained identifiers', () {

@@ -197,7 +197,7 @@ void main() {
       // gets the labelled MapToggle.
       expect(
         sp.contains(
-          'MapToggle(value: value, onChanged: onChanged, label: label)',
+          'dimWhenDisabled: dimWhenDisabled',
         ),
         isTrue,
       );

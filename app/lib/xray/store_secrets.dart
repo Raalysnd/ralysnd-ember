@@ -2982,7 +2982,7 @@ String scrubDiagnosticText(
         '|$quotedSecretKeyAssign$indexSegment*\\s*[:=：]\\s*'
         '|\\b$secretKeywordIndexedAssign\\s*[:=：]\\s*'
         '|\\b$secretKeywordIndexed\\s+)'
-        '(?=[\\[{])',
+        '(?=[\\[{](?![^\\]\\n]*\\]\\s*[:=]))',
         caseSensitive: false,
       ),
     );
@@ -3110,7 +3110,7 @@ String scrubDiagnosticText(
         r'connected|disconnected|reset|recovery|change|'
         r'update|field|input|prompt|dialog|screen|page|'
         r'settings|setup|config|info|details|mode|type|'
-        r'enabled|disabled)\b)'
+        r'enabled|disabled|policy|updated|accepted|consent|banner|notice|jar|store|management|handling|usage|law|rules|preferences)\b)'
         r'[^\n}\]]+',
         caseSensitive: false,
       ),

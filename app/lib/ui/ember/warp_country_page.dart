@@ -220,6 +220,8 @@ class _WarpCountryPageState extends State<WarpCountryPage>
   Future<void> _pingCountry(String code) async {
     if (_pinging || _hasIpv6 == false) return;
     final generation = ++_pingGeneration;
+    // Low B1 mounted guard + build 2226 (Low B7)
+    // cancel generation: a stale run never writes.
     bool current() => mounted && generation == _pingGeneration;
     final gateways = _gateways[code] ?? const [];
     setState(() {
