@@ -509,15 +509,6 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
   return out;
 }
 
-/// A JSON port read that tolerates the string spelling
-/// real exporters produce (build 2095, fourth-pass audit
-/// 1.3): num, or a numeric String, else [fallback].
-int _jsonPort(Object? v, int fallback) {
-  if (v is num) return v.toInt();
-  if (v is String) return int.tryParse(v.trim()) ?? fallback;
-  return fallback;
-}
-
 /// Build 2225 (Low A3): a PRESENT JSON port,
 /// strictly — an integral 1–65535 or null. Absent
 /// is the caller's default; present-but-invalid

@@ -1038,7 +1038,7 @@ Object? _deepScrub(
         out[key] = mergedData;
       } else if (key == 'deletedProfileData') {
         out[key] = _scrubTombstone(v);
-      } else if (key == 'd' && value is Map && value.containsKey('kty')) {
+      } else if (key == 'd' && value.containsKey('kty')) {
         // Build 2225 (Low C-L6): JWK private exponent.
         out[key] = _blankDeep(v);
       } else if (_isHeaderContainerKey(key)) {
