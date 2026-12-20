@@ -177,7 +177,7 @@ void main() {
       ).readAsStringSync();
       expect(kt, contains('passcode|pwd'));
       expect(kt, contains('secretKeywordIndexed'));
-      expect(kt, contains('headers(?:'));
+      expect(kt, contains('headers?(?:'));
       expect(kt, contains('session|auth|cookie'));
     });
   });
@@ -385,6 +385,6 @@ void main() {
       File('pubspec.yaml').readAsStringSync(),
       contains('version: 2.2.0+2224'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2223'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2224'"));
   });
 }

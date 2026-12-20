@@ -2310,9 +2310,9 @@ String scrubDiagnosticText(
       r'(?:[`)\]}*_>]*\s*[,;/|#@~+%&^$!?\\·・−]\s*|[`)\]}*_>]*\s*->\s*|'
       r'[`)\]}*_>]*\s*(?:::|=>|:=)\s*|'
       r'[`)\]}*_>]*\s*[-—–]\s*|[`)\]}*_>]*\s*：\s*|'
-      r'[`)\]}*_>]*\.\s+|[`)\]}*_>]*\s*[\(\[{"'
+      r'[`)\]}*_>]*\.\s+|[`)\]}*_>]*\s*(?:[\(\{"'
       "'"
-      r']\s*|'
+      r']|\[(?![^\]\n]*\]\s*[:=]))\s*|'
       r'[`)\]}*_>]*\s+(?:is\s+)?)';
   // Build 2217 (Medium C1): an array/object value with
   // one nesting level, spaces anywhere, and brackets
@@ -2491,7 +2491,7 @@ String scrubDiagnosticText(
       'details|mode|type|token|password|secret|auth|key|user|'
       'username|session|cookie|pin|uuid|pass|psk|bearer|basic|'
       'credential|login|otp|seed|signature|value|values|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled)\\b)'
-      '[A-Za-z0-9._~+/=-]+[\'"]?',
+      '[A-Za-z0-9._~+/=-]+[\'"]?(?!\\s*\\]\\s*[:=])',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -2511,7 +2511,7 @@ String scrubDiagnosticText(
     RegExp(
       '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
       '($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])($keywordThenSep)'
-      '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
+      '(?:"[^"\\n]*"|\'[^\'\\n]*\')(?!\\s*\\]\\s*[:=])',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -2556,7 +2556,7 @@ String scrubDiagnosticText(
       'config|info|information|details|mode|type|token|password|'
       'secret|auth|key|user|username|session|cookie|pin|uuid|pass|'
       'psk|bearer|basic|credential|login|otp|seed|signature|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled)\\b)'
-      '[A-Za-z0-9._~+/=-]+[\'"]?',
+      '[A-Za-z0-9._~+/=-]+[\'"]?(?!\\s*\\]\\s*[:=])',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',

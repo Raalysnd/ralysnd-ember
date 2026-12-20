@@ -308,7 +308,7 @@ object CrashLog {
             "(?:[`)\\]}*_>]*\\s*[,;/|#@~+%&^$!?\\\\·・−]\\s*|[`)\\]}*_>]*\\s*->\\s*|" +
                 "[`)\\]}*_>]*\\s*(?:::|=>|:=)\\s*|" +
                 "[`)\\]}*_>]*\\s*[-—–]\\s*|[`)\\]}*_>]*\\s*：\\s*|" +
-                "[`)\\]}*_>]*\\.\\s+|[`)\\]}*_>]*\\s*[\\(\\[{\"'']\\s*|" +
+                "[`)\\]}*_>]*\\.\\s+|[`)\\]}*_>]*\\s*(?:[\\({\"'']|\\[(?![^\\]\\n]*\\]\\s*[:=]))\\s*|" +
                 "[`)\\]}*_>]*\\s+(?:is\\s+)?)"
         // Build 2217 (Medium C1): nested array/object
         // values, brackets inside strings — Dart mirror.
@@ -374,7 +374,7 @@ object CrashLog {
                     "error|required|invalid|expired|check|" +
                     "verification|authentication|header|headers)\\b)" +
                     "(?:[A-Za-z][A-Za-z0-9_-]*\\s+)?['\"]?" +
-                    "[A-Za-z0-9._~+/=-]+['\"]?",
+                    "[A-Za-z0-9._~+/=-]+['\"]?(?!\\s*\\]\\s*[:=])",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
@@ -414,7 +414,7 @@ object CrashLog {
             Regex(
                 "($quotedSecretKey$indexSegment*)($keywordThenSep)['\"]?" +
                     "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication|connected|disconnected|reset|recovery|change|changed|update|updated|field|input|prompt|dialog|screen|page|settings|setup|config|info|information|details|mode|type|token|password|secret|auth|key|user|username|session|cookie|pin|uuid|pass|psk|bearer|basic|credential|login|otp|seed|signature|value|values|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled)\\b)" +
-                    "[A-Za-z0-9._~+/=-]+['\"]?",
+                    "[A-Za-z0-9._~+/=-]+['\"]?(?!\\s*\\]\\s*[:=])",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
@@ -428,7 +428,7 @@ object CrashLog {
         out = out.replace(
             Regex(
                 "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
-                    "($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])($keywordThenSep)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
+                    "($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])($keywordThenSep)(?:\"[^\"\\n]*\"|'[^'\\n]*')(?!\\s*\\]\\s*[:=])",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
@@ -449,7 +449,7 @@ object CrashLog {
                 "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
                     "($secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])($keywordThenSep)['\"]?" +
                     "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication|connected|disconnected|clicked|opened|ended|began|started|closed|was|has|had|can|cannot|must|should|will|would|entered|typed|provided|supplied|name|agent|interface|manual|guide|account|rotation|exchange|pair|file|store|management|policy|reset|recovery|change|changed|update|updated|field|input|prompt|dialog|screen|page|settings|setup|config|info|information|details|mode|type|token|password|secret|auth|key|user|username|session|cookie|pin|uuid|pass|psk|bearer|basic|credential|login|otp|seed|signature|value|values|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled)\\b)" +
-                    "[A-Za-z0-9._~+/=-]+['\"]?",
+                    "[A-Za-z0-9._~+/=-]+['\"]?(?!\\s*\\]\\s*[:=])",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
