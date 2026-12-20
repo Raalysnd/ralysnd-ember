@@ -21057,6 +21057,17 @@ class XrayController extends ChangeNotifier {
         ok: false,
       );
     }
+    // Build 2224 (Low A3): REALITY with no public
+    // key — journaled, TLS substituted at emit.
+    if (p.hasRealityMissingPublicKey) {
+      diagnostics.add(
+        'xray',
+        'This REALITY profile has no public key; this '
+            'session runs with TLS instead. Add the '
+            'public key (pbk) in the editor.',
+        ok: false,
+      );
+    }
     // Build 2125 (audit A25-14 / P-15, surfacing half):
     // the same uncovered-window note as connectWarp — see
     // there. The hold covers a tunnel that exists and

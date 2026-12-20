@@ -376,6 +376,14 @@ Map<String, dynamic> mergeTombstoneProfileData(
         existing.cast<String, dynamic>(),
         (e.value as Map).cast<String, dynamic>(),
       );
+    } else if (e.key == '__nonMapTombstone__' &&
+        _deepNonEmpty(existing) &&
+        _deepNonEmpty(e.value) &&
+        existing != e.value) {
+      // Build 2224 (Low C4): two non-Map twins wrapped
+      // by fromJson conflict on this key — first-wins
+      // lost one whole; both survive (__dup__).
+      out[e.key] = mergeTombstoneEntry(existing, e.value);
     } else if (!_deepNonEmpty(existing) && _deepNonEmpty(e.value)) {
       out[e.key] = e.value;
     } else if (!out.containsKey(e.key)) {
@@ -678,8 +686,15 @@ bool _isHeaderContainerKey(String key) {
   // / headersEntries / headerDict / headersData /
   // headerValues / headersJson carried credentials
   // past the list/map suffix test.
+  // Build 2224 (rescan 2223 Low C3): set/bag/object/
+  // record/info/blob/raw/text/string/content/payload/
+  // fields/params/props/entry/items/pairs/group/block/
+  // container/wrapper/store/cache, DOUBLE suffixes
+  // (headersListMap) and digit-then-suffix
+  // (header2List) carried credentials past the
+  // single-suffix test.
   return RegExp(
-    r'headers?(?:list|map|array|collection|entries|dict|data|values|json)?(?:\d+|x)?$',
+    r'headers?(?:\d+)?(?:list|map|array|collection|entries|dict|data|values|json|set|bag|object|record|info|blob|raw|text|string|content|payload|fields|params|props|entry|items|pairs|group|block|container|wrapper|store|cache)*(?:\d+|x)?$',
   ).hasMatch(n);
 }
 
@@ -720,9 +735,13 @@ final _secretAssignmentPattern = RegExp(
   // first so the short stem cannot eat a prefix
   // and leave the tail standing.
   r'mnemonic[\s_-]?(?:phrase|words)|seed[\s_-]?words|'
-  r'recovery[\s_-]?words|auth[\s_-]?string|credentials|'
-  r'pass[\s_-]?words|secret[\s_-]?answer|mfa[\s_-]?code|'
-  r'two[\s_-]?factor[\s_-]?code|verification[\s_-]?code|'
+  r'recovery[\s_-]?(?:words|seed)|auth[\s_-]?string|credentials|'
+  r'backup[\s_-]?words?|wallet[\s_-]?(?:words|seed)|'
+  r'secret[\s_-]?(?:phrase|words|question)|'
+  r'security[\s_-]?question|hint[\s_-]?answer|'
+  r'question[\s_-]?answer|'
+  r'pass[\s_-]?words|secret[\s_-]?answer|mfa(?:[\s_-]?code)?|'
+  r'two[\s_-]?factor(?:[\s_-]?code)?|2fa(?:[\s_-]?code)?|verification(?:[\s_-]?code)?|'
   r'reset[\s_-]?code|security[\s_-]?answer|'
   r'mnemonic|recovery[\s_-]?phrase|backup[\s_-]?phrase|'
   r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
@@ -786,12 +805,16 @@ List<String> _unknownTextSecretTails(String text) {
       // (see _secretAssignmentPattern) and the
       // digit tail password_2 / token-2-value.
       r'mnemonic[\s_-]?(?:phrase|words)|seed[\s_-]?words|'
-      r'recovery[\s_-]?words|auth[\s_-]?string|credentials|'
+      r'recovery[\s_-]?(?:words|seed)|auth[\s_-]?string|credentials|'
+      r'backup[\s_-]?words?|wallet[\s_-]?(?:words|seed)|'
+      r'secret[\s_-]?(?:phrase|words|question)|'
+      r'security[\s_-]?question|hint[\s_-]?answer|'
+      r'question[\s_-]?answer|'
       // passWords camel rides its own case-sensitive
       // pattern below — case-insensitive pass+words
       // also matches the prose plural 'passwords'.
-      r'pass[_-]words|secret[\s_-]?answer|mfa[\s_-]?code|'
-      r'two[\s_-]?factor[\s_-]?code|verification[\s_-]?code|'
+      r'pass[_-]words|secret[\s_-]?answer|mfa(?:[\s_-]?code)?|'
+      r'two[\s_-]?factor(?:[\s_-]?code)?|2fa(?:[\s_-]?code)?|verification(?:[\s_-]?code)?|'
       r'reset[\s_-]?code|security[\s_-]?answer|'
       r'mnemonic|recovery[\s_-]?phrase|backup[\s_-]?phrase|'
       r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
@@ -799,10 +822,10 @@ List<String> _unknownTextSecretTails(String text) {
       r'recovery[\s_-]?code|one[\s_-]?time[\s_-]?code|'
       r'credential|cred|login|bearer|basic|signature|seed|otp|'
       r'token|secret|session|auth|cookie|username|user|uuid|pin|'
-      r'psk|pass|key)(?:[_-]?\d+)?'
-      r'(?:[_-]?(?:id|hash|code|value|material))*(?:[_-]?\d+)?';
+      r'psk|pass|key)(?:[_./-]?\d+)?'
+      r'(?:[_./-](?:phrase|words?|answer|question)|[_./-]?(?:id|hash|code|value|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*(?:[_./-]?\d+)?';
   const index =
-      r'(?:\s*\[[^\]]*\]|\s*\.{1,2}\s*(?:value|id|hash|code|material))*';
+      r'(?:\s*\[[^\]]*\]|\s*\.{1,2}\s*(?:value|id|hash|code|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*';
   const quote =
       "['"
       '"'
@@ -829,14 +852,16 @@ List<String> _unknownTextSecretTails(String text) {
       'backupphrase|mnemonicphrase|mnemonicwords|seedwords|'
       'recoverywords|authstring|credentials|passwords|secretanswer|'
       'mfacode|twofactorcode|verificationcode|resetcode|'
-      'securityanswer|words|answer';
+      'securityanswer|words|answer|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|mfa|twofactor|verification|question|hint|wallet|enabled|disabled';
   for (final m in RegExp(
     '$quote$keyword$index$quote'
     // Build 2223 (Low C2): token~x / token+x /
     // token%x / token&x / token^x / token$x /
     // token!x / token?x separators.
-    r'(?:\s*[,;/|#@~+%&^$!?]\s*|\s*->\s*|\s*[-—–]\s*|\.\s+|\s*：\s*|'
-    r'\s+\(\s*|\s+(?:is\s+)?)'
+    r'(?:\s*[,;/|#@~+%&^$!?\\·・−]\s*|\s*->\s*|\s*(?:::|=>|:=)\s*|\s*[-—–]\s*|\.\s+|\s*：\s*|'
+    r'\s*[\(\[{"'
+    "'"
+    r']\s*|\s+(?:is\s+)?)'
     '(?!($prose)\\b)$quote'
     r'([A-Za-z0-9._~+/=-]+)',
     caseSensitive: false,
@@ -849,15 +874,34 @@ List<String> _unknownTextSecretTails(String text) {
   // only the first (the scrub below redacts the whole
   // rest; the tails must know what it removed).
   for (final m in RegExp(
-    r'\b[A-Za-z0-9_-]*?(?:mnemonic(?:[\s_-]?(?:phrase|words))?|'
-    r'seed[\s_-]?(?:phrase|words)|recovery[\s_-]?(?:phrase|words)|'
-    r'backup[\s_-]?phrase)\s*(?:[:=：]|[-—–]|\s+(?:is\s+)?)\s*'
+    // Build 2224 (Medium C): the multi-word family
+    // completes — secretAnswer/securityAnswer/
+    // credentials/mnemonicPhraseValue/seedPhraseValue/
+    // bare seed/walletSeed/recoverySeed/
+    // mnemonicWordsList/seedWordsArray/
+    // recoveryPhraseText/backupWords/walletWords/
+    // secretPhrase/Words redact the WHOLE line.
+    r'\b[A-Za-z0-9_-]*?(?:mnemonic(?:[\s_-]?(?:phrase|words)(?:[\s_-]?(?:value|list|array|text))?)?|seed(?:[\s_-]?(?:phrase|words)(?:[\s_-]?(?:value|list|array|text))?)?|recovery[\s_-]?(?:phrase|words|seed)(?:[\s_-]?(?:value|list|array|text))?|backup[\s_-]?(?:phrase|words?)|wallet[\s_-]?(?:words|seed)|secret[\s_-]?(?:phrase|words|answer)|security[\s_-]?answer|credentials)\s*(?:[:=：]|[-—–]|\s+(?:is\s+)?)\s*'
     r'(?!required\b|missing\b|empty\b|none\b|failed\b|error\b|'
     r'invalid\b|expired\b|field\b|input\b|prompt\b|dialog\b|'
     r'screen\b|page\b|settings\b|setup\b|check\b|verification\b|'
     r'reset\b|recovery\b|change\b|update\b|phrase\b|words\b)'
     r'([^\n}\]]+)',
     caseSensitive: false,
+  ).allMatches(text)) {
+    for (final word in m[1]!.split(RegExp(r'[^A-Za-z0-9._~+/=-]+'))) {
+      if (word.isNotEmpty) out.add(word);
+    }
+  }
+  // Build 2224 (Medium C): passWords tails know
+  // every word of the line (case-sensitive stem).
+  for (final m in RegExp(
+    r'\b[A-Za-z0-9_-]*?passWords\s*(?:[:=：]|[-—–]|\s+(?:is\s+)?)\s*'
+    r'(?!required\b|missing\b|empty\b|none\b|failed\b|error\b|'
+    r'invalid\b|expired\b|field\b|input\b|prompt\b|dialog\b|'
+    r'screen\b|page\b|settings\b|setup\b|check\b|reset\b|'
+    r'recovery\b|change\b|update\b|is\b|the\b)'
+    r'([^\n}\]]+)',
   ).allMatches(text)) {
     for (final word in m[1]!.split(RegExp(r'[^A-Za-z0-9._~+/=-]+'))) {
       if (word.isNotEmpty) out.add(word);
@@ -1798,7 +1842,30 @@ bool _diagnosticSecretKey(String key) {
     'verificationcode',
     'resetcode',
     'securityanswer',
+    // Build 2224 (Medium C): backupWord(s),
+    // walletWords, secretPhrase/Words/Question,
+    // securityQuestion, hintAnswer, questionAnswer,
+    // walletSeed, recoverySeed, bare mfa / twoFactor /
+    // verification (2fa rides the digit-keeping check
+    // below — this test strips digits).
+    'backupwords',
+    'backupword',
+    'walletwords',
+    'secretphrase',
+    'secretwords',
+    'secretquestion',
+    'securityquestion',
+    'hintanswer',
+    'questionanswer',
+    'walletseed',
+    'recoveryseed',
+    'mfa',
+    'twofactor',
+    'verification',
   ];
+  if (key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '').contains('2fa')) {
+    return true;
+  }
   if (stems.any(k.contains)) return true;
   return k.endsWith('password') ||
       k.endsWith('passwd') ||
@@ -2023,17 +2090,31 @@ String scrubDiagnosticText(
   // shares whole (case-sensitive, no BLOCK). An
   // unterminated block redacts to the end: fail
   // closed, the tail is key material either way.
+  // Build 2224 (Low C5): double-space / tab header
+  // spellings and the 4-dash SSH2 form
+  // (---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----)
+  // rode shares whole; PuTTY .ppk blocks too.
   out = out.replaceAll(
     RegExp(
-      r'-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?'
-      r'-----END [^-]*PRIVATE KEY(?: BLOCK)?-----',
+      r'-{4,}[ \t]*BEGIN[^-]*?PRIVATE[ \t]+KEY(?:[ \t]+BLOCK)?[ \t]*-{4,}'
+      r'[\s\S]*?'
+      r'-{4,}[ \t]*END[^-]*?PRIVATE[ \t]+KEY(?:[ \t]+BLOCK)?[ \t]*-{4,}',
       caseSensitive: false,
     ),
     '<redacted-key>',
   );
   out = out.replaceAll(
     RegExp(
-      r'-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*$',
+      r'-{4,}[ \t]*BEGIN[^-]*?PRIVATE[ \t]+KEY(?:[ \t]+BLOCK)?[ \t]*-{4,}'
+      r'[\s\S]*$',
+      caseSensitive: false,
+    ),
+    '<redacted-key>',
+  );
+  out = out.replaceAll(
+    RegExp(
+      r'PuTTY-User-Key-File-\d+:[^\n]*\n[\s\S]*?'
+      r'(?:Private-MAC:[^\n]*|Private-Lines:[^\n]*(?:\n[^\n]*)*)',
       caseSensitive: false,
     ),
     '<redacted-key>',
@@ -2046,9 +2127,7 @@ String scrubDiagnosticText(
   // patterns below; prose (required/field/…) stays.
   out = out.replaceAllMapped(
     RegExp(
-      r'\b([A-Za-z0-9_-]*?(?:mnemonic(?:[\s_-]?(?:phrase|words))?|'
-      r'seed[\s_-]?(?:phrase|words)|recovery[\s_-]?(?:phrase|words)|'
-      r'backup[\s_-]?phrase))'
+      r'\b([A-Za-z0-9_-]*?(?:mnemonic(?:[\s_-]?(?:phrase|words)(?:[\s_-]?(?:value|list|array|text))?)?|seed(?:[\s_-]?(?:phrase|words)(?:[\s_-]?(?:value|list|array|text))?)?|recovery[\s_-]?(?:phrase|words|seed)(?:[\s_-]?(?:value|list|array|text))?|backup[\s_-]?(?:phrase|words?)|wallet[\s_-]?(?:words|seed)|secret[\s_-]?(?:phrase|words|answer)|security[\s_-]?answer|credentials))'
       r'(\s*(?:[:=：]|[-—–])\s*|\s+(?:is\s+)?)'
       r'''(?!["'\[{])'''
       r'(?!required\b|missing\b|empty\b|none\b|failed\b|error\b|'
@@ -2056,6 +2135,21 @@ String scrubDiagnosticText(
       r'screen\b|page\b|settings\b|setup\b|check\b|verification\b|'
       r'reset\b|recovery\b|change\b|update\b|is\b|the\b|a\b|an\b|phrase\b|words\b)'
       r'[^\n}\]]+',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
+  // Build 2224 (Low C2): token::value / token=>value
+  // / token:=value — before the IPv6 rule below
+  // eats the :: as an address.
+  out = out.replaceAllMapped(
+    RegExp(
+      r'\b([A-Za-z0-9_-]*?(?:password|passwd|passphrase|passcode|pwd|'
+      r'private[_-]?key|api[_-]?key|token|secret|session|auth|cookie|'
+      r'credential|cred|login|bearer|basic|signature|seed|otp|pin|'
+      r'uuid|psk|pass|key|username|user|mnemonic|mfa|twofactor|'
+      r'verification|backupwords|walletwords|secretphrase))'
+      r'(\s*(?:::|=>|:=)\s*)[^\s,;}\]]+',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -2146,9 +2240,13 @@ String scrubDiagnosticText(
       // Build 2223 (Medium C1): new stems, longer
       // first (see _secretAssignmentPattern).
       r'mnemonic[\s_-]?(?:phrase|words)|seed[\s_-]?words|'
-      r'recovery[\s_-]?words|auth[\s_-]?string|credentials|'
-      r'pass[_-]words|secret[\s_-]?answer|mfa[\s_-]?code|'
-      r'two[\s_-]?factor[\s_-]?code|verification[\s_-]?code|'
+      r'recovery[\s_-]?(?:words|seed)|auth[\s_-]?string|credentials|'
+      r'backup[\s_-]?words?|wallet[\s_-]?(?:words|seed)|'
+      r'secret[\s_-]?(?:phrase|words|question)|'
+      r'security[\s_-]?question|hint[\s_-]?answer|'
+      r'question[\s_-]?answer|'
+      r'pass[_-]words|secret[\s_-]?answer|mfa(?:[\s_-]?code)?|'
+      r'two[\s_-]?factor(?:[\s_-]?code)?|2fa(?:[\s_-]?code)?|verification(?:[\s_-]?code)?|'
       r'reset[\s_-]?code|security[\s_-]?answer|'
       r'mnemonic|recovery[\s_-]?phrase|backup[\s_-]?phrase|'
       r'seed[\s_-]?phrase|pre[\s_-]?shared|auth[\s_-]?str|'
@@ -2162,8 +2260,11 @@ String scrubDiagnosticText(
       // Build 2223 (Low C1): the digit tail takes
       // its separator too — password_2 / token-2 /
       // password_2_value leaked whole.
-      r'(?:[_-]?\d+)?(?:[_-]?(?:id|hash|code|value|material))*'
-      r'(?:[_-]?\d+)?';
+      // Build 2224 (Low C1): digit/dot/slash tails and
+      // the wider suffix family — password.2,
+      // token/value, secretText, tokenString leaked.
+      r'(?:[_./-]?\d+)?(?:[_./-](?:phrase|words?|answer|question)|[_./-]?(?:id|hash|code|value|material|text|string|data|info|content|raw|blob|field|entry|item|list|array))*'
+      r'(?:[_./-]?\d+)?';
   const secretKeyword =
       '(?:authorization(?:[_-]?\\d+)?(?:[_-]?(?:id|hash|code|value|material))*(?:[_-]?\\d+)?|'
       '(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?'
@@ -2182,7 +2283,7 @@ String scrubDiagnosticText(
       r'|'
       r'''"(?:\\.|[^"\\\n])*"'''
       r'|[A-Za-z0-9_-]+)\s*\]'
-      r'|\s*\.{1,2}\s*(?:value|id|hash|code|material)\b)';
+      r'|\s*\.{1,2}\s*(?:value|id|hash|code|material|text|string|data|info|content|raw|blob|field|entry|item|list|array)\b)';
   const secretKeywordIndexed = '(?:$secretKeyword$indexSegment*)';
   // Build 2220 (rescan 2219 Low C2): keyword-then
   // separators beyond plain space — a wrapper closer
@@ -2202,10 +2303,16 @@ String scrubDiagnosticText(
   // Build 2223 (rescan 2222 Low C2): token~x /
   // token+x / token%x / token&x / token^x /
   // token$x / token!x / token?x leaked whole.
+  // Build 2224 (Low C2): backslash, attached
+  // bracket/quote openers, middle-dot / U+2212
+  // minus, and :: / => / := separators.
   const keywordThenSep =
-      r'(?:[`)\]}*_>]*\s*[,;/|#@~+%&^$!?]\s*|[`)\]}*_>]*\s*->\s*|'
+      r'(?:[`)\]}*_>]*\s*[,;/|#@~+%&^$!?\\·・−]\s*|[`)\]}*_>]*\s*->\s*|'
+      r'[`)\]}*_>]*\s*(?:::|=>|:=)\s*|'
       r'[`)\]}*_>]*\s*[-—–]\s*|[`)\]}*_>]*\s*：\s*|'
-      r'[`)\]}*_>]*\.\s+|[`)\]}*_>]*\s+\(\s*|'
+      r'[`)\]}*_>]*\.\s+|[`)\]}*_>]*\s*[\(\[{"'
+      "'"
+      r']\s*|'
       r'[`)\]}*_>]*\s+(?:is\s+)?)';
   // Build 2217 (Medium C1): an array/object value with
   // one nesting level, spaces anywhere, and brackets
@@ -2226,9 +2333,12 @@ String scrubDiagnosticText(
   // survives while 'passWords: x' redacts.
   out = out.replaceAllMapped(
     RegExp(
+      // Build 2224 (Medium C): passWords is a
+      // multi-word value — the whole rest of the
+      // line goes, not the first word.
       r'\b([A-Za-z0-9_-]*?passWords(?:[_-]?\d+)?)'
       r'''(\s*["']?\s*[:=：]\s*["']?|\s+(?:is\s+)?)'''
-      r'''["']?([^\s,}\]"']+)["']?''',
+      r'''["']?([^\s,}\]"']+)[^\n}\]]*''',
     ),
     (m) {
       const prose = {
@@ -2318,7 +2428,11 @@ String scrubDiagnosticText(
       // Build 2218 (Low C1): the header name may be
       // quoted (headers['Authorization']) and indexed
       // again (headers[Authorization][0]).
-      r'''\b(headers(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json)?(?:\[\s*['"]?|\.\s*['"]?)(?:authorization|set-cookie|cookie)['"]?\s*\]?'''
+      // Build 2224 (Low C3): full container family
+      // in text — double suffixes, prefixed
+      // names (myHeaders2), dotted segments
+      // (headers.list[…]).
+      r'''\b([A-Za-z0-9_-]*?headers?(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json|Set|Bag|Object|Record|Info|Blob|Raw|Text|String|Content|Payload|Fields|Params|Props|Entry|Items|Pairs|Group|Block|Container|Wrapper|Store|Cache|\\d+)*(?:\.(?:list|map|array|collection|entries|dict|data|values|json|set|bag|object|record|info|blob|raw|text|string|content|payload|fields|params|props|entry|items|pairs|group|block|container|wrapper|store|cache))*(?:\[\s*['"]?|\.\s*['"]?)(?:authorization|set-cookie|cookie)['"]?\s*\]?'''
       '$indexSegment*)'
       r'(\s*[:=：]\s*)'
       r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
@@ -2336,7 +2450,7 @@ String scrubDiagnosticText(
       // trailing index (headers['X-Api-Key'],
       // headers[X-Api-Key][0]) — same leak, one bracket
       // further out.
-      "\\b(headers(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json)?(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json)?(?:\\[\\s*['\\\"]?|\\.\\s*['\\\"]?)$secretKeyword['\\\"]?\\s*\\]?$indexSegment*)"
+      "\\b([A-Za-z0-9_-]*?headers?(?:List|Map|Array|Collection|Entries|Dict|Data|Values|Json|Set|Bag|Object|Record|Info|Blob|Raw|Text|String|Content|Payload|Fields|Params|Props|Entry|Items|Pairs|Group|Block|Container|Wrapper|Store|Cache|\\d+)*(?:\\.(?:list|map|array|collection|entries|dict|data|values|json|set|bag|object|record|info|blob|raw|text|string|content|payload|fields|params|props|entry|items|pairs|group|block|container|wrapper|store|cache))*(?:\\[\\s*['\\\"]?|\\.\\s*['\\\"]?)$secretKeyword['\\\"]?\\s*\\]?$indexSegment*)"
       '(\\s*[:=：]\\s*)'
       '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s,}\\]]+)',
       caseSensitive: false,
@@ -2376,7 +2490,7 @@ String scrubDiagnosticText(
       'dialog|screen|page|settings|setup|config|info|information|'
       'details|mode|type|token|password|secret|auth|key|user|'
       'username|session|cookie|pin|uuid|pass|psk|bearer|basic|'
-      'credential|login|otp|seed|signature|value|values|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase)\\b)'
+      'credential|login|otp|seed|signature|value|values|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled)\\b)'
       '[A-Za-z0-9._~+/=-]+[\'"]?',
       caseSensitive: false,
     ),
@@ -2441,7 +2555,7 @@ String scrubDiagnosticText(
       'updated|field|input|prompt|dialog|screen|page|settings|setup|'
       'config|info|information|details|mode|type|token|password|'
       'secret|auth|key|user|username|session|cookie|pin|uuid|pass|'
-      'psk|bearer|basic|credential|login|otp|seed|signature|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase)\\b)'
+      'psk|bearer|basic|credential|login|otp|seed|signature|mnemonic|phrase|preshared|authstr|accesscode|securitycode|backupcode|recoverycode|onetimecode|seedphrase|recoveryphrase|backupphrase|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|secretanswer|securityanswer|mfa|twofactor|verification|credentials|question|hint|wallet|enabled|disabled)\\b)'
       '[A-Za-z0-9._~+/=-]+[\'"]?',
       caseSensitive: false,
     ),
@@ -2469,9 +2583,21 @@ String scrubDiagnosticText(
             'hash',
             'code',
             'material',
+            'text',
+            'string',
+            'data',
+            'info',
+            'content',
+            'raw',
+            'blob',
+            'field',
+            'entry',
+            'item',
+            'list',
+            'array',
           }.contains(labels[1]) &&
           RegExp(
-            r'(?:password|passwd|passphrase|passcode|credential|cred|login|bearer|basic|signature|seed|otp|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user|mnemonic|mnemonicphrase|mnemonicwords|seedphrase|seedwords|recoveryphrase|recoverywords|backupphrase|preshared|authstr|authstring|accesscode|securitycode|backupcode|recoverycode|onetimecode|credentials|passwords|secretanswer|mfacode|twofactorcode|verificationcode|resetcode|securityanswer)$',
+            r'(?:password|passwd|passphrase|passcode|credential|cred|login|bearer|basic|signature|seed|otp|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user|mnemonic|mnemonicphrase|mnemonicwords|seedphrase|seedwords|recoveryphrase|recoverywords|backupphrase|preshared|authstr|authstring|accesscode|securitycode|backupcode|recoverycode|onetimecode|credentials|passwords|secretanswer|mfacode|twofactorcode|verificationcode|resetcode|securityanswer|backupwords|backupword|walletwords|walletseed|secretphrase|secretwords|secretquestion|securityquestion|hintanswer|questionanswer|mfa|twofactor|verification)$',
           ).hasMatch(labels[0])) {
         return m[0]!;
       }

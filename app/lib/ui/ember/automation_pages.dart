@@ -249,27 +249,23 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                                 // Build 2092 (item 10): the last
                                 // remaining member renders disabled
                                 // — the chain can never be emptied.
-                                Opacity(
-                                  opacity:
+                                EmberChip(
+                                  label: localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (emberEngineLabel(
+                                      m,
+                                      AppLocalizations.of(context),
+                                    )),
+                                  ),
+                                  selected: s.fallbackChain.contains(m),
+                                  enabled:
+                                      !(s.fallbackChain.contains(m) &&
+                                          s.fallbackChain.length <= 1),
+                                  onTap:
                                       s.fallbackChain.contains(m) &&
                                           s.fallbackChain.length <= 1
-                                      ? 0.5
-                                      : 1,
-                                  child: EmberChip(
-                                    label: localizeEngineMessage(
-                                      AppLocalizations.of(context),
-                                      (emberEngineLabel(
-                                        m,
-                                        AppLocalizations.of(context),
-                                      )),
-                                    ),
-                                    selected: s.fallbackChain.contains(m),
-                                    onTap:
-                                        s.fallbackChain.contains(m) &&
-                                            s.fallbackChain.length <= 1
-                                        ? null
-                                        : () => _toggleMember(m),
-                                  ),
+                                      ? null
+                                      : () => _toggleMember(m),
                                 ),
                             ],
                           ),

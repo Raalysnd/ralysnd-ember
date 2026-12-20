@@ -667,24 +667,32 @@ class _ModeSwitch extends StatelessWidget {
       Widget child = InkWell(
         customBorder: const StadiumBorder(),
         onTap: onSelected == null || chosen ? null : () => onSelected(m.value),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(m.icon, size: 18, color: color),
-              const SizedBox(width: 8),
-              Text(
-                localizeEngineMessage(AppLocalizations.of(context), (m.label)),
-                maxLines: 1,
-                softWrap: false,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: color,
-                  fontWeight: chosen ? FontWeight.w700 : FontWeight.w500,
+        // Build 2224 (Low B5): 48dp target — option
+        // min-height 40 + the track's 4dp padding.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(m.icon, size: 18, color: color),
+                const SizedBox(width: 8),
+                Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (m.label),
+                  ),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: color,
+                    fontWeight: chosen ? FontWeight.w700 : FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );

@@ -306,7 +306,13 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                         color: Ember.orange,
                       ),
                     )
-                  : const Icon(Icons.check_rounded, color: Ember.orange),
+                  // Build 2224 (Low B1): busy check dims.
+                  : Icon(
+                      Icons.check_rounded,
+                      color: _busy
+                          ? Ember.orange.withValues(alpha: 0.45)
+                          : Ember.orange,
+                    ),
               tooltip: AppLocalizations.of(context).save,
             ),
           ),
@@ -749,6 +755,11 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                         onTap: _busy
                             ? null
                             : () async {
+                                // Build 2224 (Low B4):
+                                // in-handler busy guard —
+                                // a second tap before the
+                                // rebuild re-entered.
+                                if (_busy) return;
                                 setState(() {
                                   _renewing = true;
                                   _renewNote = null;
@@ -794,6 +805,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                         onTap: _busy
                             ? null
                             : () async {
+                                if (_busy) return; // 2224 B4
                                 // Build 2223 (Low B3): claim
                                 // the busy slot BEFORE the
                                 // dialog so Save/Renew cannot

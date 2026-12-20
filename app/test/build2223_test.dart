@@ -502,9 +502,9 @@ void main() {
         'auth[\\\\s_-]?string',
         'credentials',
         'secret[\\\\s_-]?answer',
-        'mfa[\\\\s_-]?code',
-        'two[\\\\s_-]?factor[\\\\s_-]?code',
-        'verification[\\\\s_-]?code',
+        'mfa(?:[\\\\s_-]?code)?',
+        'two[\\\\s_-]?factor(?:[\\\\s_-]?code)?',
+        'verification(?:[\\\\s_-]?code)?',
         'reset[\\\\s_-]?code',
         'security[\\\\s_-]?answer',
       ]) {
@@ -555,7 +555,7 @@ void main() {
       expect(jsonEncode(scrubbed), isNot(contains('bravo2223')));
       // Kotlin mirror.
       expect(_kt(), contains('multi-'));
-      expect(_kt(), contains('backup[\\\\s_-]?phrase))'));
+      expect(_kt(), contains('backup[\\\\s_-]?(?:phrase|words?)'));
     });
   });
 
@@ -749,7 +749,7 @@ void main() {
         contains('PUBLIC KEY'),
       );
       final kt = _kt();
-      expect(kt, contains('PRIVATE KEY(?: BLOCK)?'));
+      expect(kt, contains('PRIVATE[ \\\\t]+KEY'));
       expect(kt, contains('<redacted-key>'));
     });
   });

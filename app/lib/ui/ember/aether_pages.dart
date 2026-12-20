@@ -675,6 +675,7 @@ Widget _chipRow({
               (label(v)),
             ),
             selected: current == v,
+            enabled: onPick != null,
             onTap: onPick == null ? null : () => onPick(v),
           ),
       ],

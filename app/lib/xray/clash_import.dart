@@ -426,13 +426,20 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       final p = base(Protocol.mieru);
       p.username = _c(e, 'username');
       p.uuidOrPassword = _c(e, 'password');
-      final transport = _s(e, 'transport');
-      if (transport.isNotEmpty) p.network = transport.toLowerCase();
+      final transport = _s(e, 'transport').toLowerCase();
+      // Build 2224 (Low A4): SCTP/other transport
+      // refuses the entry — never silently TCP.
+      if (transport.isNotEmpty && transport != 'udp' && transport != 'tcp') {
+        return null;
+      }
+      if (transport.isNotEmpty) p.network = transport;
       // Build 2198: a port-range entry with no single
       // port dials the range's first port instead of
       // importing port 0 (sanitized to a wrong 443).
       if (p.port < 1 || p.port > 65535) {
-        final range = _s(e, 'port-range');
+        final range = _s(e, 'port-range').isNotEmpty
+            ? _s(e, 'port-range')
+            : _s(e, 'portRange');
         final first = int.tryParse(range.split(RegExp(r'[-:]')).first);
         if (first != null && first >= 1 && first <= 65535) {
           p.port = first;

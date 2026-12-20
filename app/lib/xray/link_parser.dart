@@ -224,7 +224,11 @@ Profile? _parseLinkRaw(String rawLink) {
   // sidecarSshEnabled settings gate at connect time.
   if (link.startsWith('ssh://')) return _ssh(link);
   if (link.startsWith('anytls://')) return _anytls(link);
-  if (link.startsWith('socks://') || link.startsWith('socks5://')) {
+  // Build 2224 (Low A2): socks5h:// (remote-DNS
+  // spelling panels emit) is the same SOCKS profile.
+  if (link.startsWith('socks://') ||
+      link.startsWith('socks5://') ||
+      link.startsWith('socks5h://')) {
     return _socks(link);
   }
   if (link.startsWith('http://') || link.startsWith('https://')) {
@@ -281,6 +285,16 @@ Profile? _parseLinkRaw(String rawLink) {
             'serviceName',
             'headers',
             'mode',
+            // Build 2224 (Low A1): alias-folded keys
+            // _queryParams now writes beside the
+            // canonical spellings.
+            'peer',
+            'custom_sni',
+            'server_name',
+            'fingerprint',
+            'insecure',
+            'allow_insecure',
+            'net',
           }.contains(k),
         );
     if (uri != null &&
@@ -426,8 +440,24 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
       for (final rawBinding in bindingList) {
         if (rawBinding is! Map) continue;
         final binding = rawBinding.cast<String, dynamic>();
-        final port = _jsonPort(binding['port'], 0);
+        // Build 2224 (Low A4): a portRange binding
+        // ("1000-2000") dials its first port, like
+        // the Clash port-range route; an SCTP or
+        // explicitly-empty protocol is not TCP —
+        // the binding is refused, never silently
+        // re-shaped (Mieru speaks TCP/UDP only).
+        var port = _jsonPort(binding['port'], 0);
+        if (port < 1 || port > 65535) {
+          final range = binding['portRange']?.toString().trim() ?? '';
+          port = int.tryParse(range.split(RegExp(r'[-:]')).first) ?? 0;
+        }
         if (port < 1 || port > 65535) continue;
+        final rawProtocol = binding['protocol'];
+        if (rawProtocol != null &&
+            rawProtocol.toString().trim().toLowerCase() != 'tcp' &&
+            rawProtocol.toString().trim().toLowerCase() != 'udp') {
+          continue;
+        }
         final p = Profile(
           id: newProfileId(),
           protocol: Protocol.mieru,
@@ -503,18 +533,44 @@ Profile? _outboundToProfile(Map<String, dynamic> config) {
       if (zone >= 0 && zone == host.length - 1) return false;
       if ('::'.allMatches(addr).length > 1) return false;
       final groups = addr.split(':');
+      // Build 2224 (Low A5): an embedded IPv4 tail
+      // (::ffff:1.2.3.4) is a real IPv6 literal —
+      // it counts as two groups and its octets
+      // must be real (999.x is not an address).
+      var groupCount = groups.length;
+      if (groups.last.contains('.')) {
+        final octets = groups.last.split('.');
+        if (octets.length != 4 ||
+            octets.any(
+              (o) => !RegExp(r'^\d{1,3}$').hasMatch(o) || int.parse(o) > 255,
+            )) {
+          return false;
+        }
+        groupCount += 1;
+        groups[groups.length - 1] = '0';
+      }
       // No compression run: a real IPv6 literal has
       // all 8 groups — 'a:b:c' is three hex-ish
       // labels, not an address.
-      if (!addr.contains('::') && groups.length != 8) return false;
-      if (groups.length < 3 || groups.length > 8) return false;
+      if (!addr.contains('::') && groupCount != 8) return false;
+      if (groupCount < 3 || groupCount > 8) return false;
       return groups.every(
         (g) => g.isEmpty || RegExp(r'^[0-9A-Fa-f]{1,4}$').hasMatch(g),
       );
     }
-    return RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(host) &&
-        !host.startsWith('.') &&
-        !host.startsWith('-');
+    // Build 2224 (Low A5): 'host..example' (empty
+    // label) and a numeric-dotted non-address
+    // (999.1.1.1 / 1.2.3) can never dial.
+    if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(host)) return false;
+    final labels = host.split('.');
+    if (labels.any((l) => l.isEmpty || l.startsWith('-') || l.endsWith('-'))) {
+      return false;
+    }
+    if (labels.every((l) => RegExp(r'^\d+$').hasMatch(l))) {
+      return labels.length == 4 &&
+          labels.every((l) => l.length <= 3 && int.parse(l) <= 255);
+    }
+    return true;
   }
 
   if (endpoint.isEmpty) return null;
@@ -1104,12 +1160,35 @@ Map<String, String> _queryParams(String query) {
   // alias (ech=…) and vice versa. The first
   // non-empty spelling wins into BOTH names, so
   // readers of either see the value.
+  // Build 2224 (rescan 2223 Low A1 + A6): the same
+  // empty-blocks-alias leak on sni/peer, fp/
+  // fingerprint (the Hy2 long alias too), the WG
+  // key spellings, obfs, insecure and the TUIC
+  // snake/camel pairs — sni=&peer=host imported
+  // with no SNI at all.
   for (final (canonical, alias) in const [
     ('echConfigList', 'ech'),
     ('cipherSuites', 'cs'),
     ('dialMode', 'dial-mode'),
     ('finalMask', 'fm'),
     ('final-mask', 'fm'),
+    ('sni', 'peer'),
+    ('sni', 'custom_sni'),
+    ('sni', 'server_name'),
+    ('fp', 'fingerprint'),
+    ('publickey', 'publicKey'),
+    ('presharedkey', 'preSharedKey'),
+    ('allowedips', 'allowedIPs'),
+    ('obfs-password', 'obfsPassword'),
+    ('obfs-host', 'obfsHost'),
+    ('insecure', 'allowInsecure'),
+    ('allow_insecure', 'allowInsecure'),
+    ('congestion_control', 'congestionControl'),
+    ('udp_relay_mode', 'udpRelayMode'),
+    ('zero_rtt_handshake', 'zeroRttHandshake'),
+    ('udp_over_stream', 'udpOverStream'),
+    ('disable_sni', 'disableSni'),
+    ('type', 'net'),
   ]) {
     final value = (out[canonical] ?? '').isNotEmpty
         ? out[canonical]!
@@ -1655,10 +1734,19 @@ Profile? _snell(String link) {
 /// The upstream app itself exchanges full config JSON;
 /// this covers the URI form panels emit.
 Profile? _mieruLink(String link) {
-  final a = _authority(link, 'mieru');
+  // Build 2224 (Low A2): absent port defaults like
+  // every other route (443, the config-binding
+  // default) instead of refusing the link.
+  final a = _authority(link, 'mieru', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final cred = a.userInfo;
   final colon = cred.indexOf(':');
+  // Build 2224 (Low A4): whitespace-only link
+  // credentials are no credentials (the config
+  // route's 2223 A7 rule, on the link route too).
+  final linkUser = colon >= 0 ? cred.substring(0, colon) : cred;
+  final linkPass = colon >= 0 ? cred.substring(colon + 1) : '';
+  if (linkUser.trim().isEmpty || linkPass.trim().isEmpty) return null;
   final p = Profile(
     id: newProfileId(),
     protocol: Protocol.mieru,
@@ -1671,8 +1759,15 @@ Profile? _mieruLink(String link) {
   final q = _queryParams(a.query);
   // Build 2198 (2197 audit, narrow Mieru link coverage):
   // panels spell the transport three ways; all read.
+  // Build 2224 (Low A4): transport trims; an SCTP
+  // (or other non-TCP/UDP) transport refuses the
+  // link instead of silently becoming TCP.
   final transport = (q['transport'] ?? q['protocol'] ?? q['network'] ?? '')
+      .trim()
       .toLowerCase();
+  if (transport.isNotEmpty && transport != 'udp' && transport != 'tcp') {
+    return null;
+  }
   if (transport == 'udp' || transport == 'tcp') p.network = transport;
   p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
   p.finalMask = q['fm'] ?? ''; // build 2216, Low A1
@@ -2004,11 +2099,26 @@ Profile? _http(String link) {
     final close = hostPort.indexOf(']');
     if (close < 0) return null;
     host = hostPort.substring(1, close);
-    // A proxy link without an explicit port is not a proxy
-    // link — a bare http(s) URL in a subscription body must
-    // stay skipped, not become a profile pointed at port 8080.
-    if (hostPort.length <= close + 1 ||
-        !hostPort.substring(close + 1).startsWith(':')) {
+    // Build 2224 (Low A2): an ABSENT port takes the
+    // scheme default (https 443 / http 80), like
+    // every other route; a present-but-invalid port
+    // still skips (2223 A2). A path/query URL stays
+    // refused by the gate in _parseLinkRaw.
+    if (hostPort.length <= close + 1) {
+      port = scheme == 'https' ? 443 : 80;
+      return _httpProfile(
+        scheme: scheme,
+        name: name,
+        host: host,
+        port: port,
+        user: user,
+        pass: pass,
+        dialMode: dialMode,
+        finalMask: finalMask,
+        query: query,
+      );
+    }
+    if (!hostPort.substring(close + 1).startsWith(':')) {
       return null;
     }
     // Build 2223 (Low A2): a present-but-invalid
@@ -2020,13 +2130,43 @@ Profile? _http(String link) {
     port = parsed;
   } else {
     final colon = hostPort.lastIndexOf(':');
-    if (colon < 0) return null;
-    host = hostPort.substring(0, colon);
-    final parsed = int.tryParse(hostPort.substring(colon + 1).split('/').first);
-    if (parsed == null || parsed < 1 || parsed > 65535) return null;
-    port = parsed;
+    if (colon < 0) {
+      host = hostPort;
+      port = scheme == 'https' ? 443 : 80;
+    } else {
+      host = hostPort.substring(0, colon);
+      final parsed = int.tryParse(
+        hostPort.substring(colon + 1).split('/').first,
+      );
+      if (parsed == null || parsed < 1 || parsed > 65535) return null;
+      port = parsed;
+    }
   }
   if (host.isEmpty) return null;
+  return _httpProfile(
+    scheme: scheme,
+    name: name,
+    host: host,
+    port: port,
+    user: user,
+    pass: pass,
+    dialMode: dialMode,
+    finalMask: finalMask,
+    query: query,
+  );
+}
+
+Profile _httpProfile({
+  required String scheme,
+  required String name,
+  required String host,
+  required int port,
+  required String user,
+  required String pass,
+  required String dialMode,
+  required String finalMask,
+  required Map<String, String> query,
+}) {
   final profile = Profile(
     id: newProfileId(),
     protocol: Protocol.http,
@@ -2156,7 +2296,11 @@ Profile? _ssh(String link) {
 }
 
 Profile? _socks(String link) {
-  final scheme = link.startsWith('socks5://') ? 'socks5' : 'socks';
+  final scheme = link.startsWith('socks5h://')
+      ? 'socks5h'
+      : link.startsWith('socks5://')
+      ? 'socks5'
+      : 'socks';
   var main = link.substring(scheme.length + 3);
   var name = '';
   final hash = main.indexOf('#');
@@ -2433,14 +2577,34 @@ Profile? _shadowsocks(String link) {
     if (at < 0) return false;
     final cred = s.substring(0, at);
     final hostPort = s.substring(at + 1);
-    final colon = hostPort.lastIndexOf(':');
-    if (colon < 0) return false;
     final credColon = cred.indexOf(':');
     if (credColon < 0) return false;
+    // Build 2224 (Low A2): an absent SS port takes
+    // the protocol default 8388; bracketed IPv6
+    // without a port is a host, not a port split.
+    if (hostPort.startsWith('[')) {
+      final close = hostPort.indexOf(']');
+      if (close < 0) return false;
+      final tail = hostPort.substring(close + 1);
+      if (tail.isNotEmpty && !tail.startsWith(':')) return false;
+      method = cred.substring(0, credColon);
+      password = cred.substring(credColon + 1);
+      host = hostPort.substring(1, close);
+      port = tail.isEmpty
+          ? 8388
+          : int.tryParse(tail.substring(1).split('/').first);
+      return true;
+    }
+    final colon = hostPort.lastIndexOf(':');
     method = cred.substring(0, credColon);
     password = cred.substring(credColon + 1);
-    host = hostPort.substring(0, colon).removeSurroundingBrackets();
-    port = int.tryParse(hostPort.substring(colon + 1).split('/').first);
+    if (colon < 0) {
+      host = hostPort;
+      port = 8388;
+    } else {
+      host = hostPort.substring(0, colon).removeSurroundingBrackets();
+      port = int.tryParse(hostPort.substring(colon + 1).split('/').first);
+    }
     return true;
   }
 
@@ -2469,7 +2633,9 @@ Profile? _shadowsocks(String link) {
       pw == null ||
       h == null ||
       h.isEmpty ||
-      pt == null) {
+      pt == null ||
+      pt < 1 ||
+      pt > 65535) {
     return null;
   }
   return Profile(

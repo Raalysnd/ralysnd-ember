@@ -120,7 +120,14 @@ Map<String, dynamic> _streamSettings(
   // rewrites it silently); the substitution to TLS
   // happens HERE, at emit time, and the connect path
   // journals it via Profile.hasRealityTransportMismatch.
-  final security = p.hasRealityTransportMismatch ? 'tls' : p.security;
+  // Build 2224 (Low A3): REALITY without a public
+  // key substitutes TLS too — emitting
+  // publicKey:'' is a dead config the core loads
+  // and then fails every handshake on.
+  final security =
+      (p.hasRealityTransportMismatch || p.hasRealityMissingPublicKey)
+      ? 'tls'
+      : p.security;
   stream['security'] = security.isEmpty ? 'none' : security;
 
   if (security == 'tls') {

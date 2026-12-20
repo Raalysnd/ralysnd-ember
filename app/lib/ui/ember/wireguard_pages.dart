@@ -1632,6 +1632,7 @@ class _WgProfileRow extends StatelessWidget {
                       : AppLocalizations.of(context).connectAction),
                 ),
                 selected: live,
+                enabled: !xray.connecting,
                 onTap: xray.connecting ? null : onConnect,
               ),
             ],

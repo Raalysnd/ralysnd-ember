@@ -1852,34 +1852,41 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       // Build 2092 (item 42): transparent vertical
                       // padding — the pill's hit height is 48 dp;
                       // its visual size (~33 dp) is unchanged.
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 7.5),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            gradient: Ember.gradient,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: _saving
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color(0xFF1A1206),
+                      // Build 2224 (Low B1): disabled
+                      // (Save & Connect running) dims —
+                      // semantics said disabled, the
+                      // pill still glowed tappable.
+                      child: Opacity(
+                        opacity: _connecting && !_saving ? 0.45 : 1,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7.5),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: Ember.gradient,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: _saving
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Color(0xFF1A1206),
+                                    ),
+                                  )
+                                : Text(
+                                    l.saveAction,
+                                    style: const TextStyle(
+                                      fontSize: Ember.fontBody,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF1A1206),
+                                    ),
                                   ),
-                                )
-                              : Text(
-                                  l.saveAction,
-                                  style: const TextStyle(
-                                    fontSize: Ember.fontBody,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF1A1206),
-                                  ),
-                                ),
+                          ),
                         ),
                       ),
                     ),

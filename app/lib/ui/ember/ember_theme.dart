@@ -968,7 +968,10 @@ class EmberChip extends StatelessWidget {
         ],
       ),
     );
-    if (onTap == null) {
+    // Build 2224 (rescan 2223 Low B2): enabled:false
+    // ignores onTap — a disabled chip that still
+    // fired was a live button wearing a dim label.
+    if (onTap == null || !enabled) {
       if (enabled) return chip;
       // Build 2223 (Low B2): disabled action chip —
       // dimmed visual, button+disabled semantics.

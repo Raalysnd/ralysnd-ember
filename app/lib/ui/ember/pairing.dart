@@ -347,11 +347,13 @@ class _PairingExportPageState extends State<PairingExportPage> {
                 children: [
                   EmberChip(
                     label: AppLocalizations.of(context).emberLabelPrevious,
+                    enabled: _page > 0,
                     onTap: _page > 0 ? () => setState(() => _page--) : null,
                   ),
                   const SizedBox(width: 8),
                   EmberChip(
                     label: AppLocalizations.of(context).emberLabelNext,
+                    enabled: _page < _codes.length - 1,
                     onTap: _page < _codes.length - 1
                         ? () => setState(() => _page++)
                         : null,

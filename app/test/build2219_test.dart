@@ -303,7 +303,7 @@ void main() {
         'android/app/src/main/kotlin/com/ralysnd/ember/CrashLog.kt',
       ).readAsStringSync();
       for (final needle in [
-        r'|\\s*\\.{1,2}\\s*(?:value|id|hash|code|material)',
+        r'|\\s*\\.{1,2}\\s*(?:value|id|hash|code|material|text|string|data|info|content|raw|blob|field|entry|item|list|array)',
         'secretKeywordIndexed|bearer|basic)(?![A-Za-z0-9])',
         r'relays?(?:[-_#]?\\d+|',
         r'=+\\s*>\\s*',

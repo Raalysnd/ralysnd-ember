@@ -9,10 +9,7 @@ import 'dart:math';
 import 'dns_hosts.dart';
 import 'profile_validation.dart';
 import 'store_secrets.dart'
-    show
-        mergeTombstoneEntry,
-        migrateTombstoneKey,
-        tombstoneCap;
+    show mergeTombstoneEntry, migrateTombstoneKey, tombstoneCap;
 import 'smart_groups.dart';
 import 'sni_spoof.dart';
 import 'zapret_args.dart';
@@ -730,6 +727,17 @@ class Profile {
   /// boundary rewrote the stored value silently instead).
   bool get hasRealityTransportMismatch =>
       security == 'reality' && (network == 'quic' || network == 'kcp');
+
+  /// Build 2224 (rescan 2223 Low A3): REALITY with
+  /// no public key can never handshake — the core
+  /// loads a dead realitySettings block and every
+  /// connect fails invisibly. The builder
+  /// substitutes TLS at emit (no dead emit) and the
+  /// connect path journals it, like the transport
+  /// mismatch above; the stored profile keeps its
+  /// shape so the editor can supply the key.
+  bool get hasRealityMissingPublicKey =>
+      security == 'reality' && publicKey.trim().isEmpty;
 
   /// True when the source config carried Hysteria2 port
   /// hopping no engine applies. Build 2116 (audit B2-2):

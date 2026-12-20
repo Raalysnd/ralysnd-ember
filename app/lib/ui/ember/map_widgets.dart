@@ -598,64 +598,69 @@ class MapGhostButton extends StatelessWidget {
           : localizedLabel,
       excludeSemantics: true,
       onTap: busy ? null : onTap,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 6),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: busy ? null : onTap,
-            borderRadius: BorderRadius.circular(9),
-            // Build 2074 (audit item 4): the visible chip keeps
-            // its size, but the hit area is at least 48 dp tall —
-            // the transparent padding is part of the InkWell.
-            // Build 2215 (rescan 2214 B1): the padding alone
-            // measured ~45dp — minHeight 48 makes the
-            // promise true at every text scale.
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: primary
-                          ? Ember.orange.withValues(alpha: 0.8)
-                          : MapUi.lineStrong,
+      // Build 2224 (Low B3): a disabled ghost dims —
+      // it rendered pixel-identical to enabled.
+      child: Opacity(
+        opacity: !busy && onTap == null ? 0.45 : 1,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: busy ? null : onTap,
+              borderRadius: BorderRadius.circular(9),
+              // Build 2074 (audit item 4): the visible chip keeps
+              // its size, but the hit area is at least 48 dp tall —
+              // the transparent padding is part of the InkWell.
+              // Build 2215 (rescan 2214 B1): the padding alone
+              // measured ~45dp — minHeight 48 makes the
+              // promise true at every text scale.
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 7,
                     ),
-                    borderRadius: BorderRadius.circular(9),
-                    color: Colors.white.withValues(alpha: 0.04),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (busy)
-                        const SizedBox(
-                          width: 13,
-                          height: 13,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Ember.orange,
-                          ),
-                        )
-                      else
-                        Icon(icon, size: 13, color: color),
-                      const SizedBox(width: 4),
-                      Text(
-                        localizeEngineMessage(
-                          AppLocalizations.of(context),
-                          (label),
-                        ),
-                        style: TextStyle(
-                          fontSize: Ember.fontMicro,
-                          fontWeight: FontWeight.w700,
-                          color: color,
-                        ),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: primary
+                            ? Ember.orange.withValues(alpha: 0.8)
+                            : MapUi.lineStrong,
                       ),
-                    ],
+                      borderRadius: BorderRadius.circular(9),
+                      color: Colors.white.withValues(alpha: 0.04),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (busy)
+                          const SizedBox(
+                            width: 13,
+                            height: 13,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Ember.orange,
+                            ),
+                          )
+                        else
+                          Icon(icon, size: 13, color: color),
+                        const SizedBox(width: 4),
+                        Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (label),
+                          ),
+                          style: TextStyle(
+                            fontSize: Ember.fontMicro,
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -706,66 +711,70 @@ class MapActionPill extends StatelessWidget {
           : localizedLabel,
       excludeSemantics: true,
       onTap: busy ? null : onTap,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: busy ? null : onTap,
-          borderRadius: BorderRadius.circular(8),
-          // Build 2058 (audit §5 shared widgets): the visible pill
-          // stays 24 px, but the tap target is 44 dp tall — the
-          // 10 px of transparent padding above/below the border
-          // is part of the InkWell, so a finger lands the action.
-          // Build 2074 (audit item 4): padding 10 -> 12, so the
-          // hit area reaches the full 48 dp.
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 24),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                border: Border.all(
+      // Build 2224 (Low B3): disabled pill dims.
+      child: Opacity(
+        opacity: !busy && onTap == null ? 0.45 : 1,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: busy ? null : onTap,
+            borderRadius: BorderRadius.circular(8),
+            // Build 2058 (audit §5 shared widgets): the visible pill
+            // stays 24 px, but the tap target is 44 dp tall — the
+            // 10 px of transparent padding above/below the border
+            // is part of the InkWell, so a finger lands the action.
+            // Build 2074 (audit item 4): padding 10 -> 12, so the
+            // hit area reaches the full 48 dp.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: primary
+                        ? Ember.orange.withValues(alpha: 0.85)
+                        : MapUi.lineStrong,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
                   color: primary
-                      ? Ember.orange.withValues(alpha: 0.85)
-                      : MapUi.lineStrong,
+                      ? Ember.orange.withValues(alpha: 0.10)
+                      : Colors.white.withValues(alpha: 0.04),
                 ),
-                borderRadius: BorderRadius.circular(8),
-                color: primary
-                    ? Ember.orange.withValues(alpha: 0.10)
-                    : Colors.white.withValues(alpha: 0.04),
-              ),
-              // Build 2205 (scan 62): no shrink-to-fit — at
-              // large text scales the label wraps and the
-              // pill grows instead of rendering unreadably
-              // small. At ordinary scales it is unchanged.
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (busy)
-                    const SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Ember.orange,
-                      ),
-                    )
-                  else
-                    Icon(icon, size: 12, color: color),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      localizeEngineMessage(
-                        AppLocalizations.of(context),
-                        (label),
-                      ),
-                      style: TextStyle(
-                        fontSize: Ember.fontMicro,
-                        fontWeight: FontWeight.w700,
-                        color: color,
+                // Build 2205 (scan 62): no shrink-to-fit — at
+                // large text scales the label wraps and the
+                // pill grows instead of rendering unreadably
+                // small. At ordinary scales it is unchanged.
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (busy)
+                      const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Ember.orange,
+                        ),
+                      )
+                    else
+                      Icon(icon, size: 12, color: color),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (label),
+                        ),
+                        style: TextStyle(
+                          fontSize: Ember.fontMicro,
+                          fontWeight: FontWeight.w700,
+                          color: color,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

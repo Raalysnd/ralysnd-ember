@@ -623,8 +623,11 @@ WgConfResult parseWgConf(
   // fallback path (the pre-2040 comment claiming the carrier
   // runs them as plain WireGuard was stale; corrected here,
   // audit §7 comment-claims class, build 2057).
+  // Build 2224 (Low A1): an EMPTY [Interface] value
+  // blocks the peer's — '' is not null, so ?? kept
+  // the empty and dropped the real AWG/DialMode.
   String awgOf(Map<String, String> peer, String key) =>
-      iface[key] ?? peer[key] ?? '';
+      (iface[key] ?? '').isNotEmpty ? iface[key]! : (peer[key] ?? '');
 
   // Interface scripts (build 2116, audit C2-19): stored
   // and re-exported verbatim; never executed.
@@ -737,7 +740,9 @@ WgConfResult parseWgConf(
         wgExtraKeys: extraKeysFor(peer),
         // Build 2210: [Interface] DialMode, else the
         // peer's own — the AWG keys' precedence.
-        dialMode: iface['dialmode'] ?? peer['dialmode'] ?? '',
+        dialMode: (iface['dialmode'] ?? '').isNotEmpty
+            ? iface['dialmode']!
+            : (peer['dialmode'] ?? ''),
         awgJc: awgOf(peer, 'jc'),
         awgJmin: awgOf(peer, 'jmin'),
         awgJmax: awgOf(peer, 'jmax'),
@@ -787,9 +792,42 @@ WgConfResult parseWgConf(
 /// failed later with no hint at the import that made them.
 bool wgEndpointHostPlausible(String host) {
   if (host.isEmpty || host.length > 253) return false;
-  return RegExp(r'^[A-Za-z0-9._:%-]+$').hasMatch(host) &&
-      !host.startsWith('.') &&
-      !host.startsWith('-');
+  if (!RegExp(r'^[A-Za-z0-9._:%-]+$').hasMatch(host)) return false;
+  // Build 2224 (Low A5): 'host..example' and a
+  // numeric-dotted non-address (999.1.1.1) reject;
+  // an embedded-IPv4 IPv6 (::ffff:1.2.3.4) accepts
+  // with real octets only.
+  if (host.contains(':')) {
+    final addr = host.split('%').first;
+    if ('::'.allMatches(addr).length > 1) return false;
+    final groups = addr.split(':');
+    var groupCount = groups.length;
+    if (groups.last.contains('.')) {
+      final octets = groups.last.split('.');
+      if (octets.length != 4 ||
+          octets.any(
+            (o) => !RegExp(r'^\d{1,3}$').hasMatch(o) || int.parse(o) > 255,
+          )) {
+        return false;
+      }
+      groupCount += 1;
+      groups[groups.length - 1] = '0';
+    }
+    if (!addr.contains('::') && groupCount != 8) return false;
+    if (groupCount < 3 || groupCount > 8) return false;
+    return groups.every(
+      (g) => g.isEmpty || RegExp(r'^[0-9A-Fa-f]{1,4}$').hasMatch(g),
+    );
+  }
+  final labels = host.split('.');
+  if (labels.any((l) => l.isEmpty || l.startsWith('-') || l.endsWith('-'))) {
+    return false;
+  }
+  if (labels.every((l) => RegExp(r'^\d+$').hasMatch(l))) {
+    return labels.length == 4 &&
+        labels.every((l) => l.length <= 3 && int.parse(l) <= 255);
+  }
+  return true;
 }
 
 /// Splits "host:port" and "[v6]:port" endpoints. Build

@@ -666,8 +666,37 @@ def native_gate(target, root):
         print("PASS: libam-go.so present with wgtunnel JNI "
               "exports (loaded by name 'am-go')")
     # Byte-exact provenance (76).
+    # Build 2224 (rescan 2223 Low D1): CI-built
+    # libraries (libconcord/libconcordjni/libqeli/
+    # libgojni) consult the recorded manifest
+    # (app/native-provenance.json) — a LOCAL run
+    # against a CI artifact compared the packaged
+    # CI bytes against a stale/absent local copy
+    # and false-failed (or skipped) exactly the
+    # libraries provenance matters most for.
+    manifest_hashes = {}
+    manifest = root / "app" / "native-provenance.json"
+    if manifest.is_file():
+        try:
+            import json as _json
+            for lib in _json.loads(manifest.read_text()).get(
+                    "libraries", []):
+                if lib.get("name") and lib.get("sha256"):
+                    manifest_hashes[lib["name"]] = lib["sha256"]
+        except Exception as exc:  # unreadable manifest fails loudly
+            failures.append(
+                f"native-provenance.json unreadable: {exc}")
     checked = 0
     for name in sorted(libs):
+        if name in manifest_hashes:
+            checked += 1
+            actual_hash = hashlib.sha256(libs[name]).hexdigest()
+            if actual_hash != manifest_hashes[name]:
+                failures.append(
+                    f"{name}: packaged sha256 {actual_hash} != "
+                    f"native-provenance.json {manifest_hashes[name]} "
+                    "(CI-built library provenance, finding 76/D1)")
+            continue
         src = (root / "app/android/app/src/main/jniLibs/"
                "arm64-v8a" / name)
         expected = None
