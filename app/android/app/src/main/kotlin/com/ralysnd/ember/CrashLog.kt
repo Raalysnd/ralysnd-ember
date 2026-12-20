@@ -315,7 +315,7 @@ object CrashLog {
         // keys (['password']=…, "password"[0]=…) — the
         // Dart scrub's mirror.
         val quotedSecretKey =
-            "(?:\\[\\s*(?:'|\"|\`|\\*|_|<)$secretKeyword$indexSegment*(?:'|\"|\`|\\*|_|>)\\s*\\]|(?:'|\"|\`|\\*|_|<)$secretKeyword$indexSegment*(?:'|\"|\`|\\*|_|>))"
+            "(?:\\[\\s*(?:'|\"|`|\\*|_|<)$secretKeyword$indexSegment*(?:'|\"|`|\\*|_|>)\\s*\\]|(?:'|\"|`|\\*|_|<)$secretKeyword$indexSegment*(?:'|\"|`|\\*|_|>))"
         out = out.replace(
             Regex(
                 "($quotedSecretKey$indexSegment*)(\\s*[:=：]\\s*)" +
