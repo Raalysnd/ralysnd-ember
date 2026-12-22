@@ -170,6 +170,35 @@ class LanternHomePage extends StatelessWidget {
               ],
             ],
           ),
+          // Build 2231: the unproven notice shows only
+          // while the session is up and unproven, as a
+          // plain status line — never inside the failure
+          // card below (it is not a start failure; the
+          // session is running, traffic proof is what is
+          // missing).
+          if (lantern.unprovenNotice != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: Ember.amber,
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      lantern.unprovenNotice!,
+                    ),
+                    style: Ember.body,
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (error != null && !state.running) ...[
             const SizedBox(height: 12),
             MapGlass(

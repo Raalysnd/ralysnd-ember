@@ -152,6 +152,21 @@ class LanternController extends ChangeNotifier {
   String? _lastError;
   String? get lastError => _state.error ?? _lastError ?? storeError;
 
+  /// Build 2231: the unproven-session notice is NOT an
+  /// error. It used to ride [_lastError], so when the
+  /// session later ended (core death, user disconnect,
+  /// arbitration) the failure card showed it under
+  /// "The Lantern engine failed to start" — the engine
+  /// had started and reported connected; only traffic
+  /// proof was missing (owner screenshot 2026-12-22).
+  /// The notice now lives apart and reads only while
+  /// the session is actually up and unproven; a later
+  /// proof, disconnect or death clears it, and a death
+  /// publishes its own real error natively.
+  String? _unprovenNotice;
+  String? get unprovenNotice =>
+      (_state.connected && !_state.proven) ? _unprovenNotice : null;
+
   /// Build 2169 (mobile analysis M-2): the options store's
   /// save outcome, on the build-2071 standard every other
   /// store-backed controller already keeps (aether /
@@ -403,6 +418,11 @@ class LanternController extends ChangeNotifier {
     final beforeUpRate = upRate;
     final beforeDownRate = downRate;
     _state = await LanternPlatform.state();
+    // Build 2231: proof landed or the session ended —
+    // the unproven notice has nothing left to say.
+    if (_state.proven || !_state.connected) {
+      _unprovenNotice = null;
+    }
     // Build 2228 (battery): idle accounting for the
     // settled-session poll stretch. Counters moving —
     // or no running session at all — resets it, so the
@@ -976,9 +996,13 @@ class LanternController extends ChangeNotifier {
         // owns the outcome — never stamp success after it.
         if (gen != _startGen) return;
         if (_state.connected && !_state.proven) {
-          _lastError =
+          // Build 2231: a notice, not an error — see
+          // [unprovenNotice]. The session stays up.
+          _unprovenNotice =
               'Lantern connected, but no traffic has moved '
               'yet — the session is unproven.';
+        } else {
+          _unprovenNotice = null;
         }
         return;
       }

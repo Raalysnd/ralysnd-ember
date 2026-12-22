@@ -70,9 +70,9 @@ void main() {
       expect(kt, contains('LanternStateStore.serversSeq++'));
     });
 
-    test('version is 2230', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2230'));
-      expect(_src('lib/app_info.dart'), contains("defaultValue: '2230'"));
+    test('version is 2231', () {
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2231'));
+      expect(_src('lib/app_info.dart'), contains("defaultValue: '2231'"));
     });
   });
 }

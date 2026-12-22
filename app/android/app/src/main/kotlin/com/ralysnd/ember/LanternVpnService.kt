@@ -1305,6 +1305,11 @@ class LanternVpnService : VpnService() {
                     missedPolls = 0
                     if (!wasConnected) {
                         wasConnected = true
+                        // Build 2231: see lantern:proven.
+                        CrashLog.breadcrumb(
+                            this@LanternVpnService,
+                            "lantern:connected (core report)",
+                        )
                         LanternStateStore.connected = true
                         LanternStateStore.proven = false
                         val traffic = LanternStateStore.sessionTraffic()
@@ -1378,12 +1383,32 @@ class LanternVpnService : VpnService() {
                             moved -> {
                                 LanternStateStore.proven = true
                                 LanternStateStore.stage = "up"
+                                // Build 2231: proof edges
+                                // breadcrumb — the owner's
+                                // 2026-12-22 screenshot (list
+                                // loaded, session gone, only
+                                // the unproven notice left)
+                                // was undecidable from logs
+                                // because connected/proven/
+                                // unproven/death wrote
+                                // nothing. No destinations,
+                                // just the edge.
+                                CrashLog.breadcrumb(
+                                    this@LanternVpnService,
+                                    "lantern:proven",
+                                )
                                 updateNotification()
                             }
                             System.currentTimeMillis() - connectedSinceMs >=
                                 PROOF_WINDOW_MS &&
                                 LanternStateStore.stage != "unproven" -> {
                                 LanternStateStore.stage = "unproven"
+                                CrashLog.breadcrumb(
+                                    this@LanternVpnService,
+                                    "lantern:unproven (connected, " +
+                                        "traffic below proof " +
+                                        "thresholds)",
+                                )
                                 updateNotification()
                             }
                         }
@@ -1561,6 +1586,17 @@ class LanternVpnService : VpnService() {
      * the gomobile shape's limit, recorded in the leg report.)
      */
     private fun onSessionDied(reason: String) {
+        // Build 2231: a session death is never silent.
+        // Before this, the non-kill-switch path tore the
+        // tunnel down with no breadcrumb and no published
+        // error, so the UI kept only Dart's stale
+        // "session is unproven" notice under a "failed to
+        // start" card (owner screenshot 2026-12-22) and
+        // the log could not tell a core death from a
+        // user disconnect or arbitration. The reason now
+        // breadcrumbs and publishes as the error; a fresh
+        // ACTION_START clears it (build 2229).
+        CrashLog.breadcrumb(this, "lantern:session-died ($reason)")
         if (inKillSwitch && tunDup != null) {
             stopping.set(true)
             CrashLog.breadcrumb(this, "lantern:kill-switch-hold ($reason)")
@@ -1568,10 +1604,17 @@ class LanternVpnService : VpnService() {
             LanternStateStore.running = false
             LanternStateStore.connected = false
             LanternStateStore.proven = false
+            LanternStateStore.serviceError =
+                "The Lantern session ended: $reason. " +
+                    "The kill switch is holding the tunnel."
             LanternStateStore.republish()
             updateNotification()
         } else {
             stopTunnel()
+            // After teardown (stopTunnel publishes idle):
+            // the death reason is the published error.
+            LanternStateStore.serviceError =
+                "The Lantern session ended: $reason."
         }
     }
 
