@@ -785,6 +785,17 @@ class LanternVpnService : VpnService() {
             }
             ACTION_START -> {
                 EngineClaim.claim(this, EngineClaim.LANTERN)
+                // Build 2229: a fresh connect never inherits
+                // a previous session's published error. The
+                // error is cleared at intent receipt —
+                // before queueing, on BOTH the fresh and
+                // the already-running reapply paths — so a
+                // stale info/switch error cannot poison
+                // this connect (2228's Dart cut tore slow
+                // redials down on exactly that stale error;
+                // the cut is gone, and the stale value now
+                // never survives a start either).
+                LanternStateStore.serviceError = null
                 startInForeground()
                 val ipv6 = intent.getBooleanExtra(EXTRA_IPV6, true)
                 val mtu = clampMtu(intent.getIntExtra(EXTRA_MTU, MTU))
@@ -860,6 +871,13 @@ class LanternVpnService : VpnService() {
                                     LanternStateStore.switchSeq++
                                     applySelectedServer(force = true)
                                 }
+                                // Build 2229: a successful
+                                // reapply clears any stale
+                                // published error, like a
+                                // successful switch always
+                                // has — the session just
+                                // proved itself live.
+                                LanternStateStore.serviceError = null
                             } catch (e: Throwable) {
                                 CrashLog.append(
                                     this,

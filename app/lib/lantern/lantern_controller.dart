@@ -21,16 +21,19 @@ import 'lantern_private.dart';
 /// core does not have).
 const lanternConnectBudget = Duration(seconds: 240);
 
-/// Build 2228 (owner report 2026-12-20: Lantern «وصل
-/// نمیشه درست خیلی طول میکشه»): a core that publishes an
-/// error while still "running" used to be waited out for
-/// the whole 240 s budget — the give-up branch required
-/// `!running`. A sustained published error with no
-/// connection for this long is a failed connect: tear
-/// down and surface the core's own error instead of
-/// spinning for four minutes. Transient errors during
-/// the server-list fetch clear well inside the window.
-const lanternSustainedErrorGiveUp = Duration(seconds: 12);
+/// Build 2229 (owner verdict 2026-12-22: Lantern does
+/// not connect at all on 2228): the 2228 sustained-error
+/// cut (12 s of published error while unconnected ->
+/// stop + throw) is REMOVED. The published error can be
+/// stale/transient — a failed server-list fetch or live
+/// switch sets it while the session runs, and the native
+/// reapply path never cleared it — so a slow core redial
+/// under filtering (the owner's 2227 symptom: connects,
+/// slowly) was torn down at 12 s instead of landing
+/// inside the 240 s budget, exactly as pre-2228. The
+/// connect loop again waits out [lanternConnectBudget];
+/// only a truly dead session (native fail(), stage
+/// 'error') fails fast.
 
 /// Build 2228: after the core reports connected, the
 /// proof wait held the connecting state for 20 s when no
@@ -919,7 +922,6 @@ class LanternController extends ChangeNotifier {
       smartOn: smartRouting,
     );
     final started = DateTime.now();
-    DateTime? errorSince;
     while (true) {
       await Future<void>.delayed(const Duration(milliseconds: 600));
       if (gen != _startGen) {
@@ -958,26 +960,21 @@ class LanternController extends ChangeNotifier {
         }
         return;
       }
-      if (_state.error != null && !_state.running) {
+      // Build 2229: fail fast only when the session is
+      // truly dead — native fail() is the one path that
+      // sets stage 'error' (with running false), e.g. a
+      // startTunnel throw. A published error WITHOUT
+      // stage 'error' is a stale/transient info/switch
+      // error and must not kill a fresh connect; the loop
+      // waits out the budget for the core to land.
+      if (_state.error != null &&
+          !_state.running &&
+          _state.stage == 'error') {
         // Build 2198 (audit H6): tear down before throwing
         // — a throw that left the engine running made the
         // next tap a disconnect instead of a retry.
         await LanternPlatform.stop();
         throw StateError(_state.error!);
-      }
-      // Build 2228: sustained published error, still
-      // "running", never connected — fail with the core's
-      // error after the grace window instead of waiting
-      // out the 240 s budget (see lanternSustainedErrorGiveUp).
-      if (_state.error != null && !_state.connected) {
-        errorSince ??= DateTime.now();
-        if (DateTime.now().difference(errorSince) >=
-            lanternSustainedErrorGiveUp) {
-          await LanternPlatform.stop();
-          throw StateError(_state.error!);
-        }
-      } else {
-        errorSince = null;
       }
       if (DateTime.now().difference(started) >= lanternConnectBudget) {
         await LanternPlatform.stop();
