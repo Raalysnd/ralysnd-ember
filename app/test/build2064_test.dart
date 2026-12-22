@@ -54,7 +54,7 @@ void main() {
     });
 
     test('the Opts app version is the official client\'s, exactly', () {
-      expect(bridge.contains('opts.setAppVersion("11.0.1")'), isTrue);
+      expect(bridge.contains('opts.setAppVersion("10.0.5-beta.1")'), isTrue);
     });
 
     test('there is no CLI args list left to carry a version', () {

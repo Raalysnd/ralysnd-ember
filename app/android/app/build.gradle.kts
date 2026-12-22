@@ -73,15 +73,15 @@ android {
             keepDebugSymbols += "**/libsingbox.so"
             keepDebugSymbols += "**/libmieru.so"
             keepDebugSymbols += "**/libdnscrypt.so"
-            // Build 2129 (Lantern gomobile swap), core
-            // updated 2229: the official Lantern v11.0.1
-            // libgojni.so, renamed, ships BYTE-EXACT as
-            // extracted from the official APK (sha256
-            // 730d3a9d…; provenance in lantern-plugin-src/
-            // README.md) — no strip. libc++_shared.so stays
-            // packaged byte-exact as before (the v11 core's
-            // DT_NEEDED no longer names it; kept so the
-            // packaged set and its gates do not churn).
+            // Build 2129 (Lantern gomobile swap): the
+            // official Lantern v10.0.5-beta.1 libgojni.so,
+            // renamed, and its libc++ runtime ship
+            // BYTE-EXACT as extracted from the official
+            // APK (provenance in lantern-plugin-src/
+            // README.md) — no strip. Build 2229 tried the
+            // v11.0.1 core; it never connected on the
+            // owner's phone, so 2230 reverted to this
+            // proven core.
             keepDebugSymbols += "**/liblantern_gojni.so"
             keepDebugSymbols += "**/libc++_shared.so"
             // Build 2129 (Leg 3): the Senpai scanner binary,

@@ -121,7 +121,7 @@ void main() {
 
   group('the bridge — init, TUN, per-app, API wiring', () {
     test('init copies the LML Opts faithfully', () {
-      expect(bridge.contains('opts.setAppVersion("11.0.1")'), isTrue);
+      expect(bridge.contains('opts.setAppVersion("10.0.5-beta.1")'), isTrue);
       expect(bridge.contains('opts.setEnv("prod")'), isTrue);
       expect(bridge.contains('opts.setTelemetryConsent(false)'), isTrue);
       expect(bridge.contains('Mobile.startIPCServer(this, opts)'), isTrue);

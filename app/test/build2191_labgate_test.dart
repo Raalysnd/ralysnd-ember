@@ -6754,11 +6754,12 @@ void main() {
       const pinned = <String, (int, String)>{
         // 2205 scan 74/76/98: R8 + keepDebugSymbols for
         // every vendored .so + legacy-packaging decision.
-        // 2229 re-pin: Lantern core v11.0.1 comment.
+        // 2230 re-pin: Lantern core reverted to the
+        // proven v10.0.5-beta.1 (2229's v11.0.1 never
+        // connected on the owner's phone).
         'android/app/build.gradle.kts': (
-          19351,
-          '8d935881fe979c9122c8160cb54ea3053a863a25c'
-              'bbde3e15b658c7c4f0879ff',
+          19302,
+          '573d1ecff18c86c313a8b9d47a1f9f59926226826ade945c07c2564b54684aac',
         ),
         'android/build.gradle.kts': (
           2621,
@@ -7913,7 +7914,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2229',
+        'top/version: 2.2.0+2230',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

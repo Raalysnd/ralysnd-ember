@@ -89,7 +89,7 @@ String _dartFn(String src, String marker) {
 void main() {
   group('build 2189 — P-1 qr-pick credential retention', () {
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2229'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2230'));
     });
 
     test('decode finally deletes the qr-pick cache copy', () {
