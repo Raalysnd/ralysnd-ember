@@ -34,14 +34,19 @@ import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import lantern.io.libbox.BridgeOptions;
+import lantern.io.libbox.BridgeSession;
 import lantern.io.libbox.ConnectionOwner;
 import lantern.io.libbox.ExchangeContext;
 import lantern.io.libbox.InterfaceUpdateListener;
 import lantern.io.libbox.LocalDNSTransport;
+import lantern.io.libbox.NeighborUpdateListener;
 import lantern.io.libbox.NetworkInterfaceIterator;
 import lantern.io.libbox.Notification;
+import lantern.io.libbox.PlatformUser;
 import lantern.io.libbox.RoutePrefix;
 import lantern.io.libbox.RoutePrefixIterator;
+import lantern.io.libbox.ShellSession;
 import lantern.io.libbox.StringIterator;
 import lantern.io.libbox.TunOptions;
 import lantern.io.libbox.WIFIState;
@@ -145,7 +150,7 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
         // The official client's own version string, exactly —
         // the core's config service rejects unknown client
         // versions (build 2064's lesson, learned with the CLI).
-        opts.setAppVersion("10.0.5-beta.1");
+        opts.setAppVersion("11.0.1");
         opts.setLocale(Locale.getDefault().toLanguageTag());
         opts.setTimeZone(TimeZone.getDefault().getID());
         opts.setEnv("prod");
@@ -893,6 +898,84 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
     @Override
     public StringIterator systemCertificates() {
         return new Strings(Collections.emptyList());
+    }
+
+    // ---- Build 2229: PlatformInterface additions in the
+    // official v11.0.1 core (sing-box 1.14). Implemented
+    // in the official client's own shape (its
+    // PlatformInterfaceWrapper defaults): unsupported
+    // features throw, monitors no-op, capability probes
+    // answer false/empty. Without these the core's calls
+    // would hit AbstractMethodError.
+
+    @Override
+    public void cancelNotification(String tag, int id) {
+    }
+
+    @Override
+    public void checkPlatformShell() {
+        throw new UnsupportedOperationException(
+                "platform shell is not supported");
+    }
+
+    @Override
+    public void startNeighborMonitor(NeighborUpdateListener listener) {
+        throw new UnsupportedOperationException(
+                "neighbor monitor is not supported");
+    }
+
+    @Override
+    public void closeNeighborMonitor(NeighborUpdateListener listener) {
+    }
+
+    @Override
+    public BridgeSession createBridge(BridgeOptions options) {
+        throw new UnsupportedOperationException(
+                "platform bridge is not supported");
+    }
+
+    @Override
+    public String lookupSFTPServer() {
+        throw new UnsupportedOperationException(
+                "SFTP server is not supported");
+    }
+
+    @Override
+    public PlatformUser lookupUser(String username) {
+        throw new UnsupportedOperationException(
+                "user lookup is not supported");
+    }
+
+    @Override
+    public ShellSession openShellSession(PlatformUser user, String command,
+            StringIterator env, String term, int rows, int cols) {
+        throw new UnsupportedOperationException(
+                "platform shell is not supported");
+    }
+
+    @Override
+    public String readSystemSSHHostKey() {
+        throw new UnsupportedOperationException(
+                "system SSH host key is not supported");
+    }
+
+    @Override
+    public void registerMyInterface(String name) {
+    }
+
+    @Override
+    public String tailscaleHostname() {
+        return "";
+    }
+
+    @Override
+    public boolean usePlatformBridge() {
+        return false;
+    }
+
+    @Override
+    public boolean usePlatformShell() {
+        return false;
     }
 
     private static final class Strings implements StringIterator {

@@ -158,6 +158,53 @@ void main() {
       expect(clearAt, lessThan(failAt));
     });
 
+    test('Lantern core is the official v11.0.1 (owner order)', () {
+      // Byte-exact from the official getlantern/lantern
+      // v11.0.1 APK (digest == GitHub's published asset
+      // digest); provenance in lantern-plugin-src/README.
+      final lib = File(
+        'android/app/src/main/jniLibs/arm64-v8a/liblantern_gojni.so',
+      );
+      expect(lib.lengthSync(), 91289000);
+      final plugin = File(
+        'android/app/src/main/assets/lantern-plugin.dex',
+      );
+      expect(plugin.lengthSync(), 234672);
+      final bridge = _src(
+        'android/lantern-plugin-src/com/ralysnd/ember/'
+        'lanternplugin/LanternEngine.java',
+      );
+      expect(bridge, contains('opts.setAppVersion("11.0.1")'));
+      // v11 PlatformInterface additions implemented in
+      // the official unsupported/no-op shape — without
+      // them the core hits AbstractMethodError.
+      for (final m in [
+        'cancelNotification',
+        'checkPlatformShell',
+        'startNeighborMonitor',
+        'closeNeighborMonitor',
+        'createBridge',
+        'lookupSFTPServer',
+        'lookupUser',
+        'openShellSession',
+        'readSystemSSHHostKey',
+        'registerMyInterface',
+        'tailscaleHostname',
+        'usePlatformBridge',
+        'usePlatformShell',
+      ]) {
+        expect(bridge, contains(m), reason: '$m must be implemented');
+      }
+      final readme = _src('android/lantern-plugin-src/README.md');
+      expect(readme, contains('v11.0.1'));
+      expect(
+        readme,
+        contains(
+          '730d3a9de290da06945b1e88d44b77cfc6068c7c851386af0ae6a84e8f4beee7',
+        ),
+      );
+    });
+
     test('version pin 2229', () {
       expect(_src('pubspec.yaml'), contains('version: 2.2.0+2229'));
     });
