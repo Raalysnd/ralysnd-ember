@@ -457,6 +457,12 @@ String subFetchProxyDirective = '';
 String subFetchProxyUser = '';
 String subFetchProxyPass = '';
 
+/// Build 2230 (#13): strict fetch policy latch, maintained by
+/// XrayController beside [subFetchProxyDirective]: while true,
+/// subscription fetches refuse to go direct (no tunnel session
+/// carries them). Default false = today's behaviour.
+bool strictFetchBlock = false;
+
 /// Apply the fetch-via-tunnel directive + credentials to
 /// [client] (scan 47): the ONE place the SOCKS directive
 /// and its login are wired, shared by the subscription
@@ -497,6 +503,17 @@ Future<SubResult> fetchSubscription(
   Map<String, String> hosts = const {},
   Duration responseTimeout = const Duration(seconds: 30),
 }) async {
+  // Build 2230 (#13): strict fetch policy — fail closed
+  // instead of fetching direct while no tunnel carries it.
+  if (strictFetchBlock && subFetchProxyDirective.isEmpty) {
+    throw const SubFetchException(
+      kind: SubFetchErrorKind.network,
+      message:
+          'Strict fetch policy: subscription fetches only run '
+          'through the tunnel — connect first, or turn the '
+          'policy off in Settings.',
+    );
+  }
   final uri = _validateSubUrl(url, allowCleartext: allowCleartext);
   try {
     return await _fetchOnce(

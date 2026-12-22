@@ -29,6 +29,7 @@ import 'problem_report.dart';
 import 'dnscrypt_config.dart';
 import 'dnstt_args.dart';
 import 'features_2196.dart';
+import 'features_2230.dart';
 import 'dnstt_platform.dart';
 import 'olcrtc_args.dart';
 import 'olcrtc_platform.dart';
@@ -7031,6 +7032,9 @@ class XrayController extends ChangeNotifier {
   /// every one of those would rebuild listeners constantly.
   void notifySettingsChanged() {
     _syncHousekeepingTimers();
+    // Build 2230 (#13): the strict-fetch latch follows the
+    // toggle at once, not at the next poll tick.
+    _syncFetchDirectives2147(state);
     notifyListeners();
   }
 
@@ -13230,9 +13234,16 @@ class XrayController extends ChangeNotifier {
   /// with the session — set while a session runs and the
   /// gate is on, cleared otherwise.
   void _syncFetchDirectives2147(XrayState sample) {
-    final want = sample.running && settings.fetchViaTunnel
+    // Build 2230 (#13): the strict fetch policy also routes
+    // the app's own fetches through the tunnel while it runs,
+    // and blocks them outright while it does not — never a
+    // silent direct fetch under the strict policy.
+    final want =
+        sample.running &&
+            (settings.fetchViaTunnel || settings.strictFetchPolicy)
         ? 'SOCKS 127.0.0.1:${settings.socksPort}'
         : '';
+    strictFetchBlock = settings.strictFetchPolicy && want.isEmpty;
     if (subFetchProxyDirective != want) subFetchProxyDirective = want;
     if (regionHopProxyDirective != want) regionHopProxyDirective = want;
     // Build 2205 round 2 (scan 47): the inbound login
@@ -21378,14 +21389,43 @@ class XrayController extends ChangeNotifier {
             'this session does not chain through the '
             '${settings.underlay} underlay.';
       }
-      chained = settings.underlay == 'psiphon' && !sidecarServed;
-      warpChained = settings.underlay == 'warp' && !sidecarServed;
-      dnsttChained = settings.underlay == 'dnstt' && !sidecarServed;
-      olcrtcChained = settings.underlay == 'olcrtc' && !sidecarServed;
+      // Build 2230 (#2): exit-never-dialed-direct forces the
+      // WARP entry and refuses an unchainable sidecar profile
+      // instead of dialing its exit direct. Gate off: the
+      // underlay flags are exactly as before.
+      final exitEntry = exitEntryDecision(
+        gateOn: settings.exitNeverDialedDirect,
+        sidecarServed: sidecarServed,
+      );
+      if (exitEntry == ExitEntryDecision.refuseSidecar) {
+        diagnostics.add(
+          'connect',
+          'Exit-never-dialed-direct is on and ${p.protocol.label} '
+              'runs on its sidecar engine, which cannot chain '
+              'through the WARP entry — refusing to dial the '
+              'exit direct.',
+          ok: false,
+        );
+        throw StateError(
+          'Exit-never-dialed-direct: ${p.name} cannot chain '
+          'through the WARP entry, so it was not dialed direct.',
+        );
+      }
+      final entryFirst = exitEntry == ExitEntryDecision.viaWarpEntry;
+      chained = settings.underlay == 'psiphon' && !sidecarServed && !entryFirst;
+      warpChained =
+          (settings.underlay == 'warp' || entryFirst) && !sidecarServed;
+      dnsttChained =
+          settings.underlay == 'dnstt' && !sidecarServed && !entryFirst;
+      olcrtcChained =
+          settings.underlay == 'olcrtc' && !sidecarServed && !entryFirst;
       // Build 2161: the WARP chain overlay (exit leg) — the
       // mirror flag. The setters + the store read guarantee
       // it is never 'warp' together with the warp underlay.
-      final warpOverlayOn = settings.chainOverlay == 'warp' && !sidecarServed;
+      final warpOverlayOn =
+          settings.chainOverlay == 'warp' &&
+          !sidecarServed &&
+          !settings.exitNeverDialedDirect;
       warpOverlayAttempt = warpOverlayOn;
       if (settings.chainOverlay == 'warp' && sidecarServed) {
         diagnostics.add(
@@ -22963,6 +23003,16 @@ class XrayController extends ChangeNotifier {
     // joined the sidecar in build 2089).
     if (!p.protocol.connectable) {
       p.delayStage = 'not-testable';
+      return -1;
+    }
+    // Build 2230 (#2): under exit-never-dialed-direct a delay
+    // test would dial the exit direct — exactly what the gate
+    // forbids. Inconclusive, not failed: no evidence accrues.
+    if (settings.exitNeverDialedDirect) {
+      p.delayMs = -1;
+      p.delayFailed = false;
+      p.delayStage = 'exit-never-direct';
+      notifyListeners();
       return -1;
     }
     // Build 2162 fix round (W-4): a gateway-mode profile's

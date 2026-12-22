@@ -250,6 +250,8 @@ class EmberSettings extends StatelessWidget {
           // Build 2196: today's feature-watch items —
           // every gate DEFAULT OFF.
           _Features2196Panel(xray: xray),
+          const SizedBox(height: 14),
+          _Features2230Panel(xray: xray),
         ],
         const SizedBox(height: 14),
         // Build 2065: the automation surface — the cross-engine
@@ -5432,9 +5434,7 @@ class _XraySection extends StatelessWidget {
                 l.closeAction,
                 // Build 2227 (Low B-L2): disabled dims.
                 style: TextStyle(
-                  color: busy
-                      ? Ember.dim.withValues(alpha: 0.45)
-                      : Ember.dim,
+                  color: busy ? Ember.dim.withValues(alpha: 0.45) : Ember.dim,
                 ),
               ),
             ),
@@ -7194,6 +7194,86 @@ class _Features2196PanelState extends State<_Features2196Panel> {
           },
           s.routingDataHashCheckEnabled,
           (v) => s.routingDataHashCheckEnabled = v,
+        ),
+      ],
+    );
+  }
+}
+
+/// Build 2230 panel: owner-picked features #1/#2/#13 —
+/// each gate DEFAULT OFF and wired to real behaviour
+/// (features_2230.dart); no dead toggles.
+class _Features2230Panel extends StatefulWidget {
+  const _Features2230Panel({required this.xray});
+  final XrayController xray;
+  @override
+  State<_Features2230Panel> createState() => _Features2230PanelState();
+}
+
+class _Features2230PanelState extends State<_Features2230Panel> {
+  XraySettings get s => widget.xray.settings;
+
+  Future<void> _save() async {
+    await widget.xray.save();
+    widget.xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  MapSettingRow _toggle(
+    String label,
+    String subtitle,
+    bool value,
+    void Function(bool) apply,
+  ) {
+    return MapSettingRow(
+      label: label,
+      subtitle: subtitle,
+      trailing: MapToggle(
+        value: value,
+        onChanged: (v) async {
+          apply(v);
+          await _save();
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return MapSettingsPanel(
+      title: l.ember2230PanelTitle,
+      children: [
+        _toggle(
+          l.ember2230FailClosed,
+          l.ember2230FailClosedSub,
+          s.failClosedProfileApply,
+          (v) => s.failClosedProfileApply = v,
+        ),
+        _toggle(
+          l.ember2230ExitNeverDirect,
+          l.ember2230ExitNeverDirectSub,
+          s.exitNeverDialedDirect,
+          (v) => s.exitNeverDialedDirect = v,
+        ),
+        MapSettingRow(
+          label: l.ember2230DnsMode,
+          subtitle: '${l.ember2230DnsModeSub} — ${s.dnsInterceptMode}',
+          trailing: _navChevron,
+          onTap: () async {
+            s.dnsInterceptMode = switch (s.dnsInterceptMode) {
+              'auto' => 'hijack',
+              'hijack' => 'disabled',
+              _ => 'auto',
+            };
+            await _save();
+          },
+        ),
+        _toggle(
+          l.ember2230StrictFetch,
+          l.ember2230StrictFetchSub,
+          s.strictFetchPolicy,
+          (v) => s.strictFetchPolicy = v,
         ),
       ],
     );

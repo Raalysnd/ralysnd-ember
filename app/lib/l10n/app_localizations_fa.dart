@@ -10226,6 +10226,37 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ember2196PanelTitle => 'قابلیت‌های جدید (2196)';
 
   @override
+  String get ember2230PanelTitle => 'قابلیت‌های جدید (2230)';
+
+  @override
+  String get ember2230FailClosed => 'اعمال پروفایل با شکستِ بسته';
+
+  @override
+  String get ember2230FailClosedSub =>
+      'قانونی که خروجی ناموجود را نام ببرد مسدود می‌شود، هرگز مستقیم نمی‌رود';
+
+  @override
+  String get ember2230ExitNeverDirect => 'خروجی هرگز مستقیم دایل نشود';
+
+  @override
+  String get ember2230ExitNeverDirectSub =>
+      'اول ورودی WARP؛ خروجی زنجیرنشدنی رد می‌شود و پینگ مستقیم خاموش است';
+
+  @override
+  String get ember2230DnsMode => 'رهگیری DNS';
+
+  @override
+  String get ember2230DnsModeSub =>
+      'خودکار (امروز)، رهگیری کامل پورت ۵۳، یا خاموش';
+
+  @override
+  String get ember2230StrictFetch => 'سیاست سخت فچ';
+
+  @override
+  String get ember2230StrictFetchSub =>
+      'فچ اشتراک فقط از داخل تونل انجام می‌شود، هرگز مستقیم';
+
+  @override
   String get ember2196ImportQuarantine => 'قرنطینهٔ موارد پشتیبانی‌نشدهٔ ورودی';
 
   @override

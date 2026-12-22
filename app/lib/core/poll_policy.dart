@@ -230,6 +230,16 @@ const int settledIdleTicksToStretch = 3;
 ///   cumulative, so no totals are lost by reading less
 ///   often, and the stats/reproof cadences above are
 ///   untouched.
+/// Build 2230 (battery): second settled-idle tier. After
+/// this many consecutive flat ticks (~6 s at 2 s, then ~1 min
+/// at the 5 s tier) the foreground poll stretches to 10 s:
+/// the displayed rates are zero, supervision tick-counts
+/// stretch only while nothing moves, and a drop of a long-
+/// idle foreground session is noticed up to ~8 s later than
+/// the 2 s cadence — the stated tradeoff. First moving tick
+/// resets to 2 s at once; counters are cumulative.
+const int settledIdleTicksToStretchDeep = 15;
+
 Duration settledSessionPollPeriod({
   required bool foreground,
   required bool settled,
@@ -237,6 +247,9 @@ Duration settledSessionPollPeriod({
 }) {
   if (!foreground) return const Duration(seconds: 30);
   if (!settled) return const Duration(seconds: 2);
+  if (idleTicks >= settledIdleTicksToStretchDeep) {
+    return const Duration(seconds: 10);
+  }
   return idleTicks >= settledIdleTicksToStretch
       ? const Duration(seconds: 5)
       : const Duration(seconds: 2);

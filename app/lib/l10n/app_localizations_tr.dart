@@ -10243,6 +10243,37 @@ class AppLocalizationsTr extends AppLocalizations {
   String get ember2196PanelTitle => 'New features (2196)';
 
   @override
+  String get ember2230PanelTitle => 'New features (2230)';
+
+  @override
+  String get ember2230FailClosed => 'Fail-closed profile apply';
+
+  @override
+  String get ember2230FailClosedSub =>
+      'A routing rule naming a missing exit is blocked, never sent direct';
+
+  @override
+  String get ember2230ExitNeverDirect => 'Exit never dialed direct';
+
+  @override
+  String get ember2230ExitNeverDirectSub =>
+      'WARP entry first; exits that cannot chain are refused, direct ping is off';
+
+  @override
+  String get ember2230DnsMode => 'DNS interception';
+
+  @override
+  String get ember2230DnsModeSub =>
+      'Auto (today), Hijack (all port-53 into the core), or Disabled';
+
+  @override
+  String get ember2230StrictFetch => 'Strict fetch policy';
+
+  @override
+  String get ember2230StrictFetchSub =>
+      'Subscription fetches run only through the tunnel, never direct';
+
+  @override
   String get ember2196ImportQuarantine => 'Quarantine unsupported import items';
 
   @override

@@ -3989,6 +3989,27 @@ class XraySettings {
   bool pingSweepEnabled = false;
   int pingSweepFailStrikes = 3;
 
+  /// Build 2230 (#1, FlClash v0.9.7): fail-closed profile
+  /// apply — a routing rule naming a missing outbound is
+  /// retargeted to the blackhole instead of falling back.
+  /// Default OFF (today's behaviour exactly).
+  bool failClosedProfileApply = false;
+
+  /// Build 2230 (#2, WayOut v0.9.19-beta): exit-never-dialed-
+  /// direct — the WARP entry is forced, unchainable sidecar
+  /// profiles are refused, and direct delay tests do not run.
+  /// Default OFF.
+  bool exitNeverDialedDirect = false;
+
+  /// Build 2230 (#13, ArcadiaPlus v1.1.3): DNS interception
+  /// mode 'auto' (default, today) | 'hijack' | 'disabled'.
+  String dnsInterceptMode = 'auto';
+
+  /// Build 2230 (#13): strict fetch policy — the app's own
+  /// subscription fetches refuse to go direct while no tunnel
+  /// session carries them. Default OFF.
+  bool strictFetchPolicy = false;
+
   /// Feature #21b: set once the two built-in default
   /// subscriptions have been seeded (they stay removable
   /// like any other subscription afterwards).
@@ -4201,6 +4222,10 @@ class XraySettings {
     'grpcPathPreservationEnabled': grpcPathPreservationEnabled,
     'routingDataHashCheckEnabled': routingDataHashCheckEnabled,
     'pingSweepEnabled': pingSweepEnabled,
+    'failClosedProfileApply': failClosedProfileApply,
+    'exitNeverDialedDirect': exitNeverDialedDirect,
+    'dnsInterceptMode': dnsInterceptMode,
+    'strictFetchPolicy': strictFetchPolicy,
     'pingSweepFailStrikes': pingSweepFailStrikes,
     'defaultSubsSeeded2147': defaultSubsSeeded2147,
     'sweepMissByProfile': sweepMissByProfile,
@@ -4890,6 +4915,22 @@ class XraySettings {
       s.routingDataHashCheckEnabled,
     );
     s.pingSweepEnabled = _storedBool(j, 'pingSweepEnabled', s.pingSweepEnabled);
+    s.failClosedProfileApply = _storedBool(
+      j,
+      'failClosedProfileApply',
+      s.failClosedProfileApply,
+    );
+    s.exitNeverDialedDirect = _storedBool(
+      j,
+      'exitNeverDialedDirect',
+      s.exitNeverDialedDirect,
+    );
+    s.dnsInterceptMode = _storedStr(j, 'dnsInterceptMode', s.dnsInterceptMode);
+    s.strictFetchPolicy = _storedBool(
+      j,
+      'strictFetchPolicy',
+      s.strictFetchPolicy,
+    );
     s.pingSweepFailStrikes = _storedInt(
       j,
       'pingSweepFailStrikes',

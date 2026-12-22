@@ -16927,6 +16927,60 @@ abstract class AppLocalizations {
   /// **'New features (2196)'**
   String get ember2196PanelTitle;
 
+  /// No description provided for @ember2230PanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New features (2230)'**
+  String get ember2230PanelTitle;
+
+  /// No description provided for @ember2230FailClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Fail-closed profile apply'**
+  String get ember2230FailClosed;
+
+  /// No description provided for @ember2230FailClosedSub.
+  ///
+  /// In en, this message translates to:
+  /// **'A routing rule naming a missing exit is blocked, never sent direct'**
+  String get ember2230FailClosedSub;
+
+  /// No description provided for @ember2230ExitNeverDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit never dialed direct'**
+  String get ember2230ExitNeverDirect;
+
+  /// No description provided for @ember2230ExitNeverDirectSub.
+  ///
+  /// In en, this message translates to:
+  /// **'WARP entry first; exits that cannot chain are refused, direct ping is off'**
+  String get ember2230ExitNeverDirectSub;
+
+  /// No description provided for @ember2230DnsMode.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS interception'**
+  String get ember2230DnsMode;
+
+  /// No description provided for @ember2230DnsModeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (today), Hijack (all port-53 into the core), or Disabled'**
+  String get ember2230DnsModeSub;
+
+  /// No description provided for @ember2230StrictFetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Strict fetch policy'**
+  String get ember2230StrictFetch;
+
+  /// No description provided for @ember2230StrictFetchSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription fetches run only through the tunnel, never direct'**
+  String get ember2230StrictFetchSub;
+
   /// No description provided for @ember2196ImportQuarantine.
   ///
   /// In en, this message translates to:

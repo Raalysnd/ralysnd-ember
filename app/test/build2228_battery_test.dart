@@ -84,7 +84,8 @@ void main() {
 
     test('settled idle stretches to 5 s at the threshold', () {
       expect(settledIdleTicksToStretch, 3);
-      for (final idle in [3, 4, 100]) {
+      // 2230: idle >= 15 is the deep 10 s tier (build2230_test).
+      for (final idle in [3, 4, 14]) {
         expect(
           settledSessionPollPeriod(
             foreground: true,

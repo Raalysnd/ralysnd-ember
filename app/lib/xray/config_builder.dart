@@ -17,6 +17,7 @@ import 'config_mixins.dart';
 import '../smart_iran/smart_iran.dart';
 import 'iran_features_2147.dart';
 import 'dns_hosts.dart';
+import 'features_2230.dart';
 import 'dnstt_args.dart';
 import 'olcrtc_args.dart';
 import 'rule_builder_model.dart';
@@ -2823,6 +2824,25 @@ String buildTunnelConfig(
   // finished map — after the mixins, so it always sees the
   // final rules — and is skipped entirely when OFF, so the OFF
   // build is byte-identical to every earlier build.
+  // Build 2230 (#1/#13): fail-closed retarget + DNS
+  // interception mode run on the finished map (after mixins,
+  // so a mixin rule naming a missing outbound is caught too).
+  // Both gates default off/auto: off = byte-identical config.
+  if (s.failClosedProfileApply || s.dnsInterceptMode != 'auto') {
+    // JSON deep copy: the builder literal's nested lists can
+    // be narrow-typed (List<Map<String, String>>), and the
+    // post-processors append maps — same reason as mixins.
+    final mutable = jsonDecode(jsonEncode(finalConfig)) as Map<String, dynamic>;
+    if (s.failClosedProfileApply) failClosedRetarget(mutable);
+    applyDnsInterceptMode(mutable, s.dnsInterceptMode);
+    return compactJson(
+      _applySmartIran(
+        mutable,
+        enabled: smartIranEnabled,
+        hasIranGeoFiles: smartIranGeoFiles,
+      ),
+    );
+  }
   return compactJson(
     _applySmartIran(
       finalConfig,
@@ -3035,7 +3055,7 @@ String buildBalancerTunnelConfig(
     'observatory': {
       'subjectSelector': ['proxy-'],
       'probeURL': 'https://www.google.com/generate_204',
-      'probeInterval': '60s', // 2209 battery: was 30s — one HTTPS probe per member per interval; leastPing freshness halves, radio wakeups halve
+      'probeInterval': '120s', // 2230 battery: was 60s (2209) — one HTTPS probe per member per interval; leastPing freshness halves again, radio wakeups halve
     },
     'outbounds': [
       ...outbounds,
