@@ -222,7 +222,7 @@ void main() {
           if (rect.top < 80) continue;
           expect(
             rect.right,
-            lessThanOrEqualTo(320 - 16 - 24 + 0.5),
+            lessThanOrEqualTo(320 - 40 - 24 + 0.5),
             reason: 'text $i (${texts.at(i)}) clips the right inset',
           );
           expect(rect.left, greaterThanOrEqualTo(16 - 0.5));

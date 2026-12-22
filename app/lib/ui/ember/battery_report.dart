@@ -827,10 +827,17 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
           // and every text on the page wraps explicitly
           // (softWrap) inside that padded width at any
           // font scale.
+          // Build 2229 (owner screenshot 2026-12-22): the
+          // text STILL clipped at the right edge, partly
+          // under his floating overlay panel — that panel
+          // is an overlay window and is NOT reported in
+          // viewPadding, so the 2228 inset fix could not
+          // see it. The right margin now reserves room
+          // for the panel handle beyond the inset.
           padding: EdgeInsets.fromLTRB(
             16 + MediaQuery.of(context).viewPadding.left,
             MediaQuery.of(context).padding.top + kToolbarHeight + 8,
-            16 + MediaQuery.of(context).viewPadding.right,
+            40 + MediaQuery.of(context).viewPadding.right,
             24 + MediaQuery.of(context).viewPadding.bottom,
           ),
           children: [
