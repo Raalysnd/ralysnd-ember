@@ -109,6 +109,55 @@ void main() {
       expect(clearAt, lessThan(reapplyAt));
     });
 
+    test('stale error cannot abort the server-list wait', () {
+      // Owner 2026-12-22: on Automatic the server list
+      // does not load properly. refreshServers returned
+      // on its first poll whenever any published error
+      // existed — stale included.
+      final src = _src('lib/lantern/lantern_controller.dart');
+      final fnAt = src.indexOf('Future<void> refreshServers()');
+      expect(fnAt, greaterThanOrEqualTo(0));
+      final body = src.substring(fnAt, fnAt + 1400);
+      expect(body, contains('final errorBefore = _state.error;'));
+      expect(
+        body,
+        contains(
+          'if (_state.error != null && _state.error != errorBefore) return;',
+        ),
+      );
+      expect(body, contains("if (_state.stage == 'error') return;"));
+      expect(body, isNot(contains('if (_state.error != null) return;')));
+    });
+
+    test('stale error cannot break live-switch confirmation', () {
+      final src = _src('lib/lantern/lantern_controller.dart');
+      expect(
+        src,
+        contains(
+          'if (_state.error != null && _state.error != errorBefore) break;',
+        ),
+      );
+      expect(src, isNot(contains('if (_state.error != null) break;')));
+    });
+
+    test('native clears serviceError when the list lands (info)', () {
+      final kt = _src(
+        'android/app/src/main/kotlin/com/ralysnd/ember/'
+        'LanternVpnService.kt',
+      );
+      final infoAt = kt.indexOf('ACTION_INFO -> {');
+      expect(infoAt, greaterThanOrEqualTo(0));
+      final clearAt = kt.indexOf(
+        'LanternStateStore.serviceError = null',
+        infoAt,
+      );
+      final failAt = kt.indexOf('"LanternVpnService.info"', infoAt);
+      // The clear is on the success path, before the
+      // failure append.
+      expect(clearAt, greaterThan(infoAt));
+      expect(clearAt, lessThan(failAt));
+    });
+
     test('version pin 2229', () {
       expect(_src('pubspec.yaml'), contains('version: 2.2.0+2229'));
     });

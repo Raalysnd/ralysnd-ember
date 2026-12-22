@@ -931,6 +931,12 @@ class LanternVpnService : VpnService() {
                         bridge.initialize()
                         refreshServers()
                         LanternStateStore.smartRouting = bridge.smartRouting()
+                        // Build 2229: a landed server list
+                        // clears any stale published error —
+                        // the fetch just proved the core
+                        // alive, and the stale value aborted
+                        // Dart's list wait / connect.
+                        LanternStateStore.serviceError = null
                         LanternStateStore.republish()
                     } catch (e: Throwable) {
                         CrashLog.append(this, "LanternVpnService.info", e)

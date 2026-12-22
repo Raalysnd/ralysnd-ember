@@ -544,6 +544,16 @@ class LanternController extends ChangeNotifier {
   /// polls the state until the list lands or the budget ends.
   Future<void> refreshServers() async {
     final before = _state.serversJson;
+    // Build 2229 (owner 2026-12-22: on Automatic the
+    // server list does not load properly): a stale
+    // published error — a failed info/switch from an
+    // earlier attempt, never cleared before this build —
+    // aborted this wait on its first poll, so the list
+    // never got its budget to land over a filtered
+    // network. Only a FRESH failure ends the wait: an
+    // error that was not there when the fetch was asked
+    // for, or the truly-dead stage 'error'.
+    final errorBefore = _state.error;
     try {
       await LanternPlatform.fetchServers();
     } catch (_) {
@@ -553,7 +563,8 @@ class LanternController extends ChangeNotifier {
       await Future<void>.delayed(const Duration(seconds: 1));
       await refresh();
       if (_state.serversJson != before && _state.servers >= 0) return;
-      if (_state.error != null) return;
+      if (_state.stage == 'error') return;
+      if (_state.error != null && _state.error != errorBefore) return;
     }
   }
 
@@ -692,6 +703,10 @@ class LanternController extends ChangeNotifier {
     // the pre-switch state.
     await refresh();
     final seqBefore = _state.switchSeq;
+    // Build 2229: a stale published error must not break
+    // this switch's confirmation on its first poll (the
+    // refreshServers shape) — only a fresh error does.
+    final errorBefore = _state.error;
     try {
       await LanternPlatform.switchServer(
         tag,
@@ -707,7 +722,7 @@ class LanternController extends ChangeNotifier {
     while (DateTime.now().isBefore(deadline)) {
       await refresh();
       if (!_state.running) break;
-      if (_state.error != null) break;
+      if (_state.error != null && _state.error != errorBefore) break;
       final confirmed =
           _state.switchSeq > seqBefore &&
           (tag.isEmpty
