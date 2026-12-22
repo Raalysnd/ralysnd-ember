@@ -3880,15 +3880,22 @@ void main() {
       expect(plugin.keys.toList()..sort(), [
         'android/lantern-plugin-src/com/ralysnd/ember/'
             'lanternplugin/LanternEngine.java',
+        // 2229: Lantern core v11.0.1 stubs for the new
+        // PlatformInterface types.
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/BridgeOptions.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/BridgeSession.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/ConnectionOwner.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/ExchangeContext.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/InterfaceUpdateListener.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/LocalDNSTransport.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/NeighborUpdateListener.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/NetworkInterface.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/NetworkInterfaceIterator.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/Notification.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/PlatformUser.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/RoutePrefix.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/RoutePrefixIterator.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/ShellSession.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/StringBox.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/StringIterator.java',
         'android/lantern-plugin-src/stubs/lantern/io/libbox/TunOptions.java',
@@ -6747,10 +6754,11 @@ void main() {
       const pinned = <String, (int, String)>{
         // 2205 scan 74/76/98: R8 + keepDebugSymbols for
         // every vendored .so + legacy-packaging decision.
+        // 2229 re-pin: Lantern core v11.0.1 comment.
         'android/app/build.gradle.kts': (
-          19116,
-          '40885fc750d71030e4e50398d8fe7406d45b1cf5'
-              'c2460b674d43f55b45973e13',
+          19351,
+          '8d935881fe979c9122c8160cb54ea3053a863a25c'
+              'bbde3e15b658c7c4f0879ff',
         ),
         'android/build.gradle.kts': (
           2621,
