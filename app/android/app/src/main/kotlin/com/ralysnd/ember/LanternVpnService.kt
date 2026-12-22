@@ -213,6 +213,19 @@ object LanternStateStore {
             publish()
         }
 
+    /** Build 2229: bumped after every server-list
+     *  publish, so Dart's refreshServers confirms THIS
+     *  fetch landed even when the fleet list is
+     *  byte-identical to the previous one (the wait
+     *  used to run its full 30 s on an unchanged list,
+     *  reading as a list that never loads). */
+    @Volatile
+    var serversSeq: Long = 0L
+        internal set(value) {
+            field = value
+            publish()
+        }
+
     @Volatile
     private var baseTx = -1L
 
@@ -340,6 +353,7 @@ object LanternStateStore {
                     }
                     .put("privateResult", privateResult)
                     .put("switchSeq", switchSeq)
+                    .put("serversSeq", serversSeq)
                 // Build 2196 (battery): skip the fsync'd
                 // write when the state is unchanged and the
                 // last write is younger than REPUBLISH_MS.
@@ -415,6 +429,14 @@ object LanternStateStore {
             "down" to 0L,
             "error" to null,
             "privateResult" to "",
+            // Build 2229: switchSeq was published but
+            // never carried through this parse — Dart
+            // always read 0, so live-switch confirmation
+            // (switchSeq > seqBefore) could never pass
+            // and every live switch reported unconfirmed
+            // after 20 s. Carried now, with serversSeq.
+            "switchSeq" to 0L,
+            "serversSeq" to 0L,
             // Build 2191 (R2191-1 round 7): carried
             // through like Psiphon's, so the Lab can
             // judge snapshot age per probe.
@@ -449,6 +471,8 @@ object LanternStateStore {
                 "down" to json.optLong("down", 0L),
                 "error" to json.optString("error", "").ifEmpty { null },
                 "privateResult" to json.optString("privateResult", ""),
+                "switchSeq" to json.optLong("switchSeq", 0L),
+                "serversSeq" to json.optLong("serversSeq", 0L),
                 "publishedAtMs" to publishedAtMs,
             )
         } catch (_: Throwable) {
@@ -1188,6 +1212,9 @@ class LanternVpnService : VpnService() {
         } catch (_: Throwable) {
             -1
         }
+        // Build 2229: this fetch landed — Dart confirms
+        // by sequence, identical list or not.
+        LanternStateStore.serversSeq++
     }
 
     private fun startTunnel(

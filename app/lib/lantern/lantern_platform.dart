@@ -103,6 +103,7 @@ class LanternState {
     this.smartRouting = false,
     this.privateResult = '',
     this.switchSeq = 0,
+    this.serversSeq = 0,
     this.sinceMs = 0,
     this.upBytes = 0,
     this.countersReported = false,
@@ -134,6 +135,7 @@ class LanternState {
     smartRouting: m['smartRouting'] == true,
     privateResult: (m['privateResult'] as String?) ?? '',
     switchSeq: (m['switchSeq'] as num?)?.toInt() ?? 0,
+    serversSeq: (m['serversSeq'] as num?)?.toInt() ?? 0,
     sinceMs: (m['sinceMs'] as num?)?.toInt() ?? 0,
     upBytes: (m['up'] as num?)?.toInt() ?? 0,
     downBytes: (m['down'] as num?)?.toInt() ?? 0,
@@ -196,6 +198,11 @@ class LanternState {
   /// 2205r2 (N7): accepted-live-switch sequence.
   final int switchSeq;
 
+  /// Build 2229: server-list publish sequence — a
+  /// refresh confirms by this even when the fleet list
+  /// is byte-identical to the previous one.
+  final int serversSeq;
+
   final int sinceMs;
   final int upBytes;
   final int downBytes;
@@ -233,6 +240,7 @@ class LanternState {
       smartRouting == other.smartRouting &&
       privateResult == other.privateResult &&
       switchSeq == other.switchSeq &&
+      serversSeq == other.serversSeq &&
       sinceMs == other.sinceMs &&
       upBytes == other.upBytes &&
       downBytes == other.downBytes &&
@@ -254,6 +262,7 @@ class LanternState {
     upBytes,
     downBytes,
     switchSeq,
+    serversSeq,
     error,
   );
 

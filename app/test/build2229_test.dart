@@ -205,6 +205,47 @@ void main() {
       );
     });
 
+    test('live-switch sequence survives the state parse', () {
+      // Found in the 2229 Lantern re-check: switchSeq was
+      // published into lantern_state.json but
+      // parsePublishedState never carried it through, so
+      // Dart always read 0 and liveSwitch confirmation
+      // (switchSeq > seqBefore) could never pass — every
+      // live switch waited 20 s and reported unconfirmed.
+      final kt = _src(
+        'android/app/src/main/kotlin/com/ralysnd/ember/'
+        'LanternVpnService.kt',
+      );
+      expect(kt, contains('.put("switchSeq", switchSeq)'));
+      expect(kt, contains('"switchSeq" to json.optLong("switchSeq", 0L)'));
+      expect(kt, contains('"switchSeq" to 0L'));
+    });
+
+    test('server-list refresh confirms by publish sequence', () {
+      final kt = _src(
+        'android/app/src/main/kotlin/com/ralysnd/ember/'
+        'LanternVpnService.kt',
+      );
+      expect(kt, contains('LanternStateStore.serversSeq++'));
+      expect(kt, contains('"serversSeq" to json.optLong("serversSeq", 0L)'));
+      final dart = _src('lib/lantern/lantern_controller.dart');
+      expect(dart, contains('_state.serversSeq != seqBefore'));
+      final platform = _src('lib/lantern/lantern_platform.dart');
+      expect(platform, contains("m['serversSeq']"));
+    });
+
+    test('core telemetry stays OFF (privacy law)', () {
+      // v11.0.0 had an Android telemetry-consent bug,
+      // fixed in v11.0.1; Ember never opts in either way.
+      final bridge = _src(
+        'android/lantern-plugin-src/com/ralysnd/ember/'
+        'lanternplugin/LanternEngine.java',
+      );
+      expect(bridge, contains('opts.setTelemetryConsent(false)'));
+      expect(bridge, isNot(contains('updateTelemetryConsent')));
+      expect(bridge, isNot(contains('setTelemetryConsent(true)')));
+    });
+
     test('version pin 2229', () {
       expect(_src('pubspec.yaml'), contains('version: 2.2.0+2229'));
     });

@@ -554,6 +554,7 @@ class LanternController extends ChangeNotifier {
     // error that was not there when the fetch was asked
     // for, or the truly-dead stage 'error'.
     final errorBefore = _state.error;
+    final seqBefore = _state.serversSeq;
     try {
       await LanternPlatform.fetchServers();
     } catch (_) {
@@ -562,7 +563,13 @@ class LanternController extends ChangeNotifier {
     for (var i = 0; i < 30; i++) {
       await Future<void>.delayed(const Duration(seconds: 1));
       await refresh();
-      if (_state.serversJson != before && _state.servers >= 0) return;
+      // Build 2229: confirm by publish sequence too —
+      // an unchanged fleet list is still a landed fetch.
+      if ((_state.serversJson != before ||
+              _state.serversSeq != seqBefore) &&
+          _state.servers >= 0) {
+        return;
+      }
       if (_state.stage == 'error') return;
       if (_state.error != null && _state.error != errorBefore) return;
     }
