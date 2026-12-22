@@ -92,6 +92,24 @@ void main() {
       expect(cardAt, greaterThan(noticeAt));
     });
 
+    test('core state resets on core version change', () {
+      final bridge = _src(
+        'android/lantern-plugin-src/com/ralysnd/ember/'
+        'lanternplugin/LanternEngine.java',
+      );
+      // 2229's v11 core wrote this data dir; 2230's v10
+      // core reading it blackholed (tunnel up, list
+      // loaded, zero traffic). Stamp outside the data
+      // dir, wipe on mismatch, appVersion exact.
+      expect(bridge, contains('lantern-core-version'));
+      expect(bridge, contains('deleteRecursively(data)'));
+      expect(
+        bridge,
+        contains('!"10.0.5-beta.1".equals(stamped)'),
+      );
+      expect(bridge, contains('opts.setAppVersion("10.0.5-beta.1")'));
+    });
+
     test('version pin 2231', () {
       expect(_src('pubspec.yaml'), contains('+2231'));
       expect(_src('lib/app_info.dart'), contains("defaultValue: '2231'"));

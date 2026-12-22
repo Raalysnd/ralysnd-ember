@@ -130,6 +130,44 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
         // The old CLI daemon's <filesDir>/lantern/v10 layout
         // is not read by this core.
         File data = new File(this.service.getFilesDir(), "lantern");
+        // Build 2231: core state is version-locked. Build
+        // 2229 ran the v11.0.1 core on this same data dir;
+        // 2230 reverted to v10.0.5-beta.1, which then read
+        // state written by the newer core (sing-box 1.14,
+        // smart-routing sync) — tunnel up, server list
+        // loaded, zero traffic on the owner's phone, with
+        // core/glue byte-identical to the proven set. A
+        // core downgrade reading newer persisted state is
+        // unsupported; on any core-version change the
+        // core's own state starts fresh (fleet re-fetches,
+        // the private server re-registers from its key on
+        // connect — nothing user-held lives only here).
+        // The stamp lives OUTSIDE the data dir so the wipe
+        // cannot erase it. Absent stamp (every pre-2231
+        // install, including phones that ran 2229) wipes
+        // once.
+        File stamp = new File(
+                this.service.getFilesDir(), "lantern-core-version");
+        String stamped = null;
+        try {
+            stamped = new String(
+                    java.nio.file.Files.readAllBytes(stamp.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8).trim();
+        } catch (Throwable ignored) {
+        }
+        if (!"10.0.5-beta.1".equals(stamped)) {
+            Log.w(TAG, "Lantern core version changed ("
+                    + stamped + " -> 10.0.5-beta.1); "
+                    + "resetting core state");
+            deleteRecursively(data);
+            try {
+                java.nio.file.Files.write(
+                        stamp.toPath(),
+                        "10.0.5-beta.1".getBytes(
+                                java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Throwable ignored) {
+            }
+        }
         File logs = new File(data, "logs");
         if ((!data.isDirectory() && !data.mkdirs()) ||
                 (!logs.isDirectory() && !logs.mkdirs())) {
@@ -568,6 +606,20 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
         if (!any && hasFamily && !exclude) {
             builder.addRoute(new IpPrefix(InetAddress.getByName(fallback), 0));
         }
+    }
+
+    /** Build 2231: wipe the core's data dir on a core
+     *  version change (see initialize). Best-effort per
+     *  file; a survivor is the core's problem to reject,
+     *  never a crash here. */
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) deleteRecursively(child);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
     }
 
     private void closeTun() {
