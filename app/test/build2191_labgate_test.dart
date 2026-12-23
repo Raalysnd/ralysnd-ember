@@ -3935,13 +3935,13 @@ void main() {
       ]);
       expect(
         _treeRegexCount(plugin, r'\bgetMethod\s*\('),
-        4,
-      ); // SmartIran bridge
+        5,
+      ); // SmartIran bridge + 2232 CrashLog breadcrumb
       expect(_treeRegexCount(native, r'\bgetDeclaredMethod\s*\('), 0);
       expect(_treeRegexCount(plugin, r'\bgetDeclaredMethod\s*\('), 0);
       expect(_treeRegexCount(native, r'\bgetDeclaredField\s*\('), 0);
       expect(_treeRegexCount(native, r'\.invoke\s*\('), 11);
-      expect(_treeRegexCount(plugin, r'\.invoke\s*\('), 4); // SmartIran bridge
+      expect(_treeRegexCount(plugin, r'\.invoke\s*\('), 5); // SmartIran + 2232 CrashLog
       expect(_treeRegexCount(native, r'\bbind\w*Service\s*\('), 0);
       expect(_treeRegexCount(plugin, r'\bbind\w*Service\s*\('), 0);
       expect(_treeRegexCount(native, r'\bputExtras\s*\('), 0);
