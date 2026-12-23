@@ -3917,8 +3917,8 @@ void main() {
       expect(_treeRegexCount(native, r'\bforName\s*\('), 0);
       expect(
         _treeRegexCount(plugin, r'\bClass\.forName\s*\('),
-        2,
-      ); // go.Seq + SmartIran bridge
+        3,
+      ); // go.Seq + SmartIran bridge + 2232 CrashLog breadcrumb
       expect(
         plugin['android/libbox-plugin-src/com/ralysnd/ember/'
             'bridgeplugin/BridgeEngine.kt'],
@@ -5390,11 +5390,12 @@ void main() {
         r'\.fields\b',
       ]) {
         expect(_treeRegexCount(native, pattern), 0, reason: pattern);
-        // One plugin site: LanternEngine reads the
-        // SmartIran bridge INSTANCE field by name.
+        // Two plugin sites: LanternEngine reads the
+        // SmartIran bridge INSTANCE field by name, and
+        // (2232) the CrashLog INSTANCE for breadcrumbs.
         expect(
           _treeRegexCount(plugin, pattern),
-          pattern.contains('getField\\s') ? 1 : 0,
+          pattern.contains('getField\\s') ? 2 : 0,
           reason: pattern,
         );
       }
