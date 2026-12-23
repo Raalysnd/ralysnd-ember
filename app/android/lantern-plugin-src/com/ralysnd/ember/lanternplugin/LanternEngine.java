@@ -122,6 +122,25 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
         if (dnsServer != null && !dnsServer.isEmpty()) this.dns = dnsServer;
     }
 
+    /**
+     * Build 2232: owner-visible breadcrumb through the
+     * main dex's CrashLog (reflective, the SmartIranNative
+     * shape — this bridge loads child-first with the app
+     * loader as parent). Tags carry no destinations.
+     */
+    private void breadcrumb(String tag) {
+        try {
+            Class<?> cls = Class.forName(
+                    "com.ralysnd.ember.CrashLog", true,
+                    this.service.getClassLoader());
+            Object instance = cls.getField("INSTANCE").get(null);
+            cls.getMethod("breadcrumb", Context.class, String.class)
+                    .invoke(instance, this.service, tag);
+        } catch (Throwable ignored) {
+            // Evidence must never become a failure.
+        }
+    }
+
     public void initialize() throws Exception {
         if (this.ready) return;
         // Build 2129: the gomobile core's own data layout —
@@ -155,17 +174,26 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
                     java.nio.charset.StandardCharsets.UTF_8).trim();
         } catch (Throwable ignored) {
         }
-        if (!"10.0.5-beta.1".equals(stamped)) {
+        // Build 2232: the 2231 wipe sealed its stamp
+        // BEFORE the delete was verified and swallowed
+        // delete failures — a survivor file was then
+        // never retried. Now: deletion is verified, the
+        // stamp is written only after a verified wipe
+        // AND a successful setupRadiance (below), and an
+        // incomplete wipe fails this init loudly so the
+        // next init retries it (no stamp = retry).
+        boolean needsWipe = !"10.0.5-beta.1".equals(stamped);
+        if (needsWipe) {
             Log.w(TAG, "Lantern core version changed ("
                     + stamped + " -> 10.0.5-beta.1); "
                     + "resetting core state");
-            deleteRecursively(data);
-            try {
-                java.nio.file.Files.write(
-                        stamp.toPath(),
-                        "10.0.5-beta.1".getBytes(
-                                java.nio.charset.StandardCharsets.UTF_8));
-            } catch (Throwable ignored) {
+            boolean wiped = deleteRecursively(data);
+            breadcrumb("lantern:core-state-reset ran result="
+                    + (wiped ? "ok" : "incomplete"));
+            if (!wiped) {
+                throw new IllegalStateException(
+                        "Lantern core state reset incomplete; "
+                        + "it will retry on the next start");
             }
         }
         File logs = new File(data, "logs");
@@ -196,6 +224,24 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
                 throw new IllegalStateException("Lantern backend unavailable");
             }
             this.ready = true;
+            // Build 2232: seal the stamp only now — wipe
+            // verified above and setupRadiance succeeded.
+            // A failed stamp write leaves no stamp, so the
+            // next init wipes once more (harmless) instead
+            // of trusting an unsealed state.
+            if (needsWipe) {
+                try {
+                    java.nio.file.Files.write(
+                            stamp.toPath(),
+                            "10.0.5-beta.1".getBytes(
+                                    java.nio.charset.StandardCharsets.UTF_8));
+                    breadcrumb("lantern:core-state-reset sealed");
+                } catch (Throwable th) {
+                    Log.w(TAG, "Lantern core stamp write failed; "
+                            + "reset retries next start", th);
+                    breadcrumb("lantern:core-state-reset stamp-failed");
+                }
+            }
         } catch (Throwable th) {
             try {
                 Mobile.closeIPCServer();
@@ -413,12 +459,41 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
         if (VpnService.prepare(this.service) != null) {
             throw new IllegalStateException("VPN permission missing");
         }
-        // Build 2198 (audit H4): the user's MTU wins. The
-        // core's requested MTU used to override the Settings
-        // choice whenever it named one.
+        // Build 2232: the core's MTU/DNS win on the
+        // Lantern TUN — the official client and the LML
+        // donor both install options.getMTU() and the
+        // core's getDNSServerAddress(). Build 2198
+        // replaced both with the user's Settings values
+        // (MTU 1500, DNS 1.1.1.1); no clean Lantern
+        // verdict exists since, and these are the last
+        // Ember-only deltas on the core's TUN path. The
+        // user's DNS/MTU still govern every other engine;
+        // here they are only the fallback when the core
+        // names none. The core DNS address is the
+        // in-tunnel resolver the core itself answers on —
+        // installing a public resolver instead sends DNS
+        // around that path.
+        int coreMtu = options.getMTU();
+        int tunMtu = coreMtu > 0 ? coreMtu : this.mtu;
+        String coreDns = null;
+        try {
+            if (options.getDNSServerAddress() != null) {
+                coreDns = options.getDNSServerAddress().getValue();
+            }
+        } catch (Throwable ignored) {
+        }
+        boolean coreDnsPresent =
+                coreDns != null && !coreDns.trim().isEmpty();
+        String tunDns = coreDnsPresent ? coreDns.trim() : this.dns;
+        breadcrumb("lantern:openTun coreMtu=" + coreMtu
+                + " tunMtu=" + tunMtu
+                + " coreDns=" + (coreDnsPresent ? "present" : "absent"));
+        Log.i(TAG, "openTun coreMtu=" + coreMtu
+                + " tunMtu=" + tunMtu
+                + " coreDns=" + (coreDnsPresent ? "present" : "absent"));
         VpnService.Builder builder = this.service.new Builder()
                 .setSession("Ralysnd Ember")
-                .setMtu(this.mtu);
+                .setMtu(tunMtu);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false);
         }
@@ -442,10 +517,8 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
             has6 = true;
         }
         if (options.getAutoRoute()) {
-            // Build 2198 (audit H4): the user's DNS wins —
-            // the core's DNS used to override the Settings
-            // choice whenever it named one.
-            builder.addDnsServer(this.dns);
+            // Build 2232: core DNS (see above).
+            builder.addDnsServer(tunDns);
             if (Build.VERSION.SDK_INT >= 33) {
                 routes33(builder, options.getInet4RouteAddress(), false, has4, "0.0.0.0");
                 if (this.ipv6) {
@@ -467,7 +540,7 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
                 }
             }
         } else {
-            builder.addDnsServer(this.dns);
+            builder.addDnsServer(tunDns);
             builder.addRoute("0.0.0.0", 0);
             // Always captured: routed when IPv6 is on,
             // blackholed when off — never direct.
@@ -609,17 +682,21 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
     }
 
     /** Build 2231: wipe the core's data dir on a core
-     *  version change (see initialize). Best-effort per
-     *  file; a survivor is the core's problem to reject,
-     *  never a crash here. */
-    private static void deleteRecursively(File file) {
-        if (file == null || !file.exists()) return;
+     *  version change (see initialize). Build 2232:
+     *  returns verified success — every child gone and
+     *  the root itself gone; any survivor is reported,
+     *  never swallowed. */
+    private static boolean deleteRecursively(File file) {
+        if (file == null || !file.exists()) return true;
+        boolean ok = true;
         File[] children = file.listFiles();
         if (children != null) {
-            for (File child : children) deleteRecursively(child);
+            for (File child : children) {
+                if (!deleteRecursively(child)) ok = false;
+            }
         }
-        //noinspection ResultOfMethodCallIgnored
-        file.delete();
+        if (!file.delete()) ok = false;
+        return ok && !file.exists();
     }
 
     private void closeTun() {

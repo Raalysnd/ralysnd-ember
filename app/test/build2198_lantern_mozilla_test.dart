@@ -52,11 +52,18 @@ void main() {
       expect(controller, contains('bool Function() tunnelIpv6 = () => true'));
       expect(controller, contains('ipv6: tunnelIpv6()'));
     });
-    test('bridge: user MTU/DNS win, IPv6 off blackholes', () {
-      expect(bridge, contains('.setMtu(this.mtu)'));
-      expect(bridge, contains('builder.addDnsServer(this.dns)'));
+    test('bridge: core MTU/DNS win (2232), IPv6 off blackholes', () {
+      // Build 2232 re-point: 2198's user-MTU/DNS override
+      // was the last Ember-only delta vs the official
+      // client and the LML donor on the TUN path, with no
+      // clean Lantern verdict since. Core values win;
+      // user values are only the fallback.
+      expect(bridge, contains('int coreMtu = options.getMTU();'));
+      expect(bridge, contains('.setMtu(tunMtu)'));
+      expect(bridge, contains('options.getDNSServerAddress()'));
+      expect(bridge, contains('builder.addDnsServer(tunDns)'));
+      expect(bridge, isNot(contains('builder.addDnsServer(this.dns)')));
       expect(bridge, contains('fd00:6e64:6f63::1'));
-      expect(bridge, isNot(contains('options.getMTU() > 0')));
     });
   });
 

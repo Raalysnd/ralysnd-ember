@@ -35,13 +35,22 @@ const lanternConnectBudget = Duration(seconds: 240);
 /// only a truly dead session (native fail(), stage
 /// 'error') fails fast.
 
-/// Build 2228: after the core reports connected, the
-/// proof wait held the connecting state for 20 s when no
-/// traffic moved (idle phone). 8 s is enough for counters
-/// to move on a live session; a session still unproven
-/// after it stays up and surfaces as Unproven, exactly
-/// as before — only the spinner is shorter.
-const lanternProofWait = Duration(seconds: 8);
+/// Build 2228 cut the proof wait 20 s -> 8 s; build
+/// 2232 restores 20 s: the earliest native proof lands
+/// around 10.5 s (settle + counters), so an 8 s wait
+/// stamped every healthy session Unproven before proof
+/// could possibly arrive. A session still unproven
+/// after 20 s stays up and surfaces as Unproven —
+/// only the wait is honest again.
+const lanternProofWait = Duration(seconds: 20);
+
+/// Build 2232: fleet-readiness budget. After a core
+/// state reset the fleet re-fetches from nothing; an
+/// Automatic/pinned connect into an empty server list
+/// is a connect into the void (tunnel up, no exit).
+/// The connect waits this long for a non-empty list,
+/// then fails in plain words instead.
+const lanternFleetWait = Duration(seconds: 60);
 
 /// Build 2159 (S-3): the SecretStore vault key holding the
 /// Lantern private-server key (the lantern:// link token —
@@ -907,6 +916,12 @@ class LanternController extends ChangeNotifier {
       // loudly: no core start, no silent fall-back to the
       // public fleet.
       var tag = selectedTag;
+      if (!privateMode) {
+        // Build 2232: fleet readiness (see
+        // [lanternFleetWait]). Private mode is unchanged
+        // — its registration gate below is its readiness.
+        if (!await _awaitFleet(gen)) return;
+      }
       if (privateMode) {
         if (!await _registerPrivateServer()) return;
         if (gen != _startGen) return;
@@ -933,6 +948,33 @@ class LanternController extends ChangeNotifier {
       }
       await refresh();
     }
+  }
+
+  /// Build 2232: waits (bounded) for a non-empty fleet
+  /// list before an Automatic/pinned connect. True when
+  /// the list is non-empty; false with [_lastError] set
+  /// when it stays empty for [lanternFleetWait], or when
+  /// a disconnect superseded this connect.
+  Future<bool> _awaitFleet(int gen) async {
+    await refresh();
+    if (_state.servers > 0) return true;
+    final deadline = DateTime.now().add(lanternFleetWait);
+    while (DateTime.now().isBefore(deadline)) {
+      await refreshServers();
+      if (gen != _startGen) return false;
+      if (_state.servers > 0) return true;
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (gen != _startGen) return false;
+      await refresh();
+      if (_state.servers > 0) return true;
+    }
+    _lastError =
+        'Lantern has no servers yet — its server list is '
+        'still empty after a minute. Check the connection '
+        'and try again; the list loads once and later '
+        'connects are fast.';
+    notifyListeners();
+    return false;
   }
 
   Future<void> _startAndAwait({

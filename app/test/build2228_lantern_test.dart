@@ -11,8 +11,8 @@ void main() {
     // owner verdict 2026-12-22: Lantern does not connect
     // at all on 2228. The cut is removed; the connect
     // loop waits out the full budget again, as pre-2228.
-    // The 2228 proof wait (20 s -> 8 s) was innocent and
-    // stays.
+    // The 2228 proof wait (20 s -> 8 s) was reverted in
+    // 2232 (earliest native proof ~10.5 s > 8 s).
     test('connect budget is the full 240 s, no 12 s cut', () {
       expect(lanternConnectBudget, const Duration(seconds: 240));
       final src =
@@ -21,16 +21,16 @@ void main() {
       expect(src, isNot(contains('errorSince')));
     });
 
-    test('proof wait is 8 s, session still surfaces Unproven', () {
-      expect(lanternProofWait, const Duration(seconds: 8));
+    test('proof wait is 20 s (2232), session surfaces Unproven', () {
+      expect(lanternProofWait, const Duration(seconds: 20));
     });
 
     test('connect loop honours proof wait (source lock)', () {
       final src =
           File('lib/lantern/lantern_controller.dart').readAsStringSync();
       expect(src, contains('DateTime.now().add(lanternProofWait)'));
-      // The old 20 s proof spinner must not come back.
-      expect(src, isNot(contains('proofDeadline = DateTime.now().add(\n            const Duration(seconds: 20)')));
+      // The wait rides the named constant, never a literal.
+      expect(src, contains('const lanternProofWait = Duration(seconds: 20);'));
     });
   });
 }

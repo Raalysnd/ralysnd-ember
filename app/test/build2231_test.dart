@@ -110,9 +110,9 @@ void main() {
       expect(bridge, contains('opts.setAppVersion("10.0.5-beta.1")'));
     });
 
-    test('version pin 2231', () {
-      expect(_src('pubspec.yaml'), contains('+2231'));
-      expect(_src('lib/app_info.dart'), contains("defaultValue: '2231'"));
+    test('version pin 2232', () {
+      expect(_src('pubspec.yaml'), contains('+2232'));
+      expect(_src('lib/app_info.dart'), contains("defaultValue: '2232'"));
     });
   });
 }
