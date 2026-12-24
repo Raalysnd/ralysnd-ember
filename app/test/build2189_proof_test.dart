@@ -984,7 +984,7 @@ void main() {
       expect(
         controller,
         contains(
-          "bool freshProof = false, }) async { "
+          "bool freshProof = false, int windowMs = proofWindowMs, }) async { "
           "_lastProofFetchError = ''; if (freshProof) {",
         ),
       );
