@@ -200,7 +200,7 @@ void main() {
       // answers 404); the source repo's Releases is the live feed.
       expect(
         emberUpdateFeedUrl,
-        'https://api.github.com/repos/Mojdee12/ralysnd-ember/releases/latest',
+        'https://api.github.com/repos/Raalysnd/ralysnd-ember/releases/latest',
       );
       expect(emberUpdateFeedUrl, isNot(contains('ralysnd-ember-releases')));
       expect(emberUpdateAssetName, 'RalysndEmber2.apk');

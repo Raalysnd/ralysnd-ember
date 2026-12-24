@@ -390,7 +390,7 @@ void main() {
   group('A4 — the About page points at this project', () {
     test('githubRepo is the Ralysnd Ember repo', () {
       final info = _dart('app_info.dart');
-      expect(info, contains("const githubRepo = 'Mojdee12/ralysnd-ember';"));
+      expect(info, contains("const githubRepo = 'Raalysnd/ralysnd-ember';"));
       expect(info, isNot(contains('armanlife/firefox-vpn-client')));
     });
   });
