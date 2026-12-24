@@ -1437,13 +1437,31 @@ class WireGuardServersView extends StatelessWidget {
             () => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Build 2239 (approved sample): the engine
+                // eyebrow over the page title.
+                const Text(
+                  'ENGINE · WIREGUARD',
+                  style: TextStyle(
+                    fontSize: Ember.fontMicro,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.6,
+                    color: Ember.orange,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 6),
                 Text(
                   localizeEngineMessage(
                     AppLocalizations.of(context),
                     (AppLocalizations.of(context)
                         .emberWireguardPagesWireguardConfigurations),
                   ),
-                  style: Ember.heading,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: MapUi.text,
+                    height: 1.2,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -1533,7 +1551,6 @@ class WireGuardServersView extends StatelessWidget {
                           letterSpacing: 1.6,
                           color: MapUi.dim,
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     Text(
@@ -1570,6 +1587,20 @@ class WireGuardServersView extends StatelessWidget {
   }
 }
 
+/// Build 2239 (owner-approved sample 2026-12-24
+/// «خوبه اصلاحاتو انجام بده»): one owner-created
+/// WireGuard profile as a black+ember glass card —
+/// status + plain coloured ping on top, the full name
+/// and endpoint wrapping (never ellipsised), live
+/// DOWNLOAD/UPLOAD rates while connected, TOTAL
+/// DOWN/UP always, and a full-width Connect outline /
+/// Disconnect filled-orange button. Appearance only:
+/// every value is the real existing data (controller
+/// downRate/upRate via fmtRate, the profile's stored
+/// totals — the stats poll already folds the live
+/// session into them, so nothing is added twice) and
+/// every action is the pre-2239 one (ping tap, Edit,
+/// Copy link, Export .conf, Delete).
 class _WgProfileRow extends StatelessWidget {
   const _WgProfileRow({
     required this.xray,
@@ -1584,140 +1615,233 @@ class _WgProfileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = profile;
+    final l = AppLocalizations.of(context);
     final live = xray.sessionUp && xray.selected?.id == p.id; // 2207 N1
+    final testing = xray.isTesting(p.id);
     return MapGlass(
       // Build 2074 (audit item 13): repeated list rows render
       // without a live BackdropFilter — the static-fill pattern
       // OpenVPN's list already used.
       blur: false,
-      padding: const EdgeInsets.all(14),
+      // The connected profile wears the ember rim, as in
+      // the approved sample; the rest keep the hairline.
+      glow: live,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      localizeEngineMessage(
-                        AppLocalizations.of(context),
-                        ( // Build 2045: the name the user sees.
-                        p.displayName),
-                      ),
-                      style: Ember.heading,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      localizeEngineMessage(
-                        AppLocalizations.of(context),
-                        ('${p.address}:${p.port}'),
-                      ),
-                      // Build 2144: endpoints read as monospace
-                      // data lines, as in the pro6 sample.
-                      style: Ember.caption.copyWith(fontFamily: 'monospace'),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: live ? Ember.green : MapUi.dim,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
-              EmberChip(
-                label: localizeEngineMessage(
-                  AppLocalizations.of(context),
-                  (live
-                      ? AppLocalizations.of(context).emberProfileRowDisconnect
-                      : xray.connecting
-                      ? AppLocalizations.of(context).working
-                      : AppLocalizations.of(context).connectAction),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  localizeEngineMessage(
+                    l,
+                    live ? l.statusConnected : l.emberShellNotConnected,
+                  ),
+                  style: TextStyle(
+                    fontSize: Ember.fontBody,
+                    fontWeight: FontWeight.w700,
+                    color: live ? Ember.green : MapUi.dim,
+                    height: 1.3,
+                  ),
                 ),
-                selected: live,
-                enabled: !xray.connecting,
-                onTap: xray.connecting ? null : onConnect,
+              ),
+              const SizedBox(width: 8),
+              // Ping, the previous style: a plain coloured
+              // number + ms, no pill (green <=120, yellow
+              // 121-399, red >=400 via mapPingColor). The
+              // tap still runs the same delay test; a busy
+              // test dims and disables (build 2225 Low B5).
+              Semantics(
+                button: true,
+                enabled: !testing,
+                label: localizeEngineMessage(l, l.emberWireguardPagesPing),
+                child: InkWell(
+                  onTap: testing ? null : () => xray.testDelay(p),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    child: Text(
+                      p.delayMs >= 0
+                          ? latDigits('${p.delayMs} ms')
+                          : p.delayFailed
+                          ? localizeEngineMessage(
+                              l,
+                              l.emberWireguardPagesPingFailed,
+                            )
+                          : localizeEngineMessage(l, l.emberWireguardPagesPing),
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        height: 1.2,
+                        color: testing
+                            ? MapUi.faint
+                            : p.delayMs >= 0
+                            ? mapPingColor(p.delayMs)
+                            : p.delayFailed
+                            ? Ember.red
+                            : MapUi.dim,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 9),
+          const SizedBox(height: 6),
+          Text(
+            localizeEngineMessage(
+              l,
+              // Build 2045: the name the user sees.
+              p.displayName,
+            ),
+            style: const TextStyle(
+              fontSize: Ember.fontDisplay,
+              fontWeight: FontWeight.w700,
+              color: MapUi.text,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            localizeEngineMessage(l, '${p.address}:${p.port}'),
+            // Build 2144: endpoints read as monospace
+            // data lines, as in the pro6 sample. Full
+            // wrap — a long endpoint is never cut.
+            style: Ember.dimStyle.copyWith(fontFamily: 'monospace'),
+          ),
+          if (p.hasSupportedAmneziaParams) ...[
+            const SizedBox(height: 5),
+            Text(
+              // Build 2050 (audit C-1): the line tells the
+              // truth for the LIVE row — a session the AWG
+              // engine could not start runs plain, and the
+              // row says so instead of claiming obfuscation.
+              // Build 2106 (journey audit F-05): it keys on
+              // the parameters the engine actually runs — a
+              // J1–J3-only profile gets no AmneziaWG claim.
+              live && xray.awgFallbackNotice.isNotEmpty
+                  ? l.emberWireguardPagesAmneziawgFailedRunningPlain
+                  : l.emberWireguardPagesAmneziawgRunsObfuscated,
+              style: const TextStyle(
+                fontSize: Ember.fontBody,
+                fontWeight: FontWeight.w700,
+                color: Ember.orange,
+                height: 1.3,
+              ),
+            ),
+          ],
+          if (p.hasUnsupportedJParams) ...[
+            const SizedBox(height: 5),
+            Text(
+              // Build 2106 (journey audit F-05): J1–J3
+              // are stored and exported, but the WG
+              // Tunnel engine discards them — the row
+              // says so instead of letting an AmneziaWG
+              // label imply they are applied.
+              l.emberWireguardPagesJ1J3NotSupported,
+              style: Ember.dimStyle,
+            ),
+          ],
+          // Build 2116 (audit WGX-1): a single-family
+          // profile leaves the other family's traffic
+          // on the real network — the row says which.
+          if (wgUncoveredChipLabel(p, l) != null) ...[
+            const SizedBox(height: 5),
+            Text(
+              localizeEngineMessage(l, wgUncoveredChipLabel(p, l)!),
+              style: Ember.dimStyle,
+            ),
+          ],
+          if (p.exitIp.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              l.emberWireguardPagesExit2(
+                p.exitIp,
+                p.exitCountryCode.isNotEmpty ? ' • ${p.exitCountryCode}' : '',
+              ),
+              style: Ember.dimStyle,
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (live) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _WgStatColumn(
+                    label: 'DOWNLOAD',
+                    value: fmtRate(xray.downRate),
+                    color: Ember.green,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _WgStatColumn(
+                    label: 'UPLOAD',
+                    value: fmtRate(xray.upRate),
+                    color: Ember.orange,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _WgStatColumn(
+                  label: 'TOTAL DOWN',
+                  value: fmtBytes(p.totalDownBytes),
+                  color: MapUi.text,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _WgStatColumn(
+                  label: 'TOTAL UP',
+                  value: fmtBytes(p.totalUpBytes),
+                  color: MapUi.text,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _WgConnectButton(
+            live: live,
+            connecting: xray.connecting,
+            label: localizeEngineMessage(
+              l,
+              live
+                  ? l.emberProfileRowDisconnect
+                  : xray.connecting
+                  ? l.working
+                  : l.connectAction,
+            ),
+            onTap: xray.connecting ? null : onConnect,
+          ),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 7,
             runSpacing: 7,
             children: [
-              EmberChip(
-                label: localizeEngineMessage(
-                  AppLocalizations.of(context),
-                  (p.delayMs >= 0
-                      ? AppLocalizations.of(context).emberWireguardPagesPingMs(
-                          (latDigits(p.delayMs)).toString(),
-                        )
-                      : p.delayFailed
-                      ? AppLocalizations.of(context)
-                            .emberWireguardPagesPingFailed
-                      : AppLocalizations.of(context).emberWireguardPagesPing),
-                ),
-                dot: p.delayMs >= 0
-                    ? mapPingColor(p.delayMs)
-                    : p.delayFailed
-                    ? Ember.red
-                    : null,
-                // Build 2225 (Low B5): busy ping chip
-                // disables — duplicate taps raced.
-                enabled: !xray.isTesting(p.id),
-                onTap: xray.isTesting(p.id) ? null : () => xray.testDelay(p),
-              ),
-              if (p.exitIp.isNotEmpty)
-                EmberChip(
-                  label: AppLocalizations.of(context).emberWireguardPagesExit2(
-                    (p.exitIp).toString(),
-                    (p.exitCountryCode.isNotEmpty
-                            ? ' • ${p.exitCountryCode}'
-                            : '')
-                        .toString(),
-                  ),
-                ),
-              if (p.hasSupportedAmneziaParams)
-                EmberChip(
-                  // Build 2050 (audit C-1): the chip tells the
-                  // truth for the LIVE row — a session the AWG
-                  // engine could not start runs plain, and the
-                  // row says so instead of claiming obfuscation.
-                  // Build 2106 (journey audit F-05): the chip
-                  // keys on the parameters the engine actually
-                  // runs — a J1–J3-only profile gets no
-                  // AmneziaWG claim at all (see the J chip
-                  // below).
-                  label: live && xray.awgFallbackNotice.isNotEmpty
-                      ? AppLocalizations.of(context)
-                            .emberWireguardPagesAmneziawgFailedRunningPlain
-                      : AppLocalizations.of(context)
-                            .emberWireguardPagesAmneziawgRunsObfuscated,
-                ),
-              if (p.hasUnsupportedJParams)
-                EmberChip(
-                  // Build 2106 (journey audit F-05): J1–J3
-                  // are stored and exported, but the WG
-                  // Tunnel engine discards them — the row
-                  // says so instead of letting an AmneziaWG
-                  // label imply they are applied.
-                  label: AppLocalizations.of(context)
-                      .emberWireguardPagesJ1J3NotSupported,
-                ),
-              // Build 2116 (audit WGX-1): a single-family
-              // profile leaves the other family's traffic
-              // on the real network — the row says which.
-              if (wgUncoveredChipLabel(p, AppLocalizations.of(context)) != null)
-                EmberChip(
-                  label: localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (wgUncoveredChipLabel(p, AppLocalizations.of(context))!),
-                  ),
-                ),
-              if (profileHasTotals(p))
-                EmberChip(
-                  label: localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (fmtProfileTotals(p)),
-                  ),
-                ),
               // Build 2095 (whole-app journey audit #49):
               // edit this config in the profile editor.
               MapActionPill(
@@ -1860,6 +1984,112 @@ class _WgProfileRow extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One stat column of the 2239 profile card: a tracked
+/// micro-label over the figure, both wrapping fully.
+class _WgStatColumn extends StatelessWidget {
+  const _WgStatColumn({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: Ember.fontMicro,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.2,
+            color: MapUi.dim,
+            height: 1.3,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: color,
+              height: 1.2,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The 2239 full-width connect control: Connect is an
+/// ember outline, Disconnect is filled ember with dark
+/// text, exactly as the approved sample draws them.
+class _WgConnectButton extends StatelessWidget {
+  const _WgConnectButton({
+    required this.live,
+    required this.connecting,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool live;
+  final bool connecting;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      child: Material(
+        color: live ? Ember.orange : Colors.transparent,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: enabled ? Ember.orange : MapUi.faint,
+            width: 1.4,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 52),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                height: 1.2,
+                color: !enabled
+                    ? MapUi.faint
+                    : live
+                    ? const Color(0xFF1A0E04)
+                    : Ember.orange,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
