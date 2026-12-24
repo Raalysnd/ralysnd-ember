@@ -32,7 +32,7 @@ import '../xray/sub_fetcher.dart' show openRedirectCheckedGet;
 /// The largest profile a link fetch may return — the
 /// .ovpn file intake's cap (build 2085), applied to the
 /// link form too.
-const ovpnLinkFetchCapBytes = 256 * 1024;
+const ovpnLinkFetchCapBytes = 4 * 1024 * 1024; // 2241: match file cap
 
 /// What an ovpn:// link carries: the profile text itself,
 /// or an https URL to fetch it from.

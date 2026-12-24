@@ -2088,52 +2088,57 @@ class _V2rayServersState extends State<_V2rayServers> {
                       // Selecting a chip scopes the flat list;
                       // selecting a group chip also exits the
                       // By-country view.
-                      // Build 2237 (owner 2026-12-24): chips
-                      // wrap instead of scrolling sideways —
-                      // the horizontal strip clipped the
-                      // right-hand chips with no affordance,
-                      // so labels read as cut off. Same chips,
-                      // same design; every label fully visible.
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          EmberChip(
-                            label: localizeEngineMessage(
-                              AppLocalizations.of(context),
-                              ('${l.filterAll} · ${latDigits(xray.profiles.length)}'),
-                            ),
-                            selected: _groupSel == null,
-                            onTap: () => setState(() => _groupSel = null),
-                          ),
-                          for (final sub in xray.subscriptions) ...[
-                            EmberChip(
-                              // Build 2170 (F3): a zero-config
-                              // group states WHY (never
-                              // updated / update failed) in
-                              // place of the bare 0.
-                              label:
-                                  '${sub.name} · ${subEmptyStateText2170(l, sub, (_bySubCache[sub.id] ?? const []).length) ?? latDigits((_bySubCache[sub.id] ?? const []).length)}',
-                              selected: _groupSel == _subGroupKey(sub),
-                              onTap: () => setState(() {
-                                _groupSel = _subGroupKey(sub);
-                                _groupByCountry = false;
-                              }),
-                            ),
-                          ],
-                          if (_looseCache.isNotEmpty)
+                      // Owner 2026-12-24 (approved sample):
+                      // the subscription selector stays the
+                      // horizontal right-to-left strip he
+                      // named; 2237's Wrap deviated from that
+                      // order. Chips keep intrinsic width so
+                      // every label is fully visible, the
+                      // strip scrolls sideways.
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
                             EmberChip(
                               label: localizeEngineMessage(
                                 AppLocalizations.of(context),
-                                ('${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}'),
+                                ('${l.filterAll} · ${latDigits(xray.profiles.length)}'),
                               ),
-                              selected: _groupSel == _manualGroupKey,
-                              onTap: () => setState(() {
-                                _groupSel = _manualGroupKey;
-                                _groupByCountry = false;
-                              }),
+                              selected: _groupSel == null,
+                              onTap: () => setState(() => _groupSel = null),
                             ),
-                        ],
+                            for (final sub in xray.subscriptions) ...[
+                              const SizedBox(width: 6),
+                              EmberChip(
+                                // Build 2170 (F3): a zero-config
+                                // group states WHY (never
+                                // updated / update failed) in
+                                // place of the bare 0.
+                                label:
+                                    '${sub.name} · ${subEmptyStateText2170(l, sub, (_bySubCache[sub.id] ?? const []).length) ?? latDigits((_bySubCache[sub.id] ?? const []).length)}',
+                                selected: _groupSel == _subGroupKey(sub),
+                                onTap: () => setState(() {
+                                  _groupSel = _subGroupKey(sub);
+                                  _groupByCountry = false;
+                                }),
+                              ),
+                            ],
+                            if (_looseCache.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              EmberChip(
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  ('${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}'),
+                                ),
+                                selected: _groupSel == _manualGroupKey,
+                                onTap: () => setState(() {
+                                  _groupSel = _manualGroupKey;
+                                  _groupByCountry = false;
+                                }),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                       // Owner 2026-12-24: no circled card
                       // list — only the selected group's

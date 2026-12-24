@@ -28,7 +28,7 @@ const appBuildNumber = String.fromEnvironment(
 /// reads. The upstream armanlife project this codebase descends
 /// from was named here before, so the legacy About page's source
 /// link branded the app as somebody else's project.
-const githubRepo = 'Mojdee12/ralysnd-ember';
+const githubRepo = 'Raalysnd/ralysnd-ember';
 
 /// A newer release on GitHub.
 class Release {

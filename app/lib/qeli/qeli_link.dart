@@ -331,8 +331,8 @@ String? qeliIniError(String ini) {
   if (ini.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'))) {
     return 'The Qeli config contains control characters.';
   }
-  if (ini.length > 256 * 1024) {
-    return 'The Qeli config is larger than 256 KiB, the '
+  if (ini.length > 4 * 1024 * 1024) { // 2241: match file cap
+    return 'The Qeli config is larger than 4 MiB, the '
         'client limit.';
   }
   // Duplicate scalar keys in [qeli] are rejected upstream.

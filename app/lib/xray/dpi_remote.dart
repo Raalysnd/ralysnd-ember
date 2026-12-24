@@ -44,7 +44,7 @@ import 'sub_fetcher.dart' show CheckedRedirectRefusal, openRedirectCheckedGet;
 /// release. Nothing is fetched until the user taps Check
 /// for updates on the Lab page.
 const dpiStrategyFeedUrl =
-    'https://raw.githubusercontent.com/Mojdee12/ralysnd-ember/main/dpi-strategies.json';
+    'https://raw.githubusercontent.com/Raalysnd/ralysnd-ember/main/dpi-strategies.json';
 
 /// The feed body cap: the whole strategy space is a few
 /// kilobytes; anything larger is not a strategy list.

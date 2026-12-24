@@ -37,7 +37,7 @@ import '../../xray/sub_fetcher.dart' show drainDiscardedBodyBounded;
 
 /// The release feed: the latest release of the app's own repo.
 const emberUpdateFeedUrl =
-    'https://api.github.com/repos/Mojdee12/ralysnd-ember/releases/latest';
+    'https://api.github.com/repos/Raalysnd/ralysnd-ember/releases/latest';
 
 /// The asset every release ships.
 const emberUpdateAssetName = 'RalysndEmber2.apk';

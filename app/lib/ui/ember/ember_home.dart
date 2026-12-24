@@ -684,8 +684,6 @@ class _V2rayHome extends StatelessWidget {
                               fontWeight: FontWeight.w300,
                               color: Ember.text,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -696,7 +694,6 @@ class _V2rayHome extends StatelessWidget {
                             style: Ember.caption.copyWith(
                               fontFamily: 'monospace',
                             ),
-                            overflow: TextOverflow.ellipsis,
                           ),
                           if (p.delayFailed) ...[
                             const SizedBox(height: 4),

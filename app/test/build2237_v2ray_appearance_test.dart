@@ -130,11 +130,14 @@ void main() {
       );
     });
 
-    test('chips wrap, no horizontal chip strip', () {
+    test('protocol chips wrap; sub strip horizontal (2241)', () {
+      // PIN UPDATED by build 2241: owner named the horizontal
+      // subscription strip and approved that sample; 2237's
+      // Wrap for group chips deviated. Protocol chips wrap.
       final servers = src('lib/ui/ember/ember_servers.dart');
       final v2ray = servers.substring(servers.indexOf('class _V2rayServers'));
-      expect(v2ray.contains('SingleChildScrollView'), isFalse);
-      expect('Wrap('.allMatches(v2ray).length, greaterThanOrEqualTo(2));
+      expect(v2ray.contains('scrollDirection: Axis.horizontal'), isTrue);
+      expect('Wrap('.allMatches(v2ray).length, greaterThanOrEqualTo(1));
     });
 
     test('secondary text lifted, deeper map scrim on V2Ray page', () {
