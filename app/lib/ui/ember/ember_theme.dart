@@ -970,12 +970,14 @@ class EmberChip extends StatelessWidget {
             ),
             const SizedBox(width: 6),
           ],
-          // Build 2149 (audit A48-07): the label flexes and
-          // ellipsises — at 360dp × 2.0 text scale a long
-          // chip label (the chain builder's underlay chips)
-          // overflowed the chip's Row by 39 px, a cell the
-          // new scale matrix caught. Unconstrained, the
-          // Flexible changes nothing.
+          // Build 2149 (audit A48-07): the label flexes —
+          // at 360dp × 2.0 text scale a long chip label
+          // overflowed the chip's Row by 39 px.
+          // Build 2237 (owner 2026-12-24): it wraps fully
+          // instead of ellipsising — every chip label
+          // (long subscription names included) stays
+          // completely visible; the Flexible still caps
+          // the width so nothing overflows.
           Flexible(
             child: Text(
               localizeEngineMessage(AppLocalizations.of(context), (label)),
@@ -984,8 +986,6 @@ class EmberChip extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 color: isSelected ? const Color(0xFF1A1206) : MapUi.dim,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],

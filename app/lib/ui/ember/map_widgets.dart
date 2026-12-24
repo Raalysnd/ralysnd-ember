@@ -31,6 +31,7 @@ class MapBackdropVisual extends StatelessWidget {
     this.banded = false,
     this.faint = false,
     this.bandShort = false,
+    this.bandDeep = false,
   });
 
   /// Build 2147 (strict-audit F1): the Settings variant —
@@ -39,6 +40,12 @@ class MapBackdropVisual extends StatelessWidget {
   /// so the settings rows ground quickly under a whisper
   /// of map.
   final bool bandShort;
+
+  /// Build 2237 (owner 2026-12-24): the V2Ray page variant
+  /// of [banded] — the scrim settles earlier and deeper so
+  /// header/card text stops sitting on readable dot
+  /// texture. Same backdrop, same design; only the ramp.
+  final bool bandDeep;
 
   /// Build 2145 (UI-review fix A3): on text-heavy surfaces the
   /// map reads only as a faint TOP BAND — a scrim settles the
@@ -138,18 +145,27 @@ class MapBackdropVisual extends StatelessWidget {
           // plain base color, so body text and rows below sit
           // on near-black, not on texture.
           if (banded)
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x00000000),
-                    Color(0x00000000),
-                    Color(0xF2050607),
-                    Color(0xFF050607),
-                  ],
-                  stops: [0, 0.20, 0.42, 0.60],
+                  colors: bandDeep
+                      ? const [
+                          Color(0x66050607),
+                          Color(0xB3050607),
+                          Color(0xF2050607),
+                          Color(0xFF050607),
+                        ]
+                      : const [
+                          Color(0x00000000),
+                          Color(0x00000000),
+                          Color(0xF2050607),
+                          Color(0xFF050607),
+                        ],
+                  stops: bandDeep
+                      ? const [0, 0.14, 0.30, 0.45]
+                      : const [0, 0.20, 0.42, 0.60],
                 ),
               ),
             ),

@@ -8,6 +8,10 @@
 // for the running session's profile, selected = orange
 // gradient wash + 2dp orange left bar). No star button and
 // no Connect second line (build2165-progress.md decisions):
+// Build 2237 (owner 2026-12-24): same row, appearance
+// only — name/segment/meta wrap fully instead of
+// ellipsising, segment lifted faint->dim, vertical
+// padding 8->10 so rows stop reading cramped.
 // connect = select → the shell connect pill; Disconnect
 // stays in the ⋮ menu while this profile is live.
 
@@ -318,8 +322,6 @@ class DenseProfileRow extends StatelessWidget {
                       fontSize: Ember.fontRowName,
                       color: MapUi.text,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (activeHere) ...[
@@ -346,10 +348,8 @@ class DenseProfileRow extends StatelessWidget {
                     ),
                     style: const TextStyle(
                       fontSize: Ember.fontRowMeta,
-                      color: MapUi.faint,
+                      color: MapUi.dim,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -432,8 +432,6 @@ class DenseProfileRow extends StatelessWidget {
                           fontSize: Ember.fontMicro,
                           color: metaIsFailedTcpOnly ? Ember.red : MapUi.dim,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ),
@@ -506,7 +504,7 @@ class DenseProfileRow extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 8,
+                    vertical: 10,
                   ),
                   child: child,
                 ),

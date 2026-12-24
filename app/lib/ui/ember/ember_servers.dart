@@ -108,7 +108,9 @@ class V2RayPage extends StatelessWidget {
         // Build 2145 (UI-review fix A3): the pushed V2Ray page
         // is a text surface — banded backdrop, like the shell's
         // non-home tabs.
-        const Positioned.fill(child: MapBackdropVisual(banded: true)),
+        const Positioned.fill(
+          child: MapBackdropVisual(banded: true, bandDeep: true),
+        ),
         SafeArea(
           // Fidelity rollout batch 3 (pro6-v2ray): the page
           // drops the MapListFrost blur — the sample's header
@@ -1474,8 +1476,6 @@ class _V2rayServersState extends State<_V2rayServers> {
                 Text(
                   localizeEngineMessage(AppLocalizations.of(context), (title)),
                   style: Ember.body,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
                 Text(
                   localizeEngineMessage(
@@ -1483,8 +1483,6 @@ class _V2rayServersState extends State<_V2rayServers> {
                     (summary),
                   ),
                   style: Ember.caption,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -1717,13 +1715,20 @@ class _V2rayServersState extends State<_V2rayServers> {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Expanded(
-                            child: Text(
-                              AppLocalizations.of(context).emberServersV2ray,
-                              style: Ember.hero.copyWith(
-                                fontSize: Ember.fontPageTitle,
+                            // Build 2237: the title scales down
+                            // instead of ellipsising/wrapping —
+                            // fully visible at any font scale.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                AppLocalizations.of(context).emberServersV2ray,
+                                style: Ember.hero.copyWith(
+                                  fontSize: Ember.fontPageTitle,
+                                ),
+                                textScaler: Ember.heroScaler(context),
+                                maxLines: 1,
                               ),
-                              textScaler: Ember.heroScaler(context),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           TextButton(
@@ -1765,9 +1770,8 @@ class _V2rayServersState extends State<_V2rayServers> {
                               ),
                               style: const TextStyle(
                                 fontSize: Ember.fontMicro,
-                                color: MapUi.faint,
+                                color: MapUi.dim,
                               ),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           MapGhostButton(
@@ -2020,49 +2024,52 @@ class _V2rayServersState extends State<_V2rayServers> {
                       // Selecting a chip scopes the flat list;
                       // selecting a group chip also exits the
                       // By-country view.
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
+                      // Build 2237 (owner 2026-12-24): chips
+                      // wrap instead of scrolling sideways —
+                      // the horizontal strip clipped the
+                      // right-hand chips with no affordance,
+                      // so labels read as cut off. Same chips,
+                      // same design; every label fully visible.
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          EmberChip(
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              ('${l.filterAll} · ${latDigits(xray.profiles.length)}'),
+                            ),
+                            selected: _groupSel == null,
+                            onTap: () => setState(() => _groupSel = null),
+                          ),
+                          for (final sub in xray.subscriptions) ...[
+                            EmberChip(
+                              // Build 2170 (F3): a zero-config
+                              // group states WHY (never
+                              // updated / update failed) in
+                              // place of the bare 0.
+                              label:
+                                  '${sub.name} · ${subEmptyStateText2170(l, sub, (_bySubCache[sub.id] ?? const []).length) ?? latDigits((_bySubCache[sub.id] ?? const []).length)}',
+                              selected: _groupSel == _subGroupKey(sub),
+                              onTap: () => setState(() {
+                                _groupSel = _subGroupKey(sub);
+                                _groupByCountry = false;
+                              }),
+                            ),
+                          ],
+                          if (_looseCache.isNotEmpty)
                             EmberChip(
                               label: localizeEngineMessage(
                                 AppLocalizations.of(context),
-                                ('${l.filterAll} · ${latDigits(xray.profiles.length)}'),
+                                ('${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}'),
                               ),
-                              selected: _groupSel == null,
-                              onTap: () => setState(() => _groupSel = null),
+                              selected: _groupSel == _manualGroupKey,
+                              onTap: () => setState(() {
+                                _groupSel = _manualGroupKey;
+                                _groupByCountry = false;
+                              }),
                             ),
-                            const SizedBox(width: 6),
-                            for (final sub in xray.subscriptions) ...[
-                              EmberChip(
-                                // Build 2170 (F3): a zero-config
-                                // group states WHY (never
-                                // updated / update failed) in
-                                // place of the bare 0.
-                                label:
-                                    '${sub.name} · ${subEmptyStateText2170(l, sub, (_bySubCache[sub.id] ?? const []).length) ?? latDigits((_bySubCache[sub.id] ?? const []).length)}',
-                                selected: _groupSel == _subGroupKey(sub),
-                                onTap: () => setState(() {
-                                  _groupSel = _subGroupKey(sub);
-                                  _groupByCountry = false;
-                                }),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            if (_looseCache.isNotEmpty)
-                              EmberChip(
-                                label: localizeEngineMessage(
-                                  AppLocalizations.of(context),
-                                  ('${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}'),
-                                ),
-                                selected: _groupSel == _manualGroupKey,
-                                onTap: () => setState(() {
-                                  _groupSel = _manualGroupKey;
-                                  _groupByCountry = false;
-                                }),
-                              ),
-                          ],
-                        ),
+                        ],
                       ),
                       // Build 2195 (analysis M4): each
                       // subscription's own Ping card, always
@@ -2141,54 +2148,57 @@ class _V2rayServersState extends State<_V2rayServers> {
                       const SizedBox(height: 8),
                       // The protocol chips, slimmed to one compact row so
                       // the config rows get the panel's height.
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            EmberChip(
-                              label: l.filterAll,
-                              selected: _filter == null,
-                              compact: true,
-                              onTap: () => setState(() => _filter = null),
-                            ),
-                            const SizedBox(width: 6),
-                            for (final proto in Protocol.values) ...[
-                              EmberChip(
-                                label: localizeEngineMessage(
-                                  AppLocalizations.of(context),
-                                  (proto.label),
-                                ),
-                                selected: _filter == proto,
-                                compact: true,
-                                onTap: () => setState(() => _filter = proto),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            // Build 2095 (V2Ray journey audit,
-                            // batch 8): group-by-country as a
-                            // visible toggle — it used to hide
-                            // inside the Sort menu, where a
-                            // toggle does not belong.
+                      // Build 2237 (owner 2026-12-24): chips
+                      // wrap instead of scrolling sideways —
+                      // the horizontal strip clipped the
+                      // right-hand chips with no affordance,
+                      // so labels read as cut off. Same chips,
+                      // same design; every label fully visible.
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          EmberChip(
+                            label: l.filterAll,
+                            selected: _filter == null,
+                            compact: true,
+                            onTap: () => setState(() => _filter = null),
+                          ),
+                          for (final proto in Protocol.values) ...[
                             EmberChip(
                               label: localizeEngineMessage(
                                 AppLocalizations.of(context),
-                                (AppLocalizations.of(context)
-                                    .emberServersByCountry),
+                                (proto.label),
                               ),
-                              selected: _groupByCountry,
+                              selected: _filter == proto,
                               compact: true,
-                              onTap: () => setState(() {
-                                _groupByCountry = !_groupByCountry;
-                                // Build 2165 (adversarial
-                                // review): same scope rule as
-                                // the Sort menu's toggle —
-                                // entering country mode
-                                // clears the group-chip scope.
-                                if (_groupByCountry) _groupSel = null;
-                              }),
+                              onTap: () => setState(() => _filter = proto),
                             ),
                           ],
-                        ),
+                          // Build 2095 (V2Ray journey audit,
+                          // batch 8): group-by-country as a
+                          // visible toggle — it used to hide
+                          // inside the Sort menu, where a
+                          // toggle does not belong.
+                          EmberChip(
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberServersByCountry),
+                            ),
+                            selected: _groupByCountry,
+                            compact: true,
+                            onTap: () => setState(() {
+                              _groupByCountry = !_groupByCountry;
+                              // Build 2165 (adversarial
+                              // review): same scope rule as
+                              // the Sort menu's toggle —
+                              // entering country mode
+                              // clears the group-chip scope.
+                              if (_groupByCountry) _groupSel = null;
+                            }),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 10),
                       if (xray.profiles.isEmpty)
@@ -2352,7 +2362,6 @@ class _V2rayServersState extends State<_V2rayServers> {
                                     fontSize: Ember.fontMicro,
                                     color: MapUi.dim,
                                   ),
-                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ],
@@ -2402,7 +2411,6 @@ class _V2rayServersState extends State<_V2rayServers> {
                                 fontSize: Ember.fontMicro,
                                 color: MapUi.dim,
                               ),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
@@ -2667,7 +2675,6 @@ class _GroupHeader extends StatelessWidget {
                   letterSpacing: 1.6,
                   color: MapUi.dim,
                 ),
-                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
@@ -2744,7 +2751,6 @@ class _StatusStrip extends StatelessWidget {
                 fontWeight: FontWeight.w600,
                 color: MapUi.text,
               ),
-              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
