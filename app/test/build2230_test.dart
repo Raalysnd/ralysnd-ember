@@ -71,7 +71,7 @@ void main() {
     });
 
     test('version is 2232', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2241'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2242'));
       expect(_src('lib/app_info.dart'), contains("defaultValue: '2241'"));
     });
   });

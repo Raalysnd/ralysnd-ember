@@ -227,7 +227,7 @@ void main() {
     });
 
     test('version pin 2229', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2241'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2242'));
     });
   });
 }

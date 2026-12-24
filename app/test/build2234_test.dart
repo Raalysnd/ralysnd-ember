@@ -23,7 +23,7 @@ Profile prof(Protocol p) => Profile(
 
 void main() {
   test('version pin 2234', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2241'));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2242'));
     expect(src('lib/app_info.dart'), contains("defaultValue: '2241'"));
   });
 

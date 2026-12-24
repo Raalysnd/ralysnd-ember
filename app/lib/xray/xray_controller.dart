@@ -580,6 +580,40 @@ bool adoptionProofDue({
   return true;
 }
 
+/// Build 2242 (owner report 2026-12-24, WG regression):
+/// whether a Concord-only profile may delay-test through a
+/// throwaway Xray core (2238 Sidecar-busy fix). WireGuard
+/// is EXCLUDED: a throwaway WG handshake to the same peer
+/// steals the peer's roaming endpoint from the live
+/// session (WG servers roam to the latest authenticated
+/// source), breaking the live tunnel until rekey — the
+/// pre-2238 refusal was the safe shape for WG. Pure.
+bool concordOnlyCoreTest({
+  required bool concordServedProfile,
+  required bool supportedByCore,
+  required bool servedBySidecar,
+  required bool shadowTlsServedProfile,
+  required bool protocolIsWireguard,
+}) =>
+    concordServedProfile &&
+    supportedByCore &&
+    !servedBySidecar &&
+    !shadowTlsServedProfile &&
+    !protocolIsWireguard;
+
+/// Build 2242: honest proof dialer label — a plain
+/// WireGuard session dials via the WG outbound, not
+/// generic 'xray' (owner report named dialer: xray for
+/// a WireGuard session, hiding the failing leg). Pure.
+String proofDialerKindFor({
+  required String sessionSidecarKind,
+  required bool protocolIsWireguard,
+}) => sessionSidecarKind == 'concord'
+    ? 'concord'
+    : protocolIsWireguard
+    ? 'wireguard'
+    : 'xray';
+
 /// Build 2209 (Concord default ON): the start-failure
 /// fallback's guard truth table, pure so it is
 /// unit-locked. True only when THIS connect attempt
@@ -1636,8 +1670,11 @@ class XrayController extends ChangeNotifier {
   /// Concord-dialed session and one on a plain Xray
   /// session are different defects, and the journal could
   /// not tell them apart.
-  String get _proofDialerKind =>
-      _sessionSidecarKind == 'concord' ? 'concord' : 'xray';
+  String get _proofDialerKind => proofDialerKindFor(
+    sessionSidecarKind: _sessionSidecarKind,
+    protocolIsWireguard:
+        _profileById(_connectedProfileId)?.protocol == Protocol.wireguard,
+  );
 
   @visibleForTesting
   void journalBlockedAlert(int sinceMs) {
@@ -10768,7 +10805,12 @@ class XrayController extends ChangeNotifier {
     // session the user ended.
     final proofGen = _tunnelGen;
     unawaited(
-      awaitXrayCarries(() {})
+      awaitXrayCarries(
+            () {},
+            windowMs: profile.protocol == Protocol.wireguard
+                ? 30000
+                : proofWindowMs,
+          )
           .then((carried) {
             // Build 2164 tail: this completion is
             // fire-and-forget and can land after disposal —
@@ -20671,6 +20713,7 @@ class XrayController extends ChangeNotifier {
   Future<bool> awaitXrayCarries(
     void Function() checkAlive, {
     bool freshProof = false,
+    int windowMs = proofWindowMs,
   }) async {
     // Build 2189: the journaled proof-failure stage belongs
     // to THIS proof run — clear any previous session's
@@ -20720,7 +20763,7 @@ class XrayController extends ChangeNotifier {
     // single fetch can consume the window and no attempt
     // starts past the deadline.
     final deadline = DateTime.now().add(
-      const Duration(milliseconds: proofWindowMs),
+      Duration(milliseconds: windowMs),
     );
     while (DateTime.now().isBefore(deadline)) {
       checkAlive();
@@ -20739,7 +20782,7 @@ class XrayController extends ChangeNotifier {
       // was the slow part, and the bridge fetch is the
       // verdict either way.
       final remainingMs = deadline.difference(DateTime.now()).inMilliseconds;
-      if (exitInfo != null || remainingMs <= proofWindowMs ~/ 2) {
+      if (exitInfo != null || remainingMs <= windowMs ~/ 2) {
         if (await _bridgeProofPass(
           checkAlive,
           budgetMs: proofAttemptBudgetMs(remainingMs: remainingMs),
@@ -23439,11 +23482,13 @@ class XrayController extends ChangeNotifier {
     // sidecar reason (TUIC/AnyTLS/Snell/Naive/Mieru,
     // hy2 mport/gecko, ShadowTLS fronting, Sudoku, SSH,
     // TrustTunnel) keep the sidecar test path.
-    final concordOnlyTest =
-        concordServed(p) &&
-        p.protocol.supportedByCore &&
-        !p.servedBySidecar &&
-        !shadowTlsServed(p);
+    final concordOnlyTest = concordOnlyCoreTest(
+      concordServedProfile: concordServed(p),
+      supportedByCore: p.protocol.supportedByCore,
+      servedBySidecar: p.servedBySidecar,
+      shadowTlsServedProfile: shadowTlsServed(p),
+      protocolIsWireguard: p.protocol == Protocol.wireguard,
+    );
     if (!servedViaSidecar(p) || concordOnlyTest) {
       // Build 2110 (fugui-hostname diagnosis C1): a test
       // config resolves the server name exactly as the
@@ -23867,10 +23912,13 @@ class XrayController extends ChangeNotifier {
         // one at a time.
         bool sidecarTested(Profile p) =>
             servedViaSidecar(p) &&
-            !(concordServed(p) &&
-                p.protocol.supportedByCore &&
-                !p.servedBySidecar &&
-                !shadowTlsServed(p));
+            !concordOnlyCoreTest(
+              concordServedProfile: concordServed(p),
+              supportedByCore: p.protocol.supportedByCore,
+              servedBySidecar: p.servedBySidecar,
+              shadowTlsServedProfile: shadowTlsServed(p),
+              protocolIsWireguard: p.protocol == Protocol.wireguard,
+            );
         final coreFeed = feed.where((p) => !sidecarTested(p)).toList();
         final sidecarFeed = feed.where(sidecarTested).toList();
         Future<void> runOne(Profile p) async {

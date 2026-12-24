@@ -641,7 +641,7 @@ void main() {
     expect(_src('app_info.dart'), contains("defaultValue: '2241'"));
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2241'),
+      contains('version: 2.2.0+2242'),
     );
   });
 }
