@@ -63,7 +63,7 @@ void main() {
   group('B-H5 native supervisor loops at 5 s (source pins)', () {
     test('Xray watchProcesses: 5 s loop, every probe per tick', () {
       final kt = _kt('XrayVpnService.kt');
-      expect(kt, contains('Thread.sleep(if (screenOn) 5000 else 60_000)'));
+      expect(kt, contains('Thread.sleep(if (screenOn) 5000 else 120_000)'));
       expect(kt, contains('tick++'));
       // No probe may still be gated on a 1 s tick modulus:
       // the loop is 5 s now, so each check runs once per tick.

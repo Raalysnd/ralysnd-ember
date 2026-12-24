@@ -224,7 +224,7 @@ void main() {
       expect(kt, isNot(contains('++tick % 5')));
       expect(kt, isNot(contains('tick % 6 == 0')));
       expect(kt, isNot(contains('tick % 5 == 0')));
-      expect(kt, contains('Thread.sleep(if (screenOn) 5000 else 60_000)'));
+      expect(kt, contains('Thread.sleep(if (screenOn) 5000 else 120_000)'));
     });
 
     test('Q-1: a port-free timeout FAILS instead of respawning anyway', () {
