@@ -17,7 +17,7 @@ String src(String rel) => File(rel).readAsStringSync();
 
 void main() {
   test('version pin 2233 (batch 1)', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2234'));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2235'));
   });
 
   group('#1 fail-closed retarget', () {
@@ -219,11 +219,11 @@ void main() {
     test('observatory probe interval is 120 s in both emitters', () {
       expect(
         src('lib/xray/config_builder.dart'),
-        contains("'probeInterval': '120s'"),
+        contains("'probeInterval': '180s'"),
       );
       expect(
         src('lib/xray/balancer_pool.dart'),
-        contains("'probeInterval': '120s'"),
+        contains("'probeInterval': '180s'"),
       );
     });
   });

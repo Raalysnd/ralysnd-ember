@@ -168,11 +168,11 @@ void main() {
     test('balancer observatory probes at 60 s in both emitters', () {
       expect(
         src('lib/xray/config_builder.dart'),
-        contains("'probeInterval': '120s'"),
+        contains("'probeInterval': '180s'"),
       );
       expect(
         src('lib/xray/balancer_pool.dart'),
-        contains("'probeInterval': '120s'"),
+        contains("'probeInterval': '180s'"),
       );
     });
   });

@@ -671,7 +671,7 @@ Map<String, dynamic> compileBalancerFragment(
     'observatory': {
       'subjectSelector': ['proxy-'],
       'probeURL': 'https://www.google.com/generate_204',
-      'probeInterval': '120s', // 2230 battery: was 60s (2209) — one HTTPS probe per member per interval; leastPing freshness halves again, radio wakeups halve
+      'probeInterval': '180s', // 2230 battery: was 60s (2209) — one HTTPS probe per member per interval; leastPing freshness halves again, radio wakeups halve
     },
     'outbounds': [
       ...outbounds,

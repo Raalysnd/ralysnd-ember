@@ -7066,8 +7066,10 @@ class XrayController extends ChangeNotifier {
             settings.pingSweepEnabled ||
             problemReportOn);
     if (wantHousekeeping && _housekeepingTimer2147 == null) {
+      // Build 2235 (battery): 5 -> 15 min; the work it
+      // gates (scheduled tests, ping sweep) is hourly-scale.
       _housekeepingTimer2147 = Timer.periodic(
-        const Duration(minutes: 5),
+        const Duration(minutes: 15),
         (_) => unawaited(_housekeepingTick2147()),
       );
     } else if (!wantHousekeeping && _housekeepingTimer2147 != null) {
@@ -13327,8 +13329,14 @@ class XrayController extends ChangeNotifier {
       _exitCheckedAt = DateTime.now();
       return;
     }
+    // Build 2235 (battery): the exit re-check fetches
+    // through the tunnel — every minute was a radio
+    // wakeup for a change that matters on a 5-minute
+    // scale. Backgrounded, it does not fetch at all; the
+    // foreground return re-checks.
+    if (!_foreground) return;
     if (DateTime.now().difference(_exitCheckedAt) <
-        const Duration(seconds: 60)) {
+        const Duration(seconds: 300)) {
       return;
     }
     _exitCheckedAt = DateTime.now();

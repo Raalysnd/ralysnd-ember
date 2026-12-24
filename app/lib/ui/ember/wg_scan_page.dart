@@ -58,6 +58,9 @@ class _WgScanPageState extends State<WgScanPage> {
   int _total = 0;
   List<WgScanResult>? _results;
   String? _error;
+  // Build 2235 (#12): packet-size discovery state.
+  bool _discovering = false;
+  PacketSizeResult? _packetResult;
 
   XrayController get xray => widget.xray;
   Profile get profile => widget.profile;
@@ -110,7 +113,10 @@ class _WgScanPageState extends State<WgScanPage> {
     // meant to measure around.
     if (_scanning || _connecting || _sessionBusy) return;
     final gen = ++_scanGen;
-    final scanner = WgEndpointScanner();
+    // Build 2235 (#11): gate on = 6 ports, 3 probes per
+    // endpoint, loss-ranked; off = today's scan exactly.
+    final multiPort = xray.settings.multiPortLossScan;
+    final scanner = WgEndpointScanner(probesPerEndpoint: multiPort ? 3 : 1);
     setState(() {
       _scanner = scanner;
       _scanning = true;
@@ -120,7 +126,7 @@ class _WgScanPageState extends State<WgScanPage> {
       _total = 0;
     });
     try {
-      final candidates = warpScanCandidates(profile);
+      final candidates = warpScanCandidates(profile, multiPort: multiPort);
       setState(() => _total = candidates.length);
       final results = await scanner.scan(
         profile,
@@ -193,6 +199,25 @@ class _WgScanPageState extends State<WgScanPage> {
           ),
         ),
       );
+    }
+  }
+
+  Future<void> _discoverPacketSizes() async {
+    if (_discovering || _scanning || _sessionBusy) return;
+    setState(() {
+      _discovering = true;
+      _packetResult = null;
+    });
+    try {
+      final result = await discoverPacketSizes();
+      if (!mounted) return;
+      setState(() {
+        _packetResult = result;
+        _discovering = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _discovering = false);
     }
   }
 
@@ -316,6 +341,46 @@ class _WgScanPageState extends State<WgScanPage> {
                   ],
                 ],
               ),
+              if (xray.settings.packetSizeDiscovery) ...[
+                const SizedBox(height: 10),
+                EmberButton(
+                  label: _discovering
+                      ? AppLocalizations.of(context).ember2235Discovering
+                      : AppLocalizations.of(context).ember2235Discover,
+                  icon: Icons.straighten_rounded,
+                  onTap: _discovering || _scanning
+                      ? null
+                      : _discoverPacketSizes,
+                ),
+                if (_packetResult != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    AppLocalizations.of(context).ember2235PacketResult(
+                      latDigits(_packetResult!.largestAnswered).toString(),
+                      latDigits(_packetResult!.suggestedMtu).toString(),
+                      _packetResult!.dropped.isEmpty
+                          ? '-'
+                          : _packetResult!.dropped.join(', '),
+                    ),
+                    style: Ember.caption,
+                  ),
+                  if (_packetResult!.suggestedMtu > 0) ...[
+                    const SizedBox(height: 8),
+                    EmberButton(
+                      label: AppLocalizations.of(context).ember2235ApplyMtu(
+                        latDigits(_packetResult!.suggestedMtu).toString(),
+                      ),
+                      icon: Icons.check_rounded,
+                      onTap: () async {
+                        final updated = profile.copy()
+                          ..mtu = _packetResult!.suggestedMtu;
+                        await xray.updateProfile(updated);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                  ],
+                ],
+              ],
               if (_scanning) ...[
                 const SizedBox(height: 10),
                 Text(
@@ -384,9 +449,17 @@ class _WgScanPageState extends State<WgScanPage> {
                             localizeEngineMessage(
                               AppLocalizations.of(context),
                               (AppLocalizations.of(context)
-                                  .emberWgScanPageHandshakeMs(
-                                    (latDigits(r.handshakeMs)).toString(),
-                                  )),
+                                      .emberWgScanPageHandshakeMs(
+                                        (latDigits(r.handshakeMs)).toString(),
+                                      ) +
+                                  (r.attempts > 1
+                                      ? ' · ' +
+                                            AppLocalizations.of(context)
+                                                .ember2235Loss(
+                                                  latDigits(r.lossPercent)
+                                                      .toString(),
+                                                )
+                                      : '')),
                             ),
                             style: Ember.caption,
                           ),

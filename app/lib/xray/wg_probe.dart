@@ -30,6 +30,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -41,8 +42,14 @@ import 'xray_models.dart';
 // ---------------------------------------------------------------- Blake2s
 
 const _blake2sIv = [
-  0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
-  0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19,
+  0x6A09E667,
+  0xBB67AE85,
+  0x3C6EF372,
+  0xA54FF53A,
+  0x510E527F,
+  0x9B05688C,
+  0x1F83D9AB,
+  0x5BE0CD19,
 ];
 
 const _blake2sSigma = [
@@ -395,7 +402,9 @@ AwgDslPacket buildAwgDslPacket(
         if (n == null || n < 0 || n > 1000) {
           throw FormatException('<r> needs a size up to 1000', dsl);
         }
-        out.add(Uint8List.fromList(List.generate(n, (_) => random.nextInt(256))));
+        out.add(
+          Uint8List.fromList(List.generate(n, (_) => random.nextInt(256))),
+        );
       case 't':
         if (param.isNotEmpty) {
           throw FormatException('<t> takes no parameter', dsl);
@@ -434,12 +443,12 @@ List<AwgDslPacket> awgPrePackets(Profile p, {required Random random}) {
   var counter = 0;
   final specials = [p.awgI1, p.awgI2, p.awgI3, p.awgI4, p.awgI5];
   final controlled = [p.awgJ1, p.awgJ2, p.awgJ3];
-  final source = specials.any((v) => v.isNotEmpty)
-      ? specials
-      : controlled;
+  final source = specials.any((v) => v.isNotEmpty) ? specials : controlled;
   for (final dsl in source) {
     if (dsl.isEmpty) continue;
-    out.add(buildAwgDslPacket(dsl, random: random, counter: counter++, now: now));
+    out.add(
+      buildAwgDslPacket(dsl, random: random, counter: counter++, now: now),
+    );
   }
   final jc = int.tryParse(p.awgJc) ?? 0;
   final jmin = int.tryParse(p.awgJmin) ?? 0;
@@ -503,7 +512,10 @@ WgInitiation buildWgInitiation(Profile profile, {Random? random}) {
   final staticPublic = x25519Public(privateKey);
 
   var chainKey = _wgHash(utf8.encode('Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s'));
-  var hash = _wgHash([...chainKey, ...utf8.encode('WireGuard v1 zx2c4 Jason@zx2c4.com')]);
+  var hash = _wgHash([
+    ...chainKey,
+    ...utf8.encode('WireGuard v1 zx2c4 Jason@zx2c4.com'),
+  ]);
   hash = _wgHash([...hash, ...peerPublic]);
 
   final ephemeralPrivate = Uint8List.fromList(
@@ -565,11 +577,11 @@ WgInitiation buildWgInitiation(Profile profile, {Random? random}) {
   final s1 = int.tryParse(profile.awgS1) ?? 0;
   final datagram = s1 > 0
       ? (BytesBuilder()
-            ..add(
-              Uint8List.fromList(List.generate(s1, (_) => rnd.nextInt(256))),
-            )
-            ..add(packet))
-          .toBytes()
+              ..add(
+                Uint8List.fromList(List.generate(s1, (_) => rnd.nextInt(256))),
+              )
+              ..add(packet))
+            .toBytes()
       : packet;
   return WgInitiation(
     prePackets: awgPrePackets(profile, random: rnd),
@@ -623,10 +635,11 @@ Future<int?> verifyWgResponseOffUi(
   Profile profile,
   WgInitiation initiation,
   List<int> datagram,
-) => compute(
-  (args) => verifyWgResponse(args.$1, args.$2, args.$3),
-  (profile, initiation, datagram),
-);
+) => compute((args) => verifyWgResponse(args.$1, args.$2, args.$3), (
+  profile,
+  initiation,
+  datagram,
+));
 
 /// [initiation]: strips the profile's S2 junk prefix,
 /// checks the type (2, or the profile's H2 magic), the
@@ -681,10 +694,7 @@ int? verifyWgResponse(
       ? Uint8List(32)
       : _decodeKey(profile.preSharedKey);
   kdf = _kdfStep(chainKey, psk, 3);
-  hash = _wgHash([
-    ...hash,
-    ...Uint8List.sublistView(kdf, 32, 64),
-  ]);
+  hash = _wgHash([...hash, ...Uint8List.sublistView(kdf, 32, 64)]);
   final opened = _aeadOpen(
     Uint8List.sublistView(kdf, 64, 96),
     _zeroNonce(),
@@ -703,17 +713,32 @@ class WgScanResult {
     required this.address,
     required this.port,
     required this.handshakeMs,
+    this.attempts = 1,
+    this.answered = 1,
   });
 
   final String address;
   final int port;
 
   /// The measured handshake round-trip: initiation send →
-  /// verified response receipt, in milliseconds.
+  /// verified response receipt, in milliseconds. With the
+  /// build-2235 loss scan this is the best of [attempts].
   final int handshakeMs;
+
+  /// Build 2235 (#11): probes sent / verified answers.
+  final int attempts;
+  final int answered;
+
+  /// Packet loss across the probes, percent.
+  int get lossPercent =>
+      attempts <= 0 ? 100 : ((attempts - answered) * 100 / attempts).round();
 
   String get endpoint => '$address:$port';
 }
+
+/// Build 2235 (#11): the extra WARP ports the multi-port
+/// scan crosses (MiliConfig shape) beside the standard two.
+const warpMultiScanPorts = <int>[2408, 500, 1701, 4500, 4443, 8443];
 
 /// The candidate endpoints for a WARP scan: Cloudflare's
 /// published WARP ranges, SAMPLED in a bounded, documented
@@ -725,7 +750,10 @@ class WgScanResult {
 /// A scan stays minutes-bounded even when every probe
 /// times out, and the sampling is named in the UI copy
 /// rather than dressed up as a full-range sweep.
-List<(String, int)> warpScanCandidates(Profile profile) {
+List<(String, int)> warpScanCandidates(
+  Profile profile, {
+  bool multiPort = false,
+}) {
   const ranges = [
     ('188.114.96.0', 22, 24),
     ('162.159.192.0', 24, 8),
@@ -739,7 +767,7 @@ List<(String, int)> warpScanCandidates(Profile profile) {
     ('8.39.214.0', 24, 8),
     ('8.47.69.0', 24, 8),
   ];
-  const ports = [2408, 500];
+  final ports = multiPort ? warpMultiScanPorts : const [2408, 500];
   final seen = <String>{};
   final out = <(String, int)>[];
   void add(String ip, int port) {
@@ -751,7 +779,8 @@ List<(String, int)> warpScanCandidates(Profile profile) {
   }
   for (final (base, prefix, samples) in ranges) {
     final parts = base.split('.').map(int.parse).toList();
-    final baseInt = (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
+    final baseInt =
+        (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
     final size = 1 << (32 - prefix);
     final stride = size ~/ samples;
     for (var i = 0; i < samples; i++) {
@@ -776,8 +805,13 @@ List<WgScanResult> sortScanResults(Iterable<WgScanResult> results) {
       byEndpoint[r.endpoint] = r;
     }
   }
-  return byEndpoint.values.toList()
-    ..sort((a, b) => a.handshakeMs.compareTo(b.handshakeMs));
+  return byEndpoint.values.toList()..sort((a, b) {
+    // Build 2235 (#11): loss first, latency second — a
+    // fast endpoint that drops a third of its handshakes
+    // is worse than a slower lossless one.
+    final byLoss = a.lossPercent.compareTo(b.lossPercent);
+    return byLoss != 0 ? byLoss : a.handshakeMs.compareTo(b.handshakeMs);
+  });
 }
 
 /// Runs handshake probes with bounded concurrency. One
@@ -787,10 +821,15 @@ class WgEndpointScanner {
   WgEndpointScanner({
     this.concurrency = 24,
     this.timeout = const Duration(milliseconds: 1500),
+    this.probesPerEndpoint = 1,
   });
 
   final int concurrency;
   final Duration timeout;
+
+  /// Build 2235 (#11): repeated probes per endpoint for
+  /// the loss measurement (1 = today's single probe).
+  final int probesPerEndpoint;
 
   bool _cancelled = false;
 
@@ -821,17 +860,46 @@ class WgEndpointScanner {
         final i = next++;
         if (i >= candidates.length) return;
         final (ip, port) = candidates[i];
-        final r = await _probeOne(profile, ip, port);
+        final r = await _probeWithLoss(profile, ip, port);
         done++;
         onProgress?.call(done, candidates.length);
         if (r != null) results.add(r);
       }
     }
 
-    await Future.wait([
-      for (var i = 0; i < concurrency; i++) worker(),
-    ]);
+    await Future.wait([for (var i = 0; i < concurrency; i++) worker()]);
     return sortScanResults(results);
+  }
+
+  /// Build 2235 (#11): [probesPerEndpoint] verified
+  /// handshakes against one endpoint; the result carries
+  /// attempts/answered and the best round-trip. An endpoint
+  /// answering none is absent, exactly as a single probe.
+  Future<WgScanResult?> _probeWithLoss(
+    Profile profile,
+    String ip,
+    int port,
+  ) async {
+    if (probesPerEndpoint <= 1) return _probeOne(profile, ip, port);
+    var answered = 0;
+    int? bestMs;
+    for (var i = 0; i < probesPerEndpoint && !_cancelled; i++) {
+      final r = await _probeOne(profile, ip, port);
+      if (r != null) {
+        answered++;
+        if (bestMs == null || r.handshakeMs < bestMs) {
+          bestMs = r.handshakeMs;
+        }
+      }
+    }
+    if (answered == 0 || bestMs == null) return null;
+    return WgScanResult(
+      address: ip,
+      port: port,
+      handshakeMs: bestMs,
+      attempts: probesPerEndpoint,
+      answered: answered,
+    );
   }
 
   Future<WgScanResult?> _probeOne(Profile profile, String ip, int port) async {
@@ -898,4 +966,110 @@ class WgEndpointScanner {
       socket?.close();
     }
   }
+}
+
+/// Build 2235 (#12, tsubasa packet-size drop-range
+/// discovery): padded STUN Binding requests of increasing
+/// datagram size; a verified Binding success response
+/// proves the path carried that size. The largest answered
+/// size bounds the drop range from below and suggests an
+/// MTU (payload + 28 bytes IP/UDP, capped at 1500). This
+/// measures the path to the STUN server, stated in the UI;
+/// it runs only on the owner's tap with the gate on.
+const packetSizeProbeSizes = <int>[512, 768, 1024, 1200, 1280, 1400, 1472];
+
+/// One padded STUN Binding request of exactly [size] bytes
+/// (header + PADDING attribute, RFC 5780 §7.2 shape:
+/// type 0x0026, length padded to a multiple of 4).
+Uint8List buildPaddedStunRequest(int size, List<int> transactionId) {
+  final out = Uint8List(size);
+  final bd = ByteData.sublistView(out);
+  bd.setUint16(0, 0x0001); // Binding request
+  bd.setUint16(2, size - 20); // message length
+  bd.setUint32(4, 0x2112A442); // magic cookie
+  out.setRange(8, 20, transactionId.take(12));
+  if (size >= 24) {
+    bd.setUint16(20, 0x0026); // PADDING
+    bd.setUint16(22, size - 24);
+  }
+  return out;
+}
+
+/// True when [datagram] is a STUN Binding success response
+/// echoing [transactionId].
+bool isStunBindingSuccess(List<int> datagram, List<int> transactionId) {
+  if (datagram.length < 20) return false;
+  final bd = ByteData.sublistView(Uint8List.fromList(datagram));
+  if (bd.getUint16(0) != 0x0101) return false;
+  if (bd.getUint32(4) != 0x2112A442) return false;
+  for (var i = 0; i < 12; i++) {
+    if (datagram[8 + i] != transactionId[i]) return false;
+  }
+  return true;
+}
+
+/// The MTU suggested by the largest answered payload size.
+int suggestedMtuForPayload(int largestAnswered) {
+  final mtu = largestAnswered + 28;
+  return mtu > 1500 ? 1500 : mtu;
+}
+
+class PacketSizeResult {
+  const PacketSizeResult({required this.answered, required this.dropped});
+  final List<int> answered;
+  final List<int> dropped;
+  int get largestAnswered => answered.isEmpty ? 0 : answered.last;
+  int get suggestedMtu =>
+      largestAnswered == 0 ? 0 : suggestedMtuForPayload(largestAnswered);
+}
+
+/// Runs the discovery against [host]:[port] (a STUN
+/// server). Each size is probed twice; one verified answer
+/// counts as carried.
+Future<PacketSizeResult> discoverPacketSizes({
+  String host = 'stun.l.google.com',
+  int port = 19302,
+  Duration timeout = const Duration(milliseconds: 1500),
+}) async {
+  final answered = <int>[];
+  final dropped = <int>[];
+  final addresses = await InternetAddress.lookup(host);
+  if (addresses.isEmpty) {
+    return const PacketSizeResult(answered: [], dropped: packetSizeProbeSizes);
+  }
+  final target = addresses.first;
+  final random = Random.secure();
+  for (final size in packetSizeProbeSizes) {
+    var carried = false;
+    for (var attempt = 0; attempt < 2 && !carried; attempt++) {
+      RawDatagramSocket? socket;
+      try {
+        final tid = List<int>.generate(12, (_) => random.nextInt(256));
+        socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+        final completer = Completer<bool>();
+        final sub = socket.listen((event) {
+          if (event == RawSocketEvent.read) {
+            final dg = socket?.receive();
+            if (dg != null &&
+                isStunBindingSuccess(dg.data, tid) &&
+                !completer.isCompleted) {
+              completer.complete(true);
+            }
+          }
+        });
+        socket.send(buildPaddedStunRequest(size, tid), target, port);
+        carried = await completer.future.timeout(
+          timeout,
+          onTimeout: () => false,
+        );
+        await sub.cancel();
+      } catch (_) {
+        carried = false;
+      } finally {
+        socket?.close();
+      }
+    }
+    (carried ? answered : dropped).add(size);
+  }
+  return PacketSizeResult(answered: answered, dropped: dropped);
 }

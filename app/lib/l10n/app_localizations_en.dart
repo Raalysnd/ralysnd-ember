@@ -10336,6 +10336,44 @@ class AppLocalizationsEn extends AppLocalizations {
       'Subscription refresh replaces the live session exits without dropping the tunnel';
 
   @override
+  String get ember2235PanelTitle => 'New features (2235)';
+
+  @override
+  String get ember2235MultiPort => 'Multi-port loss scanner';
+
+  @override
+  String get ember2235MultiPortSub =>
+      'WARP scan crosses 6 ports and ranks by packet loss, not latency alone';
+
+  @override
+  String get ember2235PacketSize => 'Packet-size discovery';
+
+  @override
+  String get ember2235PacketSizeSub =>
+      'Find the largest datagram the path carries and the MTU it suggests';
+
+  @override
+  String ember2235Loss(Object percent) {
+    return 'loss $percent%';
+  }
+
+  @override
+  String get ember2235Discover => 'Discover packet sizes';
+
+  @override
+  String get ember2235Discovering => 'Probing packet sizes...';
+
+  @override
+  String ember2235PacketResult(Object dropped, Object largest, Object mtu) {
+    return 'Largest carried $largest bytes; suggested MTU $mtu. Dropped: $dropped';
+  }
+
+  @override
+  String ember2235ApplyMtu(Object mtu) {
+    return 'Apply MTU $mtu';
+  }
+
+  @override
   String get ember2196ImportQuarantine => 'Quarantine unsupported import items';
 
   @override

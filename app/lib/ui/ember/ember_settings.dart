@@ -256,6 +256,8 @@ class EmberSettings extends StatelessWidget {
           _Features2233Panel(xray: xray),
           const SizedBox(height: 14),
           _Features2234Panel(xray: xray),
+          const SizedBox(height: 14),
+          _Features2235Panel(xray: xray),
         ],
         const SizedBox(height: 14),
         // Build 2065: the automation surface — the cross-engine
@@ -7423,6 +7425,66 @@ class _Features2234PanelState extends State<_Features2234Panel> {
           l.ember2234HotSwapSub,
           s.hotSwapOutbounds,
           (v) => s.hotSwapOutbounds = v,
+        ),
+      ],
+    );
+  }
+}
+
+/// Build 2235 panel: owner-picked features #11/#12 —
+/// each gate DEFAULT OFF, wired to real behaviour.
+class _Features2235Panel extends StatefulWidget {
+  const _Features2235Panel({required this.xray});
+  final XrayController xray;
+  @override
+  State<_Features2235Panel> createState() => _Features2235PanelState();
+}
+
+class _Features2235PanelState extends State<_Features2235Panel> {
+  XraySettings get s => widget.xray.settings;
+
+  Future<void> _save() async {
+    await widget.xray.save();
+    widget.xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  MapSettingRow _toggle(
+    String label,
+    String subtitle,
+    bool value,
+    void Function(bool) apply,
+  ) {
+    return MapSettingRow(
+      label: label,
+      subtitle: subtitle,
+      trailing: MapToggle(
+        value: value,
+        onChanged: (v) async {
+          apply(v);
+          await _save();
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return MapSettingsPanel(
+      title: l.ember2235PanelTitle,
+      children: [
+        _toggle(
+          l.ember2235MultiPort,
+          l.ember2235MultiPortSub,
+          s.multiPortLossScan,
+          (v) => s.multiPortLossScan = v,
+        ),
+        _toggle(
+          l.ember2235PacketSize,
+          l.ember2235PacketSizeSub,
+          s.packetSizeDiscovery,
+          (v) => s.packetSizeDiscovery = v,
         ),
       ],
     );

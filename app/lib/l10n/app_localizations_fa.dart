@@ -10319,6 +10319,44 @@ class AppLocalizationsFa extends AppLocalizations {
       'رفرش اشتراک خروجی‌های نشست زنده را بدون قطع تونل عوض می‌کند';
 
   @override
+  String get ember2235PanelTitle => 'قابلیت‌های جدید (2235)';
+
+  @override
+  String get ember2235MultiPort => 'اسکنر چندپورتی با سنجش اتلاف';
+
+  @override
+  String get ember2235MultiPortSub =>
+      'اسکن WARP شش پورت را می‌پیماید و بر اساس اتلاف پکت رتبه می‌دهد، نه فقط تأخیر';
+
+  @override
+  String get ember2235PacketSize => 'کشف اندازه پکت';
+
+  @override
+  String get ember2235PacketSizeSub =>
+      'بزرگ‌ترین دیتاگرامی که مسیر عبور می‌دهد و MTU پیشنهادی آن';
+
+  @override
+  String ember2235Loss(Object percent) {
+    return 'اتلاف $percent٪';
+  }
+
+  @override
+  String get ember2235Discover => 'کشف اندازه پکت‌ها';
+
+  @override
+  String get ember2235Discovering => 'در حال پروب اندازه پکت‌ها...';
+
+  @override
+  String ember2235PacketResult(Object dropped, Object largest, Object mtu) {
+    return 'بزرگ‌ترین اندازه عبوری $largest بایت؛ MTU پیشنهادی $mtu. افتاده: $dropped';
+  }
+
+  @override
+  String ember2235ApplyMtu(Object mtu) {
+    return 'اعمال MTU $mtu';
+  }
+
+  @override
   String get ember2196ImportQuarantine => 'قرنطینهٔ موارد پشتیبانی‌نشدهٔ ورودی';
 
   @override

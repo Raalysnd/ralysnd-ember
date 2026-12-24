@@ -300,8 +300,8 @@ void main() {
   test('pubspec is 2.2.0+2220 (bumped by 2219)', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2234'),
+      contains('version: 2.2.0+2235'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2234'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2235'"));
   });
 }

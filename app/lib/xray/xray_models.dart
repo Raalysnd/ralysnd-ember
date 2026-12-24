@@ -4057,6 +4057,18 @@ class XraySettings {
   /// untouched). Default OFF.
   bool hotSwapOutbounds = false;
 
+  /// Build 2235 (#11, MiliConfig): WARP endpoint scan crosses
+  /// more ports and probes each endpoint repeatedly,
+  /// filtering by packet loss, not latency alone.
+  /// Default OFF (today's 2-port single probe).
+  bool multiPortLossScan = false;
+
+  /// Build 2235 (#12, tsubasa): packet-size drop-range
+  /// discovery on the WARP scan page — padded handshakes
+  /// find the largest datagram the path carries.
+  /// Default OFF.
+  bool packetSizeDiscovery = false;
+
   /// Feature #21b: set once the two built-in default
   /// subscriptions have been seeded (they stay removable
   /// like any other subscription afterwards).
@@ -4282,6 +4294,8 @@ class XraySettings {
     'bridgeProofFallback': bridgeProofFallback,
     'perNodeEngineBridging': perNodeEngineBridging,
     'hotSwapOutbounds': hotSwapOutbounds,
+    'multiPortLossScan': multiPortLossScan,
+    'packetSizeDiscovery': packetSizeDiscovery,
     'pingSweepFailStrikes': pingSweepFailStrikes,
     'defaultSubsSeeded2147': defaultSubsSeeded2147,
     'sweepMissByProfile': sweepMissByProfile,
@@ -5019,10 +5033,16 @@ class XraySettings {
       'perNodeEngineBridging',
       s.perNodeEngineBridging,
     );
-    s.hotSwapOutbounds = _storedBool(
+    s.hotSwapOutbounds = _storedBool(j, 'hotSwapOutbounds', s.hotSwapOutbounds);
+    s.multiPortLossScan = _storedBool(
       j,
-      'hotSwapOutbounds',
-      s.hotSwapOutbounds,
+      'multiPortLossScan',
+      s.multiPortLossScan,
+    );
+    s.packetSizeDiscovery = _storedBool(
+      j,
+      'packetSizeDiscovery',
+      s.packetSizeDiscovery,
     );
     s.pingSweepFailStrikes = _storedInt(
       j,

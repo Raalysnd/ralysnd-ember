@@ -17089,6 +17089,66 @@ abstract class AppLocalizations {
   /// **'Subscription refresh replaces the live session exits without dropping the tunnel'**
   String get ember2234HotSwapSub;
 
+  /// No description provided for @ember2235PanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New features (2235)'**
+  String get ember2235PanelTitle;
+
+  /// No description provided for @ember2235MultiPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-port loss scanner'**
+  String get ember2235MultiPort;
+
+  /// No description provided for @ember2235MultiPortSub.
+  ///
+  /// In en, this message translates to:
+  /// **'WARP scan crosses 6 ports and ranks by packet loss, not latency alone'**
+  String get ember2235MultiPortSub;
+
+  /// No description provided for @ember2235PacketSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Packet-size discovery'**
+  String get ember2235PacketSize;
+
+  /// No description provided for @ember2235PacketSizeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Find the largest datagram the path carries and the MTU it suggests'**
+  String get ember2235PacketSizeSub;
+
+  /// No description provided for @ember2235Loss.
+  ///
+  /// In en, this message translates to:
+  /// **'loss {percent}%'**
+  String ember2235Loss(Object percent);
+
+  /// No description provided for @ember2235Discover.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover packet sizes'**
+  String get ember2235Discover;
+
+  /// No description provided for @ember2235Discovering.
+  ///
+  /// In en, this message translates to:
+  /// **'Probing packet sizes...'**
+  String get ember2235Discovering;
+
+  /// No description provided for @ember2235PacketResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest carried {largest} bytes; suggested MTU {mtu}. Dropped: {dropped}'**
+  String ember2235PacketResult(Object dropped, Object largest, Object mtu);
+
+  /// No description provided for @ember2235ApplyMtu.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply MTU {mtu}'**
+  String ember2235ApplyMtu(Object mtu);
+
   /// No description provided for @ember2196ImportQuarantine.
   ///
   /// In en, this message translates to:
