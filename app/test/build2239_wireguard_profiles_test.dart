@@ -182,7 +182,12 @@ void main() {
 
     testWidgets('cards show status, ping, stats and actions', (tester) async {
       wt.stillMotion(tester);
-      tester.view.physicalSize = const Size(1220, 2712);
+      // Phone width, tall viewport: all three cards must be
+      // built (the list is lazy) even under CI's fallback
+      // font metrics, which make the cards taller than the
+      // real-font local render — at 2712 the third card
+      // never built on CI and its Not connected was absent.
+      tester.view.physicalSize = const Size(1220, 6000);
       tester.view.devicePixelRatio = 2.75;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_page(_sampleXray()));

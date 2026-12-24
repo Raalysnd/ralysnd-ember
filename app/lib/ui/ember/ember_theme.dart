@@ -140,6 +140,15 @@ abstract final class Ember {
   static const double fontLockTitle = 34;
   static const double fontRowName = 14.5;
   static const double fontRowMeta = 10;
+  // Build 2239 (owner-approved WireGuard profiles sample):
+  // the sample's measured steps, named so the V-06 pin
+  // holds — fontWgTitle the page title, fontWgStat the
+  // DOWNLOAD/UPLOAD/TOTAL figures and fontWgButton the
+  // full-width Connect/Disconnect label. Values unchanged
+  // from the approved sample.
+  static const double fontWgTitle = 24;
+  static const double fontWgStat = 20;
+  static const double fontWgButton = 16;
 
   /// The samples' hero word (Connected / Disconnected / page
   /// titles): very large, light, tight.

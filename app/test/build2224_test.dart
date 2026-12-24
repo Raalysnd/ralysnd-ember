@@ -333,9 +333,14 @@ void main() {
       final theme = _src('ui/ember/ember_theme.dart');
       expect(theme, contains('if (onTap == null || !enabled)'));
       expect(_src('ui/ember/pairing.dart'), contains('enabled: _page > 0'));
+      // PIN UPDATED by build 2239: the WireGuard card's
+      // Connect/Disconnect is the approved sample's
+      // full-width button, not an EmberChip — disabled
+      // while connecting via a null onTap (Semantics
+      // enabled derives from it, label reads Working).
       expect(
         _src('ui/ember/wireguard_pages.dart'),
-        contains('enabled: !xray.connecting'),
+        contains('onTap: xray.connecting ? null : onConnect'),
       );
       expect(
         _src('ui/ember/aether_pages.dart'),

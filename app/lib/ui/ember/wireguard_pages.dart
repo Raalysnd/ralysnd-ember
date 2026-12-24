@@ -1457,7 +1457,7 @@ class WireGuardServersView extends StatelessWidget {
                         .emberWireguardPagesWireguardConfigurations),
                   ),
                   style: const TextStyle(
-                    fontSize: 24,
+                    fontSize: Ember.fontWgTitle,
                     fontWeight: FontWeight.w800,
                     color: MapUi.text,
                     height: 1.2,
@@ -1687,7 +1687,7 @@ class _WgProfileRow extends StatelessWidget {
                             )
                           : localizeEngineMessage(l, l.emberWireguardPagesPing),
                       style: TextStyle(
-                        fontSize: 17,
+                        fontSize: Ember.fontHeadline,
                         fontWeight: FontWeight.w800,
                         height: 1.2,
                         color: testing
@@ -2023,7 +2023,7 @@ class _WgStatColumn extends StatelessWidget {
           child: Text(
             value,
             style: TextStyle(
-              fontSize: 20,
+              fontSize: Ember.fontWgStat,
               fontWeight: FontWeight.w800,
               color: color,
               height: 1.2,
@@ -2078,7 +2078,7 @@ class _WgConnectButton extends StatelessWidget {
               label,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: Ember.fontWgButton,
                 fontWeight: FontWeight.w800,
                 height: 1.2,
                 color: !enabled

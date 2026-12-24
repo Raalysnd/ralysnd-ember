@@ -753,9 +753,22 @@ void main() {
     });
 
     test('B5 WG/Qeli ping busy guard, testDelay reentry', () {
+      // PIN UPDATED by build 2239: the WireGuard ping is
+      // the plain coloured number (no chip) — busy test
+      // still disables via a null onTap + Semantics
+      // enabled: !testing, where testing is
+      // xray.isTesting(p.id).
       expect(
         _src('ui/ember/wireguard_pages.dart'),
-        contains('enabled: !xray.isTesting(p.id)'),
+        contains('final testing = xray.isTesting(p.id);'),
+      );
+      expect(
+        _src('ui/ember/wireguard_pages.dart'),
+        contains('enabled: !testing'),
+      );
+      expect(
+        _src('ui/ember/wireguard_pages.dart'),
+        contains('onTap: testing ? null : () => xray.testDelay(p)'),
       );
       expect(
         _src('ui/ember/qeli_pages.dart'),
