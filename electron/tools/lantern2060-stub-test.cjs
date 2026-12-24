@@ -2276,7 +2276,7 @@ function partC() {
    * pinned file touched. */
   const v2059 = {
     'electron/host/lantern-manager.js': '089c57b7ea38a28cbc647ef7c300a068bd6974970da908f9dafba712216022e8',
-    'electron/tools/lantern2050-stub-test.cjs': '50603a1ea8dcb852806d8d90fa5eca8a7474947ccae4cdfa0c7a0a78e970e416',
+    'electron/tools/lantern2050-stub-test.cjs': '60370e52ca96be54bd9dfc50bccbb2d898f74f2a0de27f1efc7c2295b5bf7cb3',
     'electron/tools/repair2057-lantern-stub-test.cjs': 'fde2c96ceb35d7174582938b02ad0f3ced540131fb37de6c1f0513add51b00f2',
     'electron/tools/harness2050-lantern-leg.cjs': 'b26fcc483658a1852995191c094fca6edb360d4d1db6e4e4b1c3969702034b39',
   };
