@@ -3565,8 +3565,8 @@ void main() {
       expect(_treeCount(dartTree, "'app/android'"), 29); // +1 Qeli; +1 Zurvan
       expect(
         _treeRegexCount(dartTree, r'\binvokeMethod\b'),
-        129,
-      ); // +setBatteryReportEnabled (2205); +2 Qeli (2209); +3 Zurvan (2228);
+        130,
+      ); // PIN UPDATED 2233: +ownApkPath; +setBatteryReportEnabled (2205); +2 Qeli (2209); +3 Zurvan (2228);
       // +copySensitive (2215, sensitive clipboard)
     });
   });
@@ -3813,8 +3813,8 @@ void main() {
       // +_stateStrict invokeMapMethod(method) helper.
       // 2209: +5 Qeli platform invokes (2 invokeMethod
       // + 3 invokeMapMethod, plain literal names).
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 191); // +copySensitive (2215), +secretList (2216), +5 Zurvan platform invokes (2228)
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 129); // +copySensitive (2215); +3 Zurvan (2228)
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 192); // +copySensitive (2215), +secretList (2216), +5 Zurvan platform invokes (2228), +ownApkPath (2233 batch-1)
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 130); // +copySensitive (2215); +3 Zurvan (2228); +ownApkPath (2233)
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 4); // +secretList (2216)
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -4441,13 +4441,13 @@ void main() {
       // 2215: +1 copySensitive plain-literal invoke.
       // 2216: +1 secretList plain-literal invoke.
       // 2228: +5 Zurvan plain-literal invokes.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 191);
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 192); // PIN UPDATED 2233: +ownApkPath invoke
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        190, // +copySensitive (2215), +secretList (2216), +5 Zurvan (2228)
+        191, // +copySensitive (2215), +secretList (2216), +5 Zurvan (2228), +ownApkPath (2233)
       );
       expect(
         _treeRegexCount(
@@ -4977,7 +4977,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        190, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; _stateStrict(method) is the one non-literal
+        191, // 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5344,7 +5344,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        190, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; _stateStrict(method) is the one non-literal
+        191, // 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(

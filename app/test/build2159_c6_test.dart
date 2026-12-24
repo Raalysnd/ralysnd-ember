@@ -168,7 +168,7 @@ void main() {
       final observatory = frag['observatory'] as Map;
       expect(observatory['subjectSelector'], ['proxy-']);
       expect(observatory['probeURL'], 'https://www.google.com/generate_204');
-      expect(observatory['probeInterval'], '120s'); // 2230 battery
+      expect(observatory['probeInterval'], '180s'); // PIN UPDATED 2235 battery pass: 120s->180s
       final routing = frag['routing'] as Map;
       final balancers = routing['balancers'] as List;
       expect(balancers.single['tag'], 'proxy-balancer');
