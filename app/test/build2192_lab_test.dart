@@ -164,7 +164,7 @@ void main() {
 
   group('Build 2192 — source locks', () {
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2239'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2240'));
     });
 
     test('Lab phase never opens or borrows the TUN', () {
