@@ -6246,7 +6246,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get emberWireguardPagesThatFileIsToo =>
-      'That file is too large to import (256 KB max)';
+      'That file is too large to import (4 MB max)';
 
   @override
   String get emberWireguardPagesThatTextIsNot =>

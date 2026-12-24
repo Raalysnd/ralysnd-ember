@@ -4320,7 +4320,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// (build 2157, feature pick 1): the payload form imports
   /// directly; the official import-profile form downloads
   /// its profile first (https only, the file intake's
-  /// 256 KB cap). Either way the profile lands through the
+  /// 4 MB cap). Either way the profile lands through the
   /// same import path as a picked file, on the OpenVPN
   /// list, with the same plain failure sentences.
   Future<void> _importOvpnLink(String link) async {

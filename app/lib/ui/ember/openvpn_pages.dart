@@ -1127,7 +1127,7 @@ String ovpnImportErrorText(StateError e, [AppLocalizations? l]) {
 String ovpnIntakeErrorText(String error, [AppLocalizations? l]) {
   if (error == 'file-too-large') {
     return l?.emberWireguardPagesThatFileIsToo ??
-        'That file is too large to import (256 KB max)';
+        'That file is too large to import (4 MB max)';
   }
   return l?.emberWireguardPagesCouldNotReadThat ?? 'Could not read that file';
 }
@@ -1180,7 +1180,7 @@ Future<void> importOpenVpnText(
 /// The .ovpn FILE import (build 2050, audit F-H15): the
 /// picker call is wrapped — a platform failure is a named
 /// message now, not an uncaught exception — and an oversize
-/// file (the native reader's 256 KB cap) says so instead of
+/// file (the native reader's 4 MB cap) says so instead of
 /// reading as a cancelled pick.
 Future<void> importOpenVpnFile(
   BuildContext context,

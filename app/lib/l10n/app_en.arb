@@ -3593,7 +3593,7 @@
   "emberWireguardPagesSelectAWireguardConfig": "Select a WireGuard config first, then scan for its fastest endpoint.",
   "emberWireguardPagesSessionsForwardThroughThis": "Sessions forward through this server.",
   "emberWireguardPagesThatFileIsNot": "That file is not a valid WireGuard config",
-  "emberWireguardPagesThatFileIsToo": "That file is too large to import (256 KB max)",
+  "emberWireguardPagesThatFileIsToo": "That file is too large to import (4 MB max)",
   "emberWireguardPagesThatTextIsNot": "That text is not a WireGuard config — no [Interface] section",
   "emberWireguardPagesTheUrlMustStart": "The URL must start with ws:// or wss:// — nothing was saved.",
   "emberWireguardPagesTheUrlMustStart2": "The URL must start with ws:// or wss://.",

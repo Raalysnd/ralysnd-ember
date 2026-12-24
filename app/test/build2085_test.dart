@@ -72,7 +72,7 @@ void main() {
     test('the intake errors render as the picker sentences', () {
       expect(
         ovpnIntakeErrorText('file-too-large'),
-        'That file is too large to import (256 KB max)',
+        'That file is too large to import (4 MB max)',
       );
       expect(ovpnIntakeErrorText('unreadable'), 'Could not read that file');
       expect(
@@ -128,7 +128,7 @@ void main() {
       expect(kt, contains('Intent.ACTION_SEND'));
       expect(kt, contains('Intent.EXTRA_STREAM'));
       expect(kt, contains('Intent.EXTRA_TEXT'));
-      // The intake reuses the picker's reader (256 KB cap),
+      // The intake reuses the picker's reader (4 MB cap),
       // and forwards the same {name, content} shape.
       expect(kt, contains('readPickedProfile(uri)'));
       expect(kt, contains('invokeMethod("openOvpnFile"'));

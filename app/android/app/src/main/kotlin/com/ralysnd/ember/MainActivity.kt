@@ -4325,7 +4325,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** The intent intake's read: the picker's reader (256 KB
+    /** The intent intake's read: the picker's reader (4 MB
      *  cap, {name, content}), with its named failures mapped
      *  to the {error} shape Dart renders in plain language. */
     private fun readOvpnIntentFile(uri: Uri): Map<String, String> {
@@ -4341,7 +4341,7 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Reads a picked text profile file (.ovpn / .conf): {name,
-     * content}, capped at 256 KB — past the cap it throws
+     * content}, capped at 4 MB (build 2241: embedded-cert .ovpn files exceed 256 KB) — past the cap it throws
      * IllegalStateException("file-too-large") so the caller can
      * say so, instead of returning a null that reads as a
      * cancelled pick (build 2050).
@@ -4365,7 +4365,7 @@ class MainActivity : FlutterActivity() {
                 // Build 2050: oversize is a named failure, not
                 // the silent null it was (indistinguishable from
                 // a cancelled pick — audit F-H15).
-                if (buffer.size() > 256 * 1024) {
+                if (buffer.size() > 4 * 1024 * 1024) {
                     throw IllegalStateException("file-too-large")
                 }
             }

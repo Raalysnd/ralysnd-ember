@@ -1782,7 +1782,7 @@
   "emberWireguardPagesSelectAWireguardConfig": "ابتدا یک پیکربندی WireGuard انتخاب کنید، سپس برای سریع‌ترین نقطهٔ پایانی‌اش اسکن کنید.",
   "emberWireguardPagesSessionsForwardThroughThis": "نشست‌ها از طریق این سرور فوروارد می‌شوند.",
   "emberWireguardPagesThatFileIsNot": "آن فایل یک پیکربندی معتبر WireGuard نیست",
-  "emberWireguardPagesThatFileIsToo": "آن فایل برای واردات خیلی بزرگ است (حداکثر 256 KB)",
+  "emberWireguardPagesThatFileIsToo": "آن فایل برای واردات خیلی بزرگ است (حداکثر 4 MB)",
   "emberWireguardPagesThatTextIsNot": "آن متن یک پیکربندی WireGuard نیست — بخش [Interface] ندارد",
   "emberWireguardPagesTheUrlMustStart": "URL باید با ws:// یا wss:// شروع شود — چیزی ذخیره نشد.",
   "emberWireguardPagesTheUrlMustStart2": "URL باید با ws:// یا wss:// شروع شود.",

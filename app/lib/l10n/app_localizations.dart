@@ -10519,7 +10519,7 @@ abstract class AppLocalizations {
   /// No description provided for @emberWireguardPagesThatFileIsToo.
   ///
   /// In en, this message translates to:
-  /// **'That file is too large to import (256 KB max)'**
+  /// **'That file is too large to import (4 MB max)'**
   String get emberWireguardPagesThatFileIsToo;
 
   /// No description provided for @emberWireguardPagesThatTextIsNot.
