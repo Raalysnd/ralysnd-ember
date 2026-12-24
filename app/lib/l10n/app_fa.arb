@@ -1017,6 +1017,8 @@
   "emberSettingsSniSpoofingSingBox": "جعل SNI (موتور sing-box)",
   "emberSettingsSniffHttp": "اسنیف HTTP",
   "emberSettingsSniffQuic": "اسنیف QUIC",
+  "emberSettingsSniffRouteOnly": "اسنیف فقط برای روتینگ (باتری)",
+  "emberSettingsSniffRouteOnlySub": "روتینگ دامنه‌ای اسم اسنیف‌شده را می‌بیند ولی دایل با IP اصلی می‌رود و هر فلو دوباره resolve نمی‌شود؛ پیش‌فرض خاموش",
   "emberSettingsSniffTls": "اسنیف TLS",
   "emberSettingsSniffGuard": "محافظ شنود",
   "emberSettingsSniffGuardCaption": "اولین بستهٔ دست‌دهی TLS و QUIC را از رله‌هایی که با SNI هدایت می‌کنند پنهان می‌کند و برای هر مسیر یاد می‌گیرد کدام رله به آن نیاز دارد؛ پیش‌فرض خاموش است",

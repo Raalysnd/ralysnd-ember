@@ -5881,6 +5881,18 @@ abstract class AppLocalizations {
   /// **'Sniff QUIC'**
   String get emberSettingsSniffQuic;
 
+  /// No description provided for @emberSettingsSniffRouteOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Sniff for routing only (battery)'**
+  String get emberSettingsSniffRouteOnly;
+
+  /// No description provided for @emberSettingsSniffRouteOnlySub.
+  ///
+  /// In en, this message translates to:
+  /// **'Domain routing still sees the sniffed name, but dialing keeps the original IP instead of re-resolving every flow; off by default'**
+  String get emberSettingsSniffRouteOnlySub;
+
   /// No description provided for @emberSettingsSniffTls.
   ///
   /// In en, this message translates to:

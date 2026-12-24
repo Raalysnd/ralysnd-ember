@@ -3373,6 +3373,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get emberSettingsSniffQuic => 'Sniff QUIC';
 
   @override
+  String get emberSettingsSniffRouteOnly => 'Sniff for routing only (battery)';
+
+  @override
+  String get emberSettingsSniffRouteOnlySub =>
+      'Domain routing still sees the sniffed name, but dialing keeps the original IP instead of re-resolving every flow; off by default';
+
+  @override
   String get emberSettingsSniffTls => 'Sniff TLS';
 
   @override

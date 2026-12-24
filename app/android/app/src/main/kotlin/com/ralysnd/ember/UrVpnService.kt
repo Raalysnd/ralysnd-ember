@@ -1630,7 +1630,8 @@ class UrVpnService : VpnService() {
         private const val NOTIFICATION_ID = 6
         private const val TAG = "UrVpnService"
         private const val STATUS_POLL_MS = 3_500L
-        private const val STATUS_POLL_SCREEN_OFF_MS = 30_000L
+        // Build 2236 (battery): 30 s -> 60 s screen-off (see Lantern).
+        private const val STATUS_POLL_SCREEN_OFF_MS = 60_000L
 
         /** The official client's per-device memory target
          *  (build 2158, glue-delta item 2): 64 MiB. */

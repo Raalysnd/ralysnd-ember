@@ -363,7 +363,12 @@ class EmberBackground extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      MapBackdropVisual(banded: banded, bandShort: bandShort),
+      // Build 2236 (UI smoothness): the static backdrop gets
+      // its own layer, as in the shell — scrolling content
+      // above it no longer re-rasters the dot raster.
+      RepaintBoundary(
+        child: MapBackdropVisual(banded: banded, bandShort: bandShort),
+      ),
       child,
     ],
   );

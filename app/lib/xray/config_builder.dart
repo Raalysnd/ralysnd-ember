@@ -2276,7 +2276,9 @@ List<Map<String, dynamic>> _inbounds(XraySettings s) {
         if (s.fakeDns) 'fakedns',
       ],
       'metadataOnly': false,
-      'routeOnly': false,
+      // Build 2236: owner A/B toggle, default OFF =
+      // v2rayNG shape; never with fakeDns.
+      'routeOnly': s.sniffRouteOnly && !s.fakeDns,
     },
     'settings': {
       'auth': authReady ? 'password' : 'noauth',
@@ -2315,7 +2317,9 @@ List<Map<String, dynamic>> _inbounds(XraySettings s) {
             if (s.fakeDns) 'fakedns',
           ],
           'metadataOnly': false,
-          'routeOnly': false,
+          // Build 2236: owner A/B toggle, default OFF =
+          // v2rayNG shape; never with fakeDns.
+          'routeOnly': s.sniffRouteOnly && !s.fakeDns,
         },
         'settings': {
           'auth': authReady ? 'password' : 'noauth',

@@ -3361,6 +3361,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberSettingsSniffQuic => 'اسنیف QUIC';
 
   @override
+  String get emberSettingsSniffRouteOnly => 'اسنیف فقط برای روتینگ (باتری)';
+
+  @override
+  String get emberSettingsSniffRouteOnlySub =>
+      'روتینگ دامنه‌ای اسم اسنیف‌شده را می‌بیند ولی دایل با IP اصلی می‌رود و هر فلو دوباره resolve نمی‌شود؛ پیش‌فرض خاموش';
+
+  @override
   String get emberSettingsSniffTls => 'اسنیف TLS';
 
   @override

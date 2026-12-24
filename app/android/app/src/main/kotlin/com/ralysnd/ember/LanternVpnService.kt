@@ -1772,7 +1772,9 @@ class LanternVpnService : VpnService() {
         private const val TAG = "LanternVpnService"
         private const val MTU = 1500
         private const val STATUS_POLL_MS = 3_500L
-        private const val STATUS_POLL_SCREEN_OFF_MS = 30_000L
+        // Build 2236 (battery): 30 s -> 60 s screen-off; death
+        // detection (2 misses) can take up to ~120 s screen-off.
+        private const val STATUS_POLL_SCREEN_OFF_MS = 60_000L
         private const val PRIVATE_EVENT_WAIT_MS = 20_000L
         private const val PROOF_WINDOW_MS = 20_000L
         // Build 2209 (battery): exit-identity re-read

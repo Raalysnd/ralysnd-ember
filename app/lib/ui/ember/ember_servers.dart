@@ -158,6 +158,20 @@ class _MozillaServersState extends State<_MozillaServers> {
   // and the slower answer won.
   bool _picking = false;
   String _query = '';
+  // Build 2236 (UI smoothness): debounce search rebuilds.
+  Timer? _searchDebounce;
+  void _onSearch(String v) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 120), () {
+      if (mounted) setState(() => _query = v);
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
 
   // Build 2074 (audit item 17): a failed load is its own
   // state (with Retry), not "no servers found".
@@ -397,7 +411,7 @@ class _MozillaServersState extends State<_MozillaServers> {
                     ),
                     const SizedBox(height: 12),
                     TextField(
-                      onChanged: (v) => setState(() => _query = v),
+                      onChanged: _onSearch,
                       style: Ember.body,
                       decoration: emberField(
                         context,
@@ -552,6 +566,7 @@ class _MozillaServersState extends State<_MozillaServers> {
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, i) => _LocationRow(
+                    key: ValueKey('loc-${shown[i].code}'),
                     location: shown[i],
                     selected:
                         selection == shown[i].code ||
@@ -561,6 +576,10 @@ class _MozillaServersState extends State<_MozillaServers> {
                     stale: _pingsStale,
                   ),
                   childCount: shown.length,
+                  // Build 2236 (UI smoothness): rows are
+                  // stateless; keep-alives only pinned
+                  // offscreen elements during scroll.
+                  addAutomaticKeepAlives: false,
                 ),
               ),
             ),
@@ -645,6 +664,7 @@ class _SubRow extends StatelessWidget {
 
 class _LocationRow extends StatelessWidget {
   const _LocationRow({
+    super.key,
     required this.location,
     required this.selected,
     required this.onTap,
@@ -826,6 +846,16 @@ class _V2rayServers extends StatefulWidget {
 
 class _V2rayServersState extends State<_V2rayServers> {
   String _query = '';
+  // Build 2236 (UI smoothness): debounce search rebuilds —
+  // every keystroke re-derived the flat item list.
+  Timer? _searchDebounce;
+  void _onSearch(String v) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 120), () {
+      if (mounted) setState(() => _query = v);
+    });
+  }
+
   Protocol? _filter;
 
   /// Build 2205 (scan 26): the controller's grouped
@@ -1025,6 +1055,7 @@ class _V2rayServersState extends State<_V2rayServers> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -1945,7 +1976,7 @@ class _V2rayServersState extends State<_V2rayServers> {
                       const SizedBox(height: 10),
                       TextField(
                         controller: _searchController,
-                        onChanged: (v) => setState(() => _query = v),
+                        onChanged: _onSearch,
                         style: Ember.body,
                         // Build 2144 (reskin): the search is
                         // the sample's single hairline
@@ -2398,6 +2429,7 @@ class _V2rayServersState extends State<_V2rayServers> {
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
                     (context, i) => _ServersItemWidget(
+                      key: ValueKey('srv-item-$i-${items[i].runtimeType}'),
                       item: items[i],
                       index: i,
                       xray: xray,
@@ -2415,6 +2447,7 @@ class _V2rayServersState extends State<_V2rayServers> {
                       },
                     ),
                     childCount: items.length,
+                    addAutomaticKeepAlives: false,
                   ),
                 ),
               )
@@ -2724,6 +2757,7 @@ class _StatusStrip extends StatelessWidget {
 /// builds the widget for one _ServersItem at [index].
 class _ServersItemWidget extends StatelessWidget {
   const _ServersItemWidget({
+    super.key,
     required this.item,
     required this.index,
     required this.xray,

@@ -2438,7 +2438,8 @@ class XrayVpnService : VpnService() {
                 val screenOn =
                     getSystemService(PowerManager::class.java)
                         ?.isInteractive ?: true
-                Thread.sleep(if (screenOn) 5000 else 60_000)
+                // Build 2236 (battery): screen-off watch 60 s -> 120 s.
+                Thread.sleep(if (screenOn) 5000 else 120_000)
             } catch (e: InterruptedException) {
                 return
             }

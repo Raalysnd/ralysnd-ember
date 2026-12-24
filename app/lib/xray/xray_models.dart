@@ -2909,6 +2909,15 @@ class XraySettings {
   bool sniffTls = true;
   bool sniffQuic = false;
 
+  /// Build 2236 (battery, owner A/B toggle, default OFF):
+  /// routeOnly sniffing — domain routing still sees the
+  /// sniffed name, but the dial keeps the original IP, so
+  /// the core does not re-resolve through in-tunnel DoH on
+  /// every flow. OFF = v2rayNG shape, byte-identical.
+  /// Not applied while fakeDns is on (fake IPs must be
+  /// overridden to dial at all).
+  bool sniffRouteOnly = false;
+
   /// Block QUIC (build 2108, feature-watch 2026-11-18,
   /// DPIMech 0.3.0): when on, the tunnel config's routing
   /// rules send UDP port 443 to the blackhole outbound, so
@@ -4308,6 +4317,7 @@ class XraySettings {
     'sniffHttp': sniffHttp,
     'sniffTls': sniffTls,
     'sniffQuic': sniffQuic,
+    'sniffRouteOnly': sniffRouteOnly,
     'blockQuic': blockQuic,
     'shadowTlsFronting': shadowTlsFronting,
     'geckoPacketSizes': geckoPacketSizes,
@@ -4547,6 +4557,7 @@ class XraySettings {
     s.sniffHttp = _storedBool(j, 'sniffHttp', s.sniffHttp);
     s.sniffTls = _storedBool(j, 'sniffTls', s.sniffTls);
     s.sniffQuic = _storedBool(j, 'sniffQuic', s.sniffQuic);
+    s.sniffRouteOnly = _storedBool(j, 'sniffRouteOnly', s.sniffRouteOnly);
     // Build 2108: plain stored read, default OFF — a
     // pre-2108 store carries no such key and keeps QUIC
     // unblocked, exactly as before.

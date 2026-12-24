@@ -2732,6 +2732,22 @@ class _XraySection extends StatelessWidget {
                         },
                 ),
               ),
+              // Build 2236 (battery A/B, default OFF):
+              // routeOnly sniffing.
+              MapSettingRow(
+                label: AppLocalizations.of(context).emberSettingsSniffRouteOnly,
+                subtitle: AppLocalizations.of(context)
+                    .emberSettingsSniffRouteOnlySub,
+                trailing: MapToggle(
+                  value: s.sniffRouteOnly,
+                  onChanged: !s.sniffing
+                      ? null
+                      : (v) async {
+                          s.sniffRouteOnly = v;
+                          await _saveSection();
+                        },
+                ),
+              ),
               // Build 2108 (Block QUIC toggle, feature-watch
               // 2026-11-18): a routing rule, not a sniffing
               // knob — it is NOT gated on [s.sniffing], and it

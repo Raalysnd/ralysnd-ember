@@ -109,11 +109,11 @@ void main() {
       );
       expect(
         xrayStatsQueryPeriod(foreground: true),
-        const Duration(seconds: 60),
+        const Duration(seconds: 120),
       );
       expect(
         xrayStatsQueryPeriod(foreground: false),
-        const Duration(seconds: 300),
+        const Duration(seconds: 600),
       );
       expect(xrayReproofPeriod(foreground: true), const Duration(minutes: 10));
       expect(xrayReproofPeriod(foreground: false), const Duration(minutes: 30));

@@ -318,7 +318,11 @@ class ZurvanVpnService : VpnService() {
                 // A torn read keeps the last counters.
             }
             try {
-                Thread.sleep(2_000)
+                // Build 2236 (battery): counters nobody reads
+                // screen-off stretch 2 s -> 10 s.
+                val screenOn = (getSystemService(POWER_SERVICE)
+                    as? android.os.PowerManager)?.isInteractive ?: true
+                Thread.sleep(if (screenOn) 2_000 else 10_000)
             } catch (_: InterruptedException) {
                 return
             }

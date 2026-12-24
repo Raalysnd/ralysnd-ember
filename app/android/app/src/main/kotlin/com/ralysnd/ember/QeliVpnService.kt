@@ -261,13 +261,20 @@ class QeliVpnService : VpnService() {
                 val event = c.pollEvent()
                 if (event == null) {
                     Thread.sleep(idleMs)
-                    idleMs = (idleMs * 2).coerceAtMost(250)
+                    // Build 2236 (battery): idle cap 250 ms
+                    // screen-on, 1 s screen-off.
+                    val screenOn = (getSystemService(POWER_SERVICE)
+                        as? android.os.PowerManager)?.isInteractive ?: true
+                    idleMs = (idleMs * 2).coerceAtMost(if (screenOn) 250 else 1_000)
                 } else {
                     idleMs = 20
                     handleEvent(gen, c, event)
                 }
                 val now = System.currentTimeMillis()
-                if (now - lastStatsMs >= 2_000) {
+                // Build 2236 (battery): stats 2 s screen-on, 10 s off.
+                val statsPeriodMs = if ((getSystemService(POWER_SERVICE)
+                        as? android.os.PowerManager)?.isInteractive ?: true) 2_000 else 10_000
+                if (now - lastStatsMs >= statsPeriodMs) {
                     lastStatsMs = now
                     runCatching {
                         val s = c.stats()

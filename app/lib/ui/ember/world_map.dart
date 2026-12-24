@@ -24,7 +24,6 @@ import 'world_map_data.dart';
 bool _samePins(Set<String> a, Set<String> b) =>
     a.length == b.length && a.containsAll(b);
 
-
 /// The Map Control view transform: the SAME equirectangular cover
 /// projection the baked backdrop asset
 /// (assets/backdrop/map_backdrop_home.webp — the one asset every
@@ -127,7 +126,10 @@ class MapActorsPainter extends CustomPainter {
   /// Build 2092 (item 33): laid-out badge painters cached by
   /// (text, screen width) — the bucketed pulse repaint laid
   /// out two fresh TextPainters on every tick.
-  final Map<String, TextPainter> _badgeCache = {};
+  // Build 2236 (UI smoothness): static — the painter is
+  // recreated on poll rebuilds, so an instance cache was
+  // cold exactly when the pulse repainted. Bounded below.
+  static final Map<String, TextPainter> _badgeCache = {};
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -177,8 +179,7 @@ class MapActorsPainter extends CustomPainter {
             canvas.drawCircle(
               pos,
               px(5),
-              Paint()
-                ..color = const Color(0xFFFFA24D).withValues(alpha: 0.30),
+              Paint()..color = const Color(0xFFFFA24D).withValues(alpha: 0.30),
             );
             canvas.drawCircle(
               pos,
@@ -280,7 +281,11 @@ class MapActorsPainter extends CustomPainter {
           ..strokeWidth = px(2.0)
           ..color = Ember.orange,
       );
-      canvas.drawCircle(home, px(2.4), Paint()..color = const Color(0xFFFFD9A0));
+      canvas.drawCircle(
+        home,
+        px(2.4),
+        Paint()..color = const Color(0xFFFFD9A0),
+      );
       if (homeLabel.isNotEmpty) {
         _badge(
           canvas,
@@ -504,4 +509,3 @@ class MapActorsPainter extends CustomPainter {
       old.filament != filament ||
       old.homeLabel != homeLabel;
 }
-

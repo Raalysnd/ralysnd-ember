@@ -47,8 +47,11 @@ Duration corePollPeriod({required bool foreground, required bool active}) {
 /// The minimum interval between Xray traffic-stats queries
 /// (build 2196, battery). Each query spawns a native stats
 /// process and, when it consumes deltas, fsyncs the stats
-/// sidecar. Foreground keeps the build-2123 12 s sub-cadence;
-/// backgrounded it stretches to 120 s (the 30 s session poll
+/// sidecar. Build 2236 (battery): foreground 120 s,
+/// backgrounded 600 s — each query spawns a native stats
+/// process; counters are cumulative/lossless and the
+/// session-end flush persists the tail, so only accounting
+/// granularity coarsens (the 30 s session poll
 /// tick itself is unchanged — drop detection and the
 /// watchdogs keep their heartbeat). Lossless either way: the
 /// core's counters are cumulative and are never reset on
@@ -57,7 +60,7 @@ Duration corePollPeriod({required bool foreground, required bool active}) {
 /// next read, and session-end / backgrounding flushes still
 /// persist whatever is pending.
 Duration xrayStatsQueryPeriod({required bool foreground}) =>
-    foreground ? const Duration(seconds: 60) : const Duration(seconds: 300);
+    foreground ? const Duration(seconds: 120) : const Duration(seconds: 600);
 
 /// The minimum interval between Aether data-plane trace
 /// probes (build 2196, battery). Foreground keeps the

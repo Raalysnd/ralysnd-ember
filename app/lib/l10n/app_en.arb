@@ -1876,6 +1876,8 @@
   "emberSettingsSniSpoofingSingBox": "SNI spoofing (sing-box engine)",
   "emberSettingsSniffHttp": "Sniff HTTP",
   "emberSettingsSniffQuic": "Sniff QUIC",
+  "emberSettingsSniffRouteOnly": "Sniff for routing only (battery)",
+  "emberSettingsSniffRouteOnlySub": "Domain routing still sees the sniffed name, but dialing keeps the original IP instead of re-resolving every flow; off by default",
   "emberSettingsSniffTls": "Sniff TLS",
   "emberSettingsSniffGuard": "Sniff guard",
   "emberSettingsSniffGuardCaption": "Hide the first TLS and QUIC handshake packet from relays that redirect by SNI, learning per path which relays need it; off by default",
