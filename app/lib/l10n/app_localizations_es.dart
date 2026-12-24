@@ -10311,6 +10311,37 @@ class AppLocalizationsEs extends AppLocalizations {
       'Remember the fingerprint that carried traffic per profile; cycle on failure';
 
   @override
+  String get ember2234PanelTitle => 'New features (2234)';
+
+  @override
+  String get ember2234StallProbe => 'Stall-triggered switch';
+
+  @override
+  String get ember2234StallProbeSub =>
+      'Probe through the tunnel every minute; two failures test the group and switch';
+
+  @override
+  String get ember2234BridgeFallback => 'Bridge traffic-proof fallback';
+
+  @override
+  String get ember2234BridgeFallbackSub =>
+      'Connected but no traffic: try the next bridge transport automatically';
+
+  @override
+  String get ember2234PerNode => 'Per-node engine bridging';
+
+  @override
+  String get ember2234PerNodeSub =>
+      'Sing-box-only nodes in a balancer group are bridged in automatically';
+
+  @override
+  String get ember2234HotSwap => 'Hot-swap outbounds';
+
+  @override
+  String get ember2234HotSwapSub =>
+      'Subscription refresh replaces the live session exits without dropping the tunnel';
+
+  @override
   String get ember2196ImportQuarantine => 'Quarantine unsupported import items';
 
   @override

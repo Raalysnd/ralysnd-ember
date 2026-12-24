@@ -2992,6 +2992,10 @@ String buildBalancerTunnelConfig(
   // byte-identical to 2182's.
   bool smartIranEnabled = false,
   bool smartIranGeoFiles = false,
+  // Build 2234 (#9): loopback SOCKS port of the bridged
+  // sing-box sidecar carrying the group's sing-box-only
+  // nodes; 0 = no bridge (byte-identical).
+  int bridgeSocksPort = 0,
 }) {
   final outbounds = <Map<String, dynamic>>[];
   for (var i = 0; i < members.length; i++) {
@@ -3009,6 +3013,13 @@ String buildBalancerTunnelConfig(
     _stampServerNameResolve(o, m, serverHostPins);
     o['tag'] = 'proxy-$i';
     outbounds.add(o);
+  }
+  // Build 2234 (#9): the bridged sidecar joins the balancer
+  // as one more member; its urltest group picks the node.
+  if (bridgeSocksPort > 0) {
+    outbounds.add(
+      sidecarProxyOutbound(bridgeSocksPort, s)..['tag'] = 'proxy-bridge',
+    );
   }
   if (outbounds.length < 2) {
     throw StateError('balancer needs at least two servable members');

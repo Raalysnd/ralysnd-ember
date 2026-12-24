@@ -31,6 +31,7 @@ import 'dnstt_args.dart';
 import 'features_2196.dart';
 import 'features_2230.dart';
 import 'features_2233.dart';
+import 'features_2234.dart';
 import 'dnstt_platform.dart';
 import 'olcrtc_args.dart';
 import 'olcrtc_platform.dart';
@@ -4240,6 +4241,13 @@ class XrayController extends ChangeNotifier {
   // per session start, latched like the Concord fallback.
   int _zeroRttRetryForSinceMs = 0;
   int _fingerprintCycleForSinceMs = 0;
+  // Build 2234: stall-probe cadence/failures, bridge
+  // fallback step + one-shot hop override.
+  int _stallProbeLastMs = 0;
+  int _stallProbeFails = 0;
+  bool _stallProbeBusy = false;
+  String _bridgeFallbackHopOnce = '';
+  int _bridgeFallbackForSinceMs = 0;
   bool _statsBusy = false;
 
   bool isTesting(String id) => _testing.contains(id);
@@ -8709,6 +8717,9 @@ class XrayController extends ChangeNotifier {
     }
     await _save();
     notifyListeners();
+    // Build 2234 (#10): hot-swap the live session's
+    // outbounds from the refreshed set, TUN untouched.
+    unawaited(_maybeHotSwapOutbounds(sub));
     // Build 2093: a refresh can rename, drop or re-id profiles.
     unawaited(syncLauncherShortcuts());
     // Build 2183 (feature #7): the pipeline runs after the
@@ -10788,6 +10799,7 @@ class XrayController extends ChangeNotifier {
               _maybeConcordProofFallback(profile, sinceMs, proofGen: proofGen);
               _maybeZeroRttRetry(profile, sinceMs, proofGen: proofGen);
               _maybeFingerprintCycle(profile, sinceMs, proofGen: proofGen);
+              _maybeBridgeProofFallback(profile, sinceMs, proofGen: proofGen);
             }
           })
           .catchError((Object e) {
@@ -11892,6 +11904,8 @@ class XrayController extends ChangeNotifier {
       // tick — gated separately from the watchdog, it MOVES
       // the session instead of only changing its shape.
       unawaited(_stallFailoverTick(sample));
+      // Build 2234 (#5): active stall probe, own gate.
+      unawaited(_stallProbeTick(sample));
       // Build 2147 (features #1/#13): session-scoped upkeep —
       // the fetch proxy directives follow the session, and
       // the exit monitor re-checks the exit on its cadence.
@@ -21058,6 +21072,229 @@ class XrayController extends ChangeNotifier {
     }());
   }
 
+  /// Build 2234 (#5, Kova): active stall probe. Every
+  /// minute (foreground, proven session) a small probe
+  /// rides the tunnel; two consecutive failures latency-
+  /// test the fallback group and switch to the best
+  /// answering member. Gate off: never probes (no battery
+  /// cost). A probe success resets the failure count.
+  Future<void> _stallProbeTick(XrayState sample) async {
+    if (!settings.stallProbeSwitch || _stallProbeBusy) return;
+    if (_dpiLabRunning || connecting || _switchBusy) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (!stallProbeDue(
+      gateOn: true,
+      running: sample.running,
+      foreground: _foreground,
+      proven: _proofVerifiedSinceMs == sample.sinceMs && sample.sinceMs != 0,
+      nowMs: nowMs,
+      lastProbeMs: _stallProbeLastMs,
+    )) {
+      return;
+    }
+    _stallProbeLastMs = nowMs;
+    _stallProbeBusy = true;
+    try {
+      final ms = await XrayPlatform.tunnelCheck(
+        settings.socksPort,
+        socksUser: _socksUser,
+        socksPass: _socksPass,
+      );
+      if (!state.running) return;
+      if (ms >= 0) {
+        _stallProbeFails = 0;
+        return;
+      }
+      _stallProbeFails++;
+      diagnostics.add(
+        'stall',
+        'Stall probe failed ($_stallProbeFails/'
+            '$stallProbeFailLimit) — the tunnel is up but '
+            'not answering.',
+        ok: false,
+      );
+      if (_stallProbeFails < stallProbeFailLimit) return;
+      _stallProbeFails = 0;
+      final current = sessionProfile;
+      if (current == null) return;
+      Profile? best;
+      var bestMs = 1 << 30;
+      for (final m in fallbackGroupMembers(
+        current,
+      ).where((m) => m.id != current.id && !m.quarantined).take(8)) {
+        final d = await testDelay(m);
+        if (d >= 0 && d < bestMs) {
+          best = m;
+          bestMs = d;
+        }
+        if (!state.running || connecting) return;
+      }
+      if (best == null) {
+        diagnostics.add(
+          'stall',
+          'Stall probe: no group member answered — '
+              'staying on ${current.name}.',
+          ok: false,
+        );
+        return;
+      }
+      diagnostics.add(
+        'stall',
+        'Stall-triggered switch: moving to ${best.name} '
+            '($bestMs ms).',
+        ok: true,
+      );
+      await switchServer(best, automatic: true);
+    } finally {
+      _stallProbeBusy = false;
+    }
+  }
+
+  /// Build 2234 (#6, NymVPN): the session connected but
+  /// carried no traffic — try the next bridge transport
+  /// (proven ciadpi strategies in order) instead of giving
+  /// up. Each proof failure advances one step; exhaustion
+  /// leaves the session up unproven, as today. Gate off:
+  /// never runs. The 0-RTT/fingerprint retries own their
+  /// failures first.
+  void _maybeBridgeProofFallback(
+    Profile profile,
+    int sinceMs, {
+    required int proofGen,
+  }) {
+    if (!settings.bridgeProofFallback) return;
+    if (_bridgeFallbackForSinceMs == sinceMs) return;
+    if (!_proofFallbackGateOpen(sinceMs, proofGen)) return;
+    if (settings.vlessZeroRttRetry &&
+        vlessEncryptionIsZeroRtt(profile.vlessEncryption)) {
+      return;
+    }
+    final next = nextBridgeTransport(_sessionZapretStrategy);
+    if (next.isEmpty) {
+      diagnostics.add(
+        'connect',
+        'Bridge fallback: every bridge transport was '
+            'tried for "${profile.name}" — the session '
+            'stays up unproven.',
+        ok: false,
+      );
+      return;
+    }
+    _bridgeFallbackForSinceMs = sinceMs;
+    _bridgeFallbackHopOnce = next;
+    diagnostics.add(
+      'connect',
+      'Bridge traffic-proof fallback: "${profile.name}" '
+          'carried no traffic — trying the '
+          '${zapretStrategyLabels[next]} bridge transport.',
+      ok: false,
+    );
+    unawaited(() async {
+      try {
+        await _connectSelectedInner(profileOverride: profile);
+      } catch (e) {
+        if (!_disposed) {
+          diagnostics.add(
+            'connect',
+            'Bridge fallback for "${profile.name}" also '
+                'failed: $e',
+            ok: false,
+          );
+          notifyListeners();
+        }
+      }
+    }());
+  }
+
+  /// Build 2234 (#10, podkop-engine): after a subscription
+  /// refresh, replace the live session's outbounds from the
+  /// refreshed set in place — the core respawns under the
+  /// same TUN (rotateConfig), the session never drops to
+  /// disconnected. Open flows through the old core end;
+  /// that limit is stated, not hidden. Gate off: refresh
+  /// never touches the session, as today.
+  Future<void> _maybeHotSwapOutbounds(Subscription sub) async {
+    final current = sessionProfile;
+    if (current == null) return;
+    if (!hotSwapDue(
+      gateOn: settings.hotSwapOutbounds,
+      running: state.running,
+      connecting: connecting,
+      sessionSubscriptionId: current.subscriptionId,
+      refreshedSubscriptionId: sub.id,
+      sidecarSession: _sessionSidecarKind.isNotEmpty,
+    )) {
+      return;
+    }
+    final fresh = _profileById(current.id);
+    if (fresh == null) return;
+    try {
+      final config = buildTunnelConfig(fresh, settings);
+      final rotated = await XrayPlatform.rotateConfig(config);
+      diagnostics.add(
+        'subscription',
+        rotated
+            ? 'Hot-swap: the live session now runs the '
+                  'refreshed outbounds of ${sub.name} '
+                  '(TUN untouched).'
+            : 'Hot-swap: the core did not take the '
+                  'refreshed config — the session keeps '
+                  'the previous outbounds.',
+        ok: rotated,
+      );
+      if (rotated) _scheduleAdoptionProof();
+    } catch (e) {
+      diagnostics.add(
+        'subscription',
+        'Hot-swap failed: $e — the session keeps the '
+            'previous outbounds.',
+        ok: false,
+      );
+    }
+  }
+
+  /// Build 2234 (#9): start the bridged sing-box sidecar
+  /// carrying the balancer group's sing-box-only nodes.
+  /// Returns its SOCKS port, or 0 when bridging cannot run
+  /// (the balancer then serves core members only, as
+  /// today, and the journal says so).
+  Future<int> _startBridgedSidecar(List<Profile> bridged) async {
+    final built = buildBridgedSingBoxConfig(
+      bridged,
+      logLevel: settings.effectiveLogLevelAt(
+        DateTime.now().millisecondsSinceEpoch,
+      ),
+      inboundUser: settings.inboundAuthReady ? settings.inboundAuthUser : '',
+      inboundPass: settings.inboundAuthReady ? settings.inboundAuthPass : '',
+    );
+    if (built.config == null) return 0;
+    _sessionSidecarKind = 'singbox';
+    final dir = await _sessionConfigDir('singbox');
+    final configFile = File('${dir.path}/config.json');
+    await AtomicJsonStore.writeText(configFile, compactJson(built.config));
+    final started = await SingBoxPlatform.start(['run', '-c', configFile.path]);
+    if (!started) {
+      await SingBoxPlatform.stop();
+      _sessionSidecarKind = '';
+      return 0;
+    }
+    await _awaitSidecarReady(
+      SingBoxPlatform.state,
+      'sing-box engine',
+      stop: SingBoxPlatform.stop,
+    );
+    _sessionSidecarPort = singBoxListenPort;
+    diagnostics.add(
+      'connect',
+      'Per-node bridging: ${bridged.length - built.skipped} '
+          'sing-box-only node(s) bridged through one '
+          'sidecar into the balancer'
+          '${built.skipped > 0 ? ' (${built.skipped} skipped: fronted shape)' : ''}.',
+      ok: true,
+    );
+    return singBoxListenPort;
+  }
+
   void _maybeConcordProofFallback(
     Profile profile,
     int sinceMs, {
@@ -21599,10 +21836,16 @@ class XrayController extends ChangeNotifier {
       // (Profile.zapretStrategy stays runtime-only).
       // Build 2233 (#3): the Disorder gate forces the proven
       // zap-disorder hop over any hand-picked strategy.
-      final effectiveHop = effectiveDesyncHop(
+      var effectiveHop = effectiveDesyncHop(
         disorderGateOn: settings.disorderTlsFragmentation,
         handPickedHop: settings.byedpiHop,
       );
+      // Build 2234 (#6): a bridge-fallback re-dial carries
+      // its next transport explicitly, once.
+      if (_bridgeFallbackHopOnce.isNotEmpty) {
+        effectiveHop = _bridgeFallbackHopOnce;
+        _bridgeFallbackHopOnce = '';
+      }
       if (isZapretCandidate(effectiveHop)) {
         if (sidecarServed) {
           diagnostics.add(
@@ -22029,8 +22272,38 @@ class XrayController extends ChangeNotifier {
             // fragment for this group; a pool that cannot
             // serve falls back to the 2147 fragment below.
             // Gate off: the 2147 path is byte-identical.
+            // Build 2234 (#9): with per-node bridging on,
+            // the group's sing-box-only nodes ride one
+            // bridged sidecar into the balancer instead of
+            // being silently dropped by the builder.
+            var bridgePort = 0;
+            if (settings.perNodeEngineBridging) {
+              final split = splitBalancerMembers(members);
+              if (split.bridged.isNotEmpty) {
+                bridgePort = await _startBridgedSidecar(split.bridged);
+                if (bridgePort == 0) {
+                  diagnostics.add(
+                    'connect',
+                    'Per-node bridging: the bridged sidecar '
+                        'did not start — the balancer serves '
+                        'core nodes only this session.',
+                    ok: false,
+                  );
+                }
+              }
+              if (split.unbridged.isNotEmpty) {
+                diagnostics.add(
+                  'connect',
+                  'Per-node bridging: '
+                      '${split.unbridged.length} node(s) use '
+                      'engines that cannot bridge into a '
+                      'balancer and stay out of it.',
+                  ok: false,
+                );
+              }
+            }
             balancerConfig =
-                (settings.balancerPoolEnabled
+                (settings.balancerPoolEnabled && bridgePort == 0
                     ? _buildBalancerPoolConfig2159(
                         members,
                         serverHostPins: pins,
@@ -22044,6 +22317,7 @@ class XrayController extends ChangeNotifier {
                   // Build 2183 (Smart Iran wiring): the
                   // balancer session keeps the saved switch.
                   smartIranEnabled: smartIranOn,
+                  bridgeSocksPort: bridgePort,
                 );
             diagnostics.add(
               'connect',

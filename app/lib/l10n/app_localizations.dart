@@ -17035,6 +17035,60 @@ abstract class AppLocalizations {
   /// **'Remember the fingerprint that carried traffic per profile; cycle on failure'**
   String get ember2233FpMemorySub;
 
+  /// No description provided for @ember2234PanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New features (2234)'**
+  String get ember2234PanelTitle;
+
+  /// No description provided for @ember2234StallProbe.
+  ///
+  /// In en, this message translates to:
+  /// **'Stall-triggered switch'**
+  String get ember2234StallProbe;
+
+  /// No description provided for @ember2234StallProbeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Probe through the tunnel every minute; two failures test the group and switch'**
+  String get ember2234StallProbeSub;
+
+  /// No description provided for @ember2234BridgeFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Bridge traffic-proof fallback'**
+  String get ember2234BridgeFallback;
+
+  /// No description provided for @ember2234BridgeFallbackSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected but no traffic: try the next bridge transport automatically'**
+  String get ember2234BridgeFallbackSub;
+
+  /// No description provided for @ember2234PerNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-node engine bridging'**
+  String get ember2234PerNode;
+
+  /// No description provided for @ember2234PerNodeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Sing-box-only nodes in a balancer group are bridged in automatically'**
+  String get ember2234PerNodeSub;
+
+  /// No description provided for @ember2234HotSwap.
+  ///
+  /// In en, this message translates to:
+  /// **'Hot-swap outbounds'**
+  String get ember2234HotSwap;
+
+  /// No description provided for @ember2234HotSwapSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription refresh replaces the live session exits without dropping the tunnel'**
+  String get ember2234HotSwapSub;
+
   /// No description provided for @ember2196ImportQuarantine.
   ///
   /// In en, this message translates to:

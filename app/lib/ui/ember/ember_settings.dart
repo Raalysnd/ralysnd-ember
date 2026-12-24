@@ -254,6 +254,8 @@ class EmberSettings extends StatelessWidget {
           _Features2230Panel(xray: xray),
           const SizedBox(height: 14),
           _Features2233Panel(xray: xray),
+          const SizedBox(height: 14),
+          _Features2234Panel(xray: xray),
         ],
         const SizedBox(height: 14),
         // Build 2065: the automation surface — the cross-engine
@@ -7349,6 +7351,78 @@ class _Features2233PanelState extends State<_Features2233Panel> {
           l.ember2233FpMemorySub,
           s.tlsFingerprintMemory,
           (v) => s.tlsFingerprintMemory = v,
+        ),
+      ],
+    );
+  }
+}
+
+/// Build 2234 panel: owner-picked features #5/#6/#9/#10 —
+/// each gate DEFAULT OFF, wired to real behaviour.
+class _Features2234Panel extends StatefulWidget {
+  const _Features2234Panel({required this.xray});
+  final XrayController xray;
+  @override
+  State<_Features2234Panel> createState() => _Features2234PanelState();
+}
+
+class _Features2234PanelState extends State<_Features2234Panel> {
+  XraySettings get s => widget.xray.settings;
+
+  Future<void> _save() async {
+    await widget.xray.save();
+    widget.xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  MapSettingRow _toggle(
+    String label,
+    String subtitle,
+    bool value,
+    void Function(bool) apply,
+  ) {
+    return MapSettingRow(
+      label: label,
+      subtitle: subtitle,
+      trailing: MapToggle(
+        value: value,
+        onChanged: (v) async {
+          apply(v);
+          await _save();
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return MapSettingsPanel(
+      title: l.ember2234PanelTitle,
+      children: [
+        _toggle(
+          l.ember2234StallProbe,
+          l.ember2234StallProbeSub,
+          s.stallProbeSwitch,
+          (v) => s.stallProbeSwitch = v,
+        ),
+        _toggle(
+          l.ember2234BridgeFallback,
+          l.ember2234BridgeFallbackSub,
+          s.bridgeProofFallback,
+          (v) => s.bridgeProofFallback = v,
+        ),
+        _toggle(
+          l.ember2234PerNode,
+          l.ember2234PerNodeSub,
+          s.perNodeEngineBridging,
+          (v) => s.perNodeEngineBridging = v,
+        ),
+        _toggle(
+          l.ember2234HotSwap,
+          l.ember2234HotSwapSub,
+          s.hotSwapOutbounds,
+          (v) => s.hotSwapOutbounds = v,
         ),
       ],
     );

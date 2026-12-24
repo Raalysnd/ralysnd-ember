@@ -10288,6 +10288,37 @@ class AppLocalizationsFa extends AppLocalizations {
       'اثرانگشتی که ترافیک را عبور داد برای هر پروفایل به یاد می‌ماند؛ هنگام شکست عوض می‌شود';
 
   @override
+  String get ember2234PanelTitle => 'قابلیت‌های جدید (2234)';
+
+  @override
+  String get ember2234StallProbe => 'سوئیچ با تشخیص توقف';
+
+  @override
+  String get ember2234StallProbeSub =>
+      'هر دقیقه از داخل تونل پروب می‌زند؛ دو شکست، گروه را تست و سوئیچ می‌کند';
+
+  @override
+  String get ember2234BridgeFallback => 'فال‌بک اثبات ترافیک بریج';
+
+  @override
+  String get ember2234BridgeFallbackSub =>
+      'متصل ولی بدون ترافیک: ترنسپورت بریج بعدی خودکار امتحان می‌شود';
+
+  @override
+  String get ember2234PerNode => 'پل‌زدن موتوری هر نود';
+
+  @override
+  String get ember2234PerNodeSub =>
+      'نودهای فقط sing-box در گروه بالانسر خودکار پل زده می‌شوند';
+
+  @override
+  String get ember2234HotSwap => 'تعویض زنده خروجی‌ها';
+
+  @override
+  String get ember2234HotSwapSub =>
+      'رفرش اشتراک خروجی‌های نشست زنده را بدون قطع تونل عوض می‌کند';
+
+  @override
   String get ember2196ImportQuarantine => 'قرنطینهٔ موارد پشتیبانی‌نشدهٔ ورودی';
 
   @override

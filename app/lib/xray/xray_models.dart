@@ -4037,6 +4037,26 @@ class XraySettings {
   bool tlsFingerprintMemory = false;
   Map<String, String> fingerprintMemoryByProfile = {};
 
+  /// Build 2234 (#5, Kova): active stall probe — periodic
+  /// through-tunnel probe; two failures latency-test the
+  /// group and switch. Default OFF.
+  bool stallProbeSwitch = false;
+
+  /// Build 2234 (#6, NymVPN): a session that connects but
+  /// carries no traffic tries the next bridge transport.
+  /// Default OFF.
+  bool bridgeProofFallback = false;
+
+  /// Build 2234 (#9, Kova/Noctis): sing-box-only nodes in a
+  /// balancer group are bridged through one sidecar.
+  /// Default OFF.
+  bool perNodeEngineBridging = false;
+
+  /// Build 2234 (#10, podkop-engine): a subscription refresh
+  /// replaces the live session's outbounds in place (TUN
+  /// untouched). Default OFF.
+  bool hotSwapOutbounds = false;
+
   /// Feature #21b: set once the two built-in default
   /// subscriptions have been seeded (they stay removable
   /// like any other subscription afterwards).
@@ -4258,6 +4278,10 @@ class XraySettings {
     'vlessZeroRttRetry': vlessZeroRttRetry,
     'tlsFingerprintMemory': tlsFingerprintMemory,
     'fingerprintMemoryByProfile': fingerprintMemoryByProfile,
+    'stallProbeSwitch': stallProbeSwitch,
+    'bridgeProofFallback': bridgeProofFallback,
+    'perNodeEngineBridging': perNodeEngineBridging,
+    'hotSwapOutbounds': hotSwapOutbounds,
     'pingSweepFailStrikes': pingSweepFailStrikes,
     'defaultSubsSeeded2147': defaultSubsSeeded2147,
     'sweepMissByProfile': sweepMissByProfile,
@@ -4984,6 +5008,22 @@ class XraySettings {
       s.tlsFingerprintMemory,
     );
     s.fingerprintMemoryByProfile = _stringMap(j['fingerprintMemoryByProfile']);
+    s.stallProbeSwitch = _storedBool(j, 'stallProbeSwitch', s.stallProbeSwitch);
+    s.bridgeProofFallback = _storedBool(
+      j,
+      'bridgeProofFallback',
+      s.bridgeProofFallback,
+    );
+    s.perNodeEngineBridging = _storedBool(
+      j,
+      'perNodeEngineBridging',
+      s.perNodeEngineBridging,
+    );
+    s.hotSwapOutbounds = _storedBool(
+      j,
+      'hotSwapOutbounds',
+      s.hotSwapOutbounds,
+    );
     s.pingSweepFailStrikes = _storedInt(
       j,
       'pingSweepFailStrikes',
