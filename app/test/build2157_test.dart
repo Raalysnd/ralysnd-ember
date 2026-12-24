@@ -400,10 +400,12 @@ void main() {
       final controller = dartSrc('xray/xray_controller.dart');
       expect(controller, contains('Future<void> setByedpiHop(String value)'));
       // The stamp appears at connect AND at switch.
+      // PIN UPDATED by build 2233 (#3 Disorder): the stamp
+      // reads the effective hop (Disorder gate may force
+      // zap-disorder over the hand pick).
       expect(
-        '..zapretStrategy = settings.byedpiHop'
-            .allMatches(controller)
-            .length,
+        '..zapretStrategy = effectiveHop'.allMatches(controller).length +
+            '..zapretStrategy = switchHop'.allMatches(controller).length,
         2,
       );
       expect(controller, contains('_hopDialActive = true'));

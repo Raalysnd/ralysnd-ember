@@ -234,8 +234,10 @@ void main() {
       expect(c, contains('if (servedViaSidecar(p)) return null;'));
       expect(c, contains('DPI Lab did not run'));
       expect(c, contains('_sessionSidecarPort != 0 || servedViaSidecar(p)'));
-      expect(c, contains('tcpDesyncApplies(p, settings.byedpiHop)'));
-      expect(c, contains('tcpDesyncApplies(next, settings.byedpiHop)'));
+      // PIN UPDATED by build 2233 (#3 Disorder): the
+      // effective hop replaces the raw hand pick.
+      expect(c, contains('tcpDesyncApplies(p, effectiveHop)'));
+      expect(c, contains('tcpDesyncApplies(next, switchHop)'));
     });
 
     test('config builder never chains onto the sidecar hop', () {
