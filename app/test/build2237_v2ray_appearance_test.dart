@@ -139,10 +139,11 @@ void main() {
 
     test('secondary text lifted, deeper map scrim on V2Ray page', () {
       final row = src('lib/ui/ember/profile_row.dart');
+      // PIN UPDATED by build 2238: the protocol segment
+      // moved to its own meta line under the full-width
+      // name, brighter still (MapUi.body, was dim).
       expect(
-        row.contains(
-          'fontSize: Ember.fontRowMeta,\n                      color: MapUi.dim',
-        ),
+        row.contains('color: metaIsFailedTcpOnly ? Ember.red : MapUi.body'),
         isTrue,
       );
       expect(
