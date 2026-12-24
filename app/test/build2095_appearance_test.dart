@@ -163,6 +163,22 @@ void main() {
         // The backing is present behind the list…
         expect(find.byType(MapListFrost), findsOneWidget);
         expect(find.byType(BackdropFilter), findsWidgets);
+        // PIN UPDATED by build 2237: group/protocol chips
+        // Wrap instead of clipping in a horizontal strip,
+        // so at the phone surface the config rows start
+        // below the fold — scroll them into the lazy
+        // list's build range, as the user would.
+        await tester.scrollUntilVisible(
+          find.text('cfg-01'),
+          300,
+          scrollable: find
+              .descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pump();
         // …the rows render on top of it…
         expect(find.text('cfg-00'), findsOneWidget);
         expect(find.text('cfg-01'), findsOneWidget);

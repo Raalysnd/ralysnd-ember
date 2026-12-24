@@ -44,7 +44,13 @@ void main() {
       // PIN UPDATED by the build 2145 fix round (A3): the
       // page's backdrop is the banded treatment — map as a
       // top band, body rows on plain near-black.
-      expect(body, contains('MapBackdropVisual(banded: true)'));
+      // PIN UPDATED by build 2237: bandDeep — the V2Ray
+      // page's scrim settles earlier/deeper for legibility
+      // over the dotted map (appearance fundamentals).
+      expect(
+        body,
+        contains('MapBackdropVisual(banded: true, bandDeep: true)'),
+      );
       // PIN UPDATED by the fidelity rollout batch 3
       // (pro6-v2ray): the page drops its MapListFrost — the
       // sample's header band is a readable dotted globe with
