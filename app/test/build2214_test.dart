@@ -638,10 +638,10 @@ void main() {
   });
 
   test('version pin 2214', () {
-    expect(_src('app_info.dart'), contains("defaultValue: '2236'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2237'"));
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2236'),
+      contains('version: 2.2.0+2237'),
     );
   });
 }
