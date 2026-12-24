@@ -23371,7 +23371,29 @@ class XrayController extends ChangeNotifier {
     if (p.protocol == Protocol.trusttunnel && !settings.trustTunnelEnabled) {
       throw StateError('trusttunnel-off');
     }
-    if (!servedViaSidecar(p)) {
+    // Owner 2026-12-24 (screenshot: nearly every row read
+    // 'Sidecar busy' while connected): Concord is ON by
+    // default, so concordServed() made almost every
+    // VLESS/VMess/Trojan/SS profile 'sidecar-served' and
+    // the guard below refused its delay test whenever a
+    // session was up — per-subscription ping measured
+    // nothing. Concord is a carrier choice, not a
+    // protocol: a profile whose ONLY sidecar reason is
+    // Concord and whose protocol the Xray core serves
+    // natively tests through a throwaway Xray core (the
+    // endpoint measurement ping exists for; the live
+    // session and its Concord sidecar are untouched, and
+    // the 16-wide pool no longer contends for the
+    // singleton sidecar slot). Profiles with a real
+    // sidecar reason (TUIC/AnyTLS/Snell/Naive/Mieru,
+    // hy2 mport/gecko, ShadowTLS fronting, Sudoku, SSH,
+    // TrustTunnel) keep the sidecar test path.
+    final concordOnlyTest =
+        concordServed(p) &&
+        p.protocol.supportedByCore &&
+        !p.servedBySidecar &&
+        !shadowTlsServed(p);
+    if (!servedViaSidecar(p) || concordOnlyTest) {
       // Build 2110 (fugui-hostname diagnosis C1): a test
       // config resolves the server name exactly as the
       // tunnel config does — app-side, pinned, UseIP —
@@ -23785,14 +23807,36 @@ class XrayController extends ChangeNotifier {
         );
         scanTotal = feed.length;
         notifyListeners();
-        await _funnelPool(feed, settings.effectiveTestAllConcurrency, (
-          p,
-        ) async {
+        // Owner 2026-12-24: true sidecar tests share ONE
+        // sidecar slot (fixed port/config) — running them
+        // 16-wide overwrote each other's sidecar and the
+        // losers stamped 'Sidecar busy'. Core-tested
+        // profiles (incl. Concord-only, see _testConfigFor)
+        // keep the wide pool; sidecar-tested ones run
+        // one at a time.
+        bool sidecarTested(Profile p) =>
+            servedViaSidecar(p) &&
+            !(concordServed(p) &&
+                p.protocol.supportedByCore &&
+                !p.servedBySidecar &&
+                !shadowTlsServed(p));
+        final coreFeed = feed.where((p) => !sidecarTested(p)).toList();
+        final sidecarFeed = feed.where(sidecarTested).toList();
+        Future<void> runOne(Profile p) async {
           final ms = await testDelay(p, bulk: true);
           scanDone++;
           if (ms >= 0) scanAlive++;
           _notifyScanProgress();
-        });
+        }
+
+        await _funnelPool(
+          coreFeed,
+          settings.effectiveTestAllConcurrency,
+          runOne,
+        );
+        if (!_scanCancel && !_dpiLabRunning) {
+          await _funnelPool(sidecarFeed, 1, runOne);
+        }
       }
 
       // Stage 4 — endurance qualification (build 2029A): the

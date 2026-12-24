@@ -1473,6 +1473,9 @@ class _V2rayServersState extends State<_V2rayServers> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Owner 2026-12-24: every text fully
+                // visible — title and Best/summary wrap,
+                // never ellipsise.
                 Text(
                   localizeEngineMessage(AppLocalizations.of(context), (title)),
                   style: Ember.body,
@@ -1520,6 +1523,67 @@ class _V2rayServersState extends State<_V2rayServers> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Owner 2026-12-24: the circled always-visible list of
+  /// per-subscription Ping cards is REMOVED. The horizontal
+  /// chip strip selects the subscription; only the SELECTED
+  /// group (a subscription, or Manual) shows its one Ping
+  /// row under the strip, and Ping tests only that group.
+  /// All shows no ping row (no Ping All / Test All).
+  Widget? _selectedGroupPingRow(int fingerprint) {
+    final l = AppLocalizations.of(context);
+    if (_groupByCountry || _groupSel == null) return null;
+    if (_groupSel == _manualGroupKey) {
+      if (_looseCache.isEmpty) return null;
+      final members = _shown(_looseCache);
+      return _groupPingCard(
+        keyName: _manualGroupKey,
+        title: members.length == _looseCache.length
+            ? '${l.manualConfigsGroup} · ${latDigits(members.length)}'
+            : '${l.manualConfigsGroup} · ${latDigits(members.length)}/${latDigits(_looseCache.length)}',
+        members: members,
+        summary: _pingSummaryCached(
+          _manualGroupKey,
+          xray.settings.looseBestPingName,
+          xray.settings.looseBestPingMs,
+          xray.settings.looseLastPingMs,
+          members,
+          fingerprint,
+        ),
+        record: (name, ms) {
+          xray.settings.looseLastPingMs = DateTime.now().millisecondsSinceEpoch;
+          xray.settings.looseBestPingName = name;
+          xray.settings.looseBestPingMs = ms;
+        },
+      );
+    }
+    final sub = xray.subscriptions
+        .where((s) => _subGroupKey(s) == _groupSel)
+        .firstOrNull;
+    if (sub == null) return null;
+    final all = _bySubCache[sub.id] ?? const <Profile>[];
+    final members = _shown(all);
+    return _groupPingCard(
+      keyName: _subGroupKey(sub),
+      title: members.length == all.length
+          ? '${sub.name} · ${latDigits(members.length)}'
+          : '${sub.name} · ${latDigits(members.length)}/${latDigits(all.length)}',
+      members: members,
+      summary: _pingSummaryCached(
+        _subGroupKey(sub),
+        sub.bestPingName,
+        sub.bestPingMs,
+        sub.lastPingMs,
+        members,
+        fingerprint,
+      ),
+      record: (name, ms) {
+        sub.lastPingMs = DateTime.now().millisecondsSinceEpoch;
+        sub.bestPingName = name;
+        sub.bestPingMs = ms;
+      },
     );
   }
 
@@ -2071,80 +2135,10 @@ class _V2rayServersState extends State<_V2rayServers> {
                             ),
                         ],
                       ),
-                      // Build 2195 (analysis M4): each
-                      // subscription's own Ping card, always
-                      // visible — the approved v5 placement.
-                      // Before this the per-sub ping appeared
-                      // only after selecting the chip, which
-                      // read on device as "only Ping All
-                      // works". Results record under each
-                      // card; no Ping All / Test All here.
-                      if (!_groupByCountry)
-                        for (final sub in xray.subscriptions)
-                          // Round-3 (R2-3): members derived
-                          // ONCE per card (was twice: card +
-                          // summary), fingerprint shared.
-                          () {
-                            final members = _shown(
-                              _bySubCache[sub.id] ?? const [],
-                            );
-                            return _groupPingCard(
-                              keyName: _subGroupKey(sub),
-                              // Build 2226 (Low B3): the count
-                              // is the FILTERED count Ping
-                              // will test (filtered/total
-                              // while a filter narrows it).
-                              title:
-                                  members.length ==
-                                      (_bySubCache[sub.id] ?? const []).length
-                                  ? '${sub.name} · ${latDigits(members.length)}'
-                                  : '${sub.name} · ${latDigits(members.length)}/${latDigits((_bySubCache[sub.id] ?? const []).length)}',
-                              // Build 2205 (scan 90): Ping
-                              // tests the FILTERED members
-                              // the user sees, not the whole
-                              // group.
-                              members: members,
-                              summary: _pingSummaryCached(
-                                _subGroupKey(sub),
-                                sub.bestPingName,
-                                sub.bestPingMs,
-                                sub.lastPingMs,
-                                members,
-                                fingerprint,
-                              ),
-                              record: (name, ms) {
-                                sub.lastPingMs =
-                                    DateTime.now().millisecondsSinceEpoch;
-                                sub.bestPingName = name;
-                                sub.bestPingMs = ms;
-                              },
-                            );
-                          }(),
-                      if (!_groupByCountry && _looseCache.isNotEmpty)
-                        () {
-                          final members = _shown(_looseCache);
-                          return _groupPingCard(
-                            keyName: _manualGroupKey,
-                            title: members.length == _looseCache.length
-                                ? '${l.manualConfigsGroup} · ${latDigits(members.length)}'
-                                : '${l.manualConfigsGroup} · ${latDigits(members.length)}/${latDigits(_looseCache.length)}',
-                            members: members,
-                            summary: _pingSummaryCached(
-                              _manualGroupKey,
-                              xray.settings.looseBestPingName,
-                              xray.settings.looseBestPingMs,
-                              xray.settings.looseLastPingMs,
-                              members,
-                              fingerprint,
-                            ),
-                            record: (name, ms) {
-                              xray.settings.looseLastPingMs =
-                                  DateTime.now().millisecondsSinceEpoch;
-                              xray.settings.looseBestPingName = name;
-                              xray.settings.looseBestPingMs = ms;
-                            },
-                          );
-                        }(),
+                      // Owner 2026-12-24: no circled card
+                      // list — only the selected group's
+                      // Ping row (see _selectedGroupPingRow).
+                      ?_selectedGroupPingRow(fingerprint),
                       const SizedBox(height: 8),
                       // The protocol chips, slimmed to one compact row so
                       // the config rows get the panel's height.
@@ -2751,6 +2745,8 @@ class _StatusStrip extends StatelessWidget {
                 fontWeight: FontWeight.w600,
                 color: MapUi.text,
               ),
+              // Owner 2026-12-24: connected detail wraps
+              // fully, never ellipsises.
             ),
           ),
         ],
