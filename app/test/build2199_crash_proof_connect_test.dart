@@ -349,7 +349,7 @@ void main() {
       expect(src, contains("String get _proofDialerKind =>"));
       expect(
         src,
-        contains("_sessionSidecarKind == 'concord' ? 'concord' : 'xray'"),
+        contains('proofDialerKindFor('),
       );
       expect(src, contains('(dialer: \$_proofDialerKind)'));
     });
