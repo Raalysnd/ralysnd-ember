@@ -656,6 +656,18 @@ class AndroidCore {
   /// [apkSigningCertSha256] (SHA-256 over the first signer's
   /// DER bytes, lowercase hex — see MainActivity). Null when
   /// the platform cannot answer.
+  /// Build 2235: the installed APK's own path
+  /// (applicationInfo.sourceDir) — the delta updater's
+  /// base when no kept APK sits in updates/. Null when
+  /// the platform cannot answer.
+  static Future<String?> ownApkPath() async {
+    try {
+      return await _channel.invokeMethod<String>('ownApkPath');
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<String?> ownSigningCertSha256() async {
     try {
       return await _channel.invokeMethod<String>('ownSigningCertSha256');

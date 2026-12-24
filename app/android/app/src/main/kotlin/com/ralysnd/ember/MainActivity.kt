@@ -3473,6 +3473,9 @@ class MainActivity : FlutterActivity() {
                     val path = call.argument<String>("path") ?: ""
                     result.success(signingCertSha256(archive = path))
                 }
+                "ownApkPath" -> {
+                    result.success(applicationInfo.sourceDir)
+                }
                 "ownSigningCertSha256" -> {
                     result.success(signingCertSha256(archive = null))
                 }

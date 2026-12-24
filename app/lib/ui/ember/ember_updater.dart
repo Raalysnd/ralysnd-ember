@@ -283,7 +283,10 @@ bool emberUpdateUrlAllowed(String url) {
 /// URL must do more than sit on a GitHub host — on
 /// github.com its path must be THIS repo's own
 /// release-asset shape:
-/// `/Mojdee12/ralysnd-ember/releases/download/<tag>/RalysndEmber2*.apk`
+/// `/<owner>/ralysnd-ember/releases/download/<tag>/RalysndEmber2*.apk`
+/// (owner Mojdee12, renamed Raalysnd 2026-12 — the feed
+/// redirects and asset URLs carry the new owner; build
+/// 2235 accepts both, Mojdee12-only refused every asset)
 /// A feed answer pointing at another repo's asset, or at
 /// any other github.com path, is refused before a byte is
 /// fetched. The path rule applies ONLY here, to the
@@ -302,7 +305,7 @@ bool emberUpdateInitialUrlAllowed(String url) {
   if (uri == null) return false;
   if (uri.host.toLowerCase() != 'github.com') return true;
   return RegExp(
-    r'^/Mojdee12/ralysnd-ember/releases/download/[^/]+/RalysndEmber2[^/]*\.apk$',
+    r'^/(?:Mojdee12|Raalysnd)/ralysnd-ember/releases/download/[^/]+/RalysndEmber2[^/]*\.apk$',
   ).hasMatch(uri.path);
 }
 
@@ -317,7 +320,7 @@ bool emberUpdateDeltaUrlAllowed(String url) {
   if (uri == null) return false;
   if (uri.host.toLowerCase() != 'github.com') return true;
   return RegExp(
-    r'^/Mojdee12/ralysnd-ember/releases/download/[^/]+/RalysndEmber2[^/]*\.delta$',
+    r'^/(?:Mojdee12|Raalysnd)/ralysnd-ember/releases/download/[^/]+/RalysndEmber2[^/]*\.delta$',
   ).hasMatch(uri.path);
 }
 
@@ -1402,6 +1405,18 @@ class EmberUpdater extends ChangeNotifier {
   Future<File?> _findBaseApkForDelta() async {
     final current = currentBuild;
     if (current == null) return null;
+    // Build 2235: the installed APK itself is the current
+    // build by definition. Preferring only a kept copy in
+    // updates/ meant every browser/sideload install (the
+    // owner's route) had no base and always fell back to
+    // the whole ~279 MB download. A base whose bytes do
+    // not match still fails applyEmberDelta's SHA-256 and
+    // falls back whole — never an installable file.
+    final own = await AndroidCore.ownApkPath();
+    if (own != null && own.isNotEmpty) {
+      final f = File(own);
+      if (await f.exists()) return f;
+    }
     try {
       final dir = Directory('$dataDir${Platform.pathSeparator}updates');
       if (!await dir.exists()) return null;

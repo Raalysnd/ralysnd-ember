@@ -105,7 +105,14 @@ class AppSettings extends ChangeNotifier {
   /// note in build2205-laneC-notes.md; the row lives in
   /// ember_settings.dart). The field/storage stay so a
   /// stored choice survives until then.
-  bool deltaUpdatesEnabled = false;
+  /// Build 2235 (owner 2026-12-24 «دلتا هم کار نمیکنه میگه
+  /// حجمش زیاده همش»): CI publishes a .delta every build
+  /// now and the owner wants it used — DEFAULT ON. The
+  /// storage key moved to delta_updates_v2 because the
+  /// old key's stored false was written while the toggle
+  /// was hidden, i.e. it records no choice; an explicit
+  /// v2 false is honoured.
+  bool deltaUpdatesEnabled = true;
 
   /// Build 2095 (feature 13 — update channels): 'stable'
   /// reads the repo's latest release; 'beta' reads the
@@ -604,7 +611,7 @@ class AppSettings extends ChangeNotifier {
     autostart = j['autostart'] == true;
     autoConnect = j['auto_connect'] == true;
     autoUpdate = j['auto_update'] == true;
-    deltaUpdatesEnabled = j['delta_updates'] == true;
+    deltaUpdatesEnabled = j['delta_updates_v2'] != false;
     if (j['update_channel'] case final String v) {
       updateChannel = v == 'beta' ? 'beta' : 'stable';
     }
@@ -980,6 +987,7 @@ class AppSettings extends ChangeNotifier {
     'auto_connect': autoConnect,
     'auto_update': autoUpdate,
     'delta_updates': deltaUpdatesEnabled,
+    'delta_updates_v2': deltaUpdatesEnabled,
     'update_channel': updateChannel,
     'session_budget_mb': sessionBudgetMb,
     'chains': [for (final c in chains) c.toJson()],

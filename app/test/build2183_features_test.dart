@@ -74,11 +74,14 @@ void main() {
       expect(s.stallWatchdog, isFalse);
     });
 
-    test('AppSettings delta updates default off', () async {
+    test('AppSettings delta updates default on (2235)', () async {
+      // Build 2235 (owner 2026-12-24): CI publishes a .delta
+      // every build; default flipped ON. Regression lock in
+      // build2235_delta_test.dart.
       final dir = Directory.systemTemp.createTempSync('b2183_');
       addTearDown(() => dir.deleteSync(recursive: true));
       final s = await AppSettings.load(dir.path);
-      expect(s.deltaUpdatesEnabled, isFalse);
+      expect(s.deltaUpdatesEnabled, isTrue);
     });
 
     test('subPipelineEnabled persists through toJson/fromJson', () {

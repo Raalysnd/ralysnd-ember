@@ -6495,6 +6495,9 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
             // hidden until CI publishes a .delta asset — a
             // toggle with no effect is a fake control. The
             // field/storage stay (app_settings.dart).
+            // Build 2235: CI publishes a .delta every build
+            // and delta updates default ON (app_settings);
+            // the download button names the delta size.
             MapSettingRow(
               label: AppLocalizations.of(context).emberInfoCheckUpdates,
               subtitle: stateLine,
@@ -6589,7 +6592,19 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                                 .emberSettingsResumeDownload
                           : AppLocalizations.of(context)
                                 .emberSettingsDownloadWithSize(
-                                  fmtBytes(u.release!.apkSize),
+                                  fmtBytes(
+                                    // Build 2235: name the bytes
+                                    // actually fetched — the
+                                    // delta's when one applies
+                                    // and delta updates are on.
+                                    u.settings.deltaUpdatesEnabled &&
+                                            u.release!.deltaUrl.isNotEmpty &&
+                                            u.release!.deltaSize > 0 &&
+                                            u.release!.deltaSize <
+                                                u.release!.apkSize
+                                        ? u.release!.deltaSize
+                                        : u.release!.apkSize,
+                                  ),
                                 ),
                       icon: Icons.download_rounded,
                       onTap: () => u.download(),
