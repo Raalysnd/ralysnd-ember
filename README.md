@@ -72,6 +72,9 @@ All releases: [github.com/Raalysnd/ralysnd-ember/releases](https://github.com/Ra
   <img src="assets/screenshots-20261224/windows-v2ray.png" width="620" alt="Windows V2Ray engine page with per-config traffic counters">
 </p>
 <p align="center">
+  <img src="assets/screenshots-20261224/windows-lantern.png" width="620" alt="Windows Lantern engine page">
+</p>
+<p align="center">
   <img src="assets/screenshots-20261224/windows-settings.png" width="620" alt="Windows settings">
 </p>
 
