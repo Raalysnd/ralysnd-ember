@@ -19,6 +19,12 @@ const tls = require('tls');
 /* Dev-only escape hatch: a packaged build NEVER disables the
  * Chromium sandbox from the environment. */
 if (process.env.EMBER_NO_SANDBOX === '1' && !app.isPackaged) app.commandLine.appendSwitch('no-sandbox');
+/* BUILD 2095 (scan M-3): the ProgramData fixture flag is a
+ * test-only seam — a packaged build strips it BEFORE any host
+ * module loads, so inherited env can never redirect elevated
+ * paths (host/program-data.js). */
+if (app.isPackaged) delete process.env.EMBER_PROGRAMDATA_FIXTURE;
+const { validatedProgramData } = require('./host/program-data');
 
 /* REPAIR 2091 (High 1): shoot mode skips the app-lock gate and
  * seeds demo state — a tampered shortcut (--shoot / EMBER_SHOOT=1)
@@ -165,7 +171,7 @@ const procManager = new ProcManager({
    * path prepareLanternData hands out), never any path that
    * merely ends in a lantern folder. */
   appDataDir: () => app.getPath('userData'),
-  lanternDataDir: () => path.join(process.env.ProgramData || 'C:\\ProgramData', 'Lantern'),
+  lanternDataDir: () => path.join(validatedProgramData(), 'Lantern'), // BUILD 2095 M-3
   job: jobBackend, reaper: createReaper({ log: hostLog }),
   emit: emitSvcEvent,
   /* R-07 exception + WS-B §5 item 1: Lantern paths are NEVER
@@ -896,7 +902,15 @@ const testControl = createTestControl({
    * EMBER2050_TEST_ALLOW_PACKAGED=1. Surface stays loopback +
    * per-run token file beside the host log. */
   log: hostLog, hostLogPath: hostLog.filePath,
-  env: (!app.isPackaged || process.env.EMBER2050_TEST_ALLOW_PACKAGED === '1') ? process.env : {},
+  /* BUILD 2095 (scan Low 10): env alone no longer opens the
+   * test surface in a packaged build — the harness must ALSO
+   * drop an ember-test-control.allow marker beside the exe
+   * (write access to the install dir is already admin), so a
+   * tampered shortcut/env cannot open it on a user machine. */
+  env: (!app.isPackaged ||
+    (process.env.EMBER2050_TEST_ALLOW_PACKAGED === '1' &&
+     fs.existsSync(path.join(path.dirname(process.execPath), 'ember-test-control.allow'))))
+    ? process.env : {},
   call: hostCall,
   /* FIX ROUND 2 (W-e): the observable state read behind
    * test.stateValue — the host's own loadState() (the same
@@ -939,7 +953,7 @@ const httpApi = createHttpApi({
   saveTextFile, saveDailyReport,
   applyShortcutRoute, storeGet, storeSet,
   secretGet, secretSet, secretHas, secretDelete, secretSetMany, secretDeleteMany, secretKeys,
-  checkUpdates, shellOpen, meta: appMeta, setProtection,
+  checkUpdates, downloadUpdate, shellOpen, meta: appMeta, setProtection, // BUILD 2095 M-1
   backupExport, backupImport, writeEngineConfig, deleteEngineConfig, clearServiceLog,
   exportServiceLog, serviceLogView, // BUILD 2069 (Worker C)
   prepareMozillaData, mozillaRecordedListen, mozillaAdoptRecordedListen,
@@ -2101,7 +2115,9 @@ function isNewerVersion(tag, current) {
  * matched the real -b<build> name and every channel update was
  * invisible. The build number in the name is the comparison
  * that matters (version stays 2.2.0 across builds). */
-const CURRENT_BUILD = 2094; // re-pinned per build (stamps)
+/* BUILD 2095 (scan Low 5): single source — electron/package.json
+ * emberBuild. The build script reads the same field. */
+const CURRENT_BUILD = (() => { try { return Number(JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).emberBuild) || 2095; } catch { return 2095; } })();
 function windowsAssetVersion(assetName) {
   const m = /^Ralysnd-Ember-(\d+\.\d+\.\d+)(?:-b\d+)?-Windows-Setup-x64\.exe$/.exec(String(assetName || ''));
   return m ? m[1] : null;
@@ -2124,87 +2140,167 @@ function updateAssetDigest(asset) {
   const m = /^sha256:([0-9a-f]{64})$/.exec(String(d));
   return m ? m[1] : false;
 }
-function checkUpdates() {
+/* BUILD 2095 (scan M-1): BOTH release owners are read — the
+ * Windows releases 2085-2094 were published under Raalysnd
+ * while the updater only read Mojdee12, so "Check for
+ * updates" was blind to the actual release repo. The
+ * download allowlist already accepted both; discovery now
+ * matches it. One repo failing never hides the other. */
+const UPDATE_REPOS = ['Raalysnd/ralysnd-ember', 'Mojdee12/ralysnd-ember'];
+function fetchReleases2095(repo) {
   return new Promise((resolve) => {
-    /* BUILD 2048 (scan F-17): discovery must NOT depend on
-     * the latest-release endpoint being a Windows release — the
-     * standing route publishes v<build>-windows as a NON-latest
-     * release (and the latest release is usually Android's), so
-     * the old latest-only check made every Windows update
-     * invisible whenever Android shipped last. Read the releases LIST
-     * and let the NEWEST Windows Setup asset decide (REPAIR
-     * 2092 lane D Low 10: first-in-list decided before, so a
-     * re-published older build after a newer one reported
-     * "up to date"). A plain version tag is
-     * judged by the pinned guard (isNewerVersion on the tag);
-     * a windows channel tag is judged by the version its Setup
-     * asset carries — the tag itself is never treated as a
-     * version (the 2045 L-4 lock). */
-    const req = https.get('https://api.github.com/repos/Mojdee12/ralysnd-ember/releases?per_page=30',
-      { headers: { 'User-Agent': 'RalysndEmber/2.2.0', Accept: 'application/vnd.github+json' } }, res => {
+    const req = https.get('https://api.github.com/repos/' + repo + '/releases?per_page=30',
+      { headers: { 'User-Agent': 'RalysndEmber/' + app.getVersion() + ' (build ' + CURRENT_BUILD + ')',
+                   Accept: 'application/vnd.github+json' } }, res => {
         let body = '';
         let bodyTooBig = false;
         res.on('data', c => {
-          if (bodyTooBig) return; // capped accumulation: stop buffering
+          if (bodyTooBig) return;
           body += c;
-          if (body.length > 2 * 1024 * 1024) { bodyTooBig = true; body = ''; req.destroy(); resolve({ available: false, reason: 'Update check failed: response too large.' }); }
+          if (body.length > 2 * 1024 * 1024) { bodyTooBig = true; body = ''; req.destroy(); resolve({ error: 'response too large' }); }
         });
         res.on('end', () => {
+          if (bodyTooBig) return;
           try {
             const parsed = JSON.parse(body);
-            const list = Array.isArray(parsed) ? parsed : [parsed];
-            /* REPAIR 2092 (Low 10): scan the WHOLE list and
-             * keep the newest Windows asset by (version,
-             * build) — list order is publication order, and a
-             * re-published older build must not shadow a newer
-             * one. Drafts/prereleases never count (2091). */
-            let best = null;
-            for (const rel of list) {
-              if (!rel || !Array.isArray(rel.assets)) continue;
-              if (rel.draft || rel.prerelease) continue;
-              const asset = rel.assets.find(a => windowsAssetVersion(a.name));
-              if (!asset) continue;
-              const assetVer = windowsAssetVersion(asset.name);
-              const assetBuild = windowsAssetBuild(asset.name);
-              const cand = { rel, asset, assetVer, assetBuild };
-              if (!best) { best = cand; continue; }
-              const a = parseSemver('v' + assetVer) || [0, 0, 0];
-              const b = parseSemver('v' + best.assetVer) || [0, 0, 0];
-              let cmp = 0;
-              for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) { cmp = a[i] - b[i]; break; } }
-              if (cmp === 0) cmp = (assetBuild || 0) - (best.assetBuild || 0);
-              if (cmp > 0) best = cand;
-            }
-            if (best) {
-              const { rel, asset, assetVer, assetBuild } = best;
-              const newer = isNewerVersion(rel.tag_name, app.getVersion()) ||
-                (assetVer ? isNewerVersion('v' + assetVer, app.getVersion()) : false) ||
-                (assetBuild !== null && assetBuild > CURRENT_BUILD &&
-                  !isNewerVersion('v' + app.getVersion(), assetVer));
-              if (!newer) {
-                return resolve({ available: false,
-                  reason: 'You are up to date — the newest Windows release is ' + rel.tag_name + '.' });
-              }
-              const dl = String(asset.browser_download_url || '');
-              if (!/^https:\/\/github\.com\/Mojdee12\/ralysnd-ember\/releases\/download\//.test(dl) &&
-                  !/^https:\/\/github\.com\/Raalysnd\/ralysnd-ember\/releases\/download\//.test(dl)) {
-                return resolve({ available: false, reason: 'Update asset URL is not on the Ember GitHub releases path — refused.' });
-              }
-              const digest = updateAssetDigest(asset);
-              if (digest === false) {
-                return resolve({ available: false, reason: 'Update asset digest is malformed — refused.' });
-              }
-              return resolve({ available: true, version: assetVer ? 'v' + assetVer : rel.tag_name,
-                        build: assetBuild, digest,
-                        size: typeof asset.size === 'number' ? asset.size : null,
-                        url: dl, name: asset.name });
-            }
-            resolve({ available: false, reason: 'No Windows installer found in the recent releases.' });
-          } catch (e) { resolve({ available: false, reason: 'Update check failed: ' + e.message }); }
+            resolve({ list: Array.isArray(parsed) ? parsed : [parsed] });
+          } catch (e) { resolve({ error: e.message }); }
         });
       });
-    req.on('error', e => resolve({ available: false, reason: 'Update check failed: ' + e.message }));
-    req.setTimeout(15000, () => { req.destroy(); resolve({ available: false, reason: 'Update check timed out.' }); });
+    req.on('error', e => resolve({ error: e.message }));
+    req.setTimeout(15000, () => { req.destroy(); resolve({ error: 'timed out' }); });
+  });
+}
+async function checkUpdates() {
+  /* BUILD 2048 (scan F-17) + REPAIR 2092 (Low 10) discipline
+   * kept: read the releases LIST (Windows ships non-latest),
+   * scan the WHOLE list, newest Windows Setup asset by
+   * (version, build) decides, drafts/prereleases never count.
+   * BUILD 2095: the list is the union of both owners. */
+  const results = await Promise.all(UPDATE_REPOS.map(fetchReleases2095));
+  const list = [];
+  const seen = new Set();
+  let errors = 0;
+  for (const r of results) {
+    if (!r.list) { errors++; continue; }
+    for (const rel of r.list) {
+      const key = rel && (rel.html_url || rel.tag_name);
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      list.push(rel);
+    }
+  }
+  if (!list.length) {
+    return { available: false, reason: 'Update check failed: ' +
+      results.map(r => r.error || 'no releases').join('; ') };
+  }
+  let best = null;
+  for (const rel of list) {
+    if (!rel || !Array.isArray(rel.assets)) continue;
+    if (rel.draft || rel.prerelease) continue;
+    const asset = rel.assets.find(a => windowsAssetVersion(a.name));
+    if (!asset) continue;
+    const assetVer = windowsAssetVersion(asset.name);
+    const assetBuild = windowsAssetBuild(asset.name);
+    const cand = { rel, asset, assetVer, assetBuild };
+    if (!best) { best = cand; continue; }
+    const a = parseSemver('v' + assetVer) || [0, 0, 0];
+    const b = parseSemver('v' + best.assetVer) || [0, 0, 0];
+    let cmp = 0;
+    for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) { cmp = a[i] - b[i]; break; } }
+    if (cmp === 0) cmp = (assetBuild || 0) - (best.assetBuild || 0);
+    if (cmp > 0) best = cand;
+  }
+  if (!best) return { available: false, reason: 'No Windows installer found in the recent releases.' };
+  const { rel, asset, assetVer, assetBuild } = best;
+  const newer = isNewerVersion(rel.tag_name, app.getVersion()) ||
+    (assetVer ? isNewerVersion('v' + assetVer, app.getVersion()) : false) ||
+    (assetBuild !== null && assetBuild > CURRENT_BUILD &&
+      !isNewerVersion('v' + app.getVersion(), assetVer));
+  if (!newer) {
+    return { available: false,
+      reason: 'You are up to date — the newest Windows release is ' + rel.tag_name + '.' };
+  }
+  const dl = String(asset.browser_download_url || '');
+  if (!/^https:\/\/github\.com\/(Mojdee12|Raalysnd)\/ralysnd-ember\/releases\/download\//.test(dl)) {
+    return { available: false, reason: 'Update asset URL is not on the Ember GitHub releases path — refused.' };
+  }
+  const digest = updateAssetDigest(asset);
+  if (digest === false) {
+    return { available: false, reason: 'Update asset digest is malformed — refused.' };
+  }
+  return { available: true, version: assetVer ? 'v' + assetVer : rel.tag_name,
+            build: assetBuild, digest,
+            size: typeof asset.size === 'number' ? asset.size : null,
+            url: dl, name: asset.name };
+}
+/* BUILD 2095 (scan M-1): in-app download WITH hash
+ * verification. The asset is fetched only from the allowlisted
+ * releases path, streamed to <userData>/updates, and its
+ * SHA-256 must equal the digest GitHub published for the
+ * asset — a mismatch (or a missing digest) deletes the file
+ * and refuses. The installer is NEVER auto-run (unsigned);
+ * the verified file is revealed in Explorer for the user. */
+function downloadUpdate(params) {
+  const url = String((params && params.url) || '');
+  const digest = String((params && params.digest) || '');
+  const name = String((params && params.name) || '');
+  if (!/^https:\/\/github\.com\/(Mojdee12|Raalysnd)\/ralysnd-ember\/releases\/download\//.test(url)) {
+    return Promise.reject(new Error('update download URL is not on the Ember GitHub releases path — refused'));
+  }
+  if (!/^[0-9a-f]{64}$/.test(digest)) {
+    return Promise.reject(new Error('the release publishes no SHA-256 digest for this installer — refusing an unverifiable download; use the release page instead'));
+  }
+  if (!windowsAssetVersion(name)) {
+    return Promise.reject(new Error('update asset name is not a Windows Setup installer — refused'));
+  }
+  const dir = path.join(app.getPath('userData'), 'updates');
+  const dest = path.join(dir, name);
+  const part = dest + '.part';
+  const MAX = 600 * 1024 * 1024;
+  return new Promise((resolve, reject) => {
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { reject(e); return; }
+    const hash = crypto.createHash('sha256');
+    let bytes = 0;
+    const out = fs.createWriteStream(part);
+    const fail = (e) => { try { out.destroy(); } catch {} try { fs.unlinkSync(part); } catch {} reject(e); };
+    const get = (u, hops) => {
+      if (hops > 5) { fail(new Error('update download: too many redirects')); return; }
+      const req = https.get(u, { headers: { 'User-Agent': 'RalysndEmber/' + app.getVersion() } }, res => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          /* GitHub redirects to a signed CDN URL — only https. */
+          if (!/^https:\/\//.test(res.headers.location)) { fail(new Error('update download: non-https redirect refused')); return; }
+          get(res.headers.location, hops + 1);
+          return;
+        }
+        if (res.statusCode !== 200) { res.resume(); fail(new Error('update download failed: HTTP ' + res.statusCode)); return; }
+        res.on('data', c => {
+          bytes += c.length;
+          if (bytes > MAX) { req.destroy(); fail(new Error('update download exceeded the size cap — refused')); return; }
+          hash.update(c);
+          if (!out.write(c)) { res.pause(); out.once('drain', () => res.resume()); }
+        });
+        res.on('end', () => {
+          out.end(() => {
+            const got = hash.digest('hex');
+            if (got !== digest) {
+              try { fs.unlinkSync(part); } catch {}
+              reject(new Error('SHA-256 mismatch — the downloaded installer does NOT match the published digest and was deleted'));
+              return;
+            }
+            try { fs.renameSync(part, dest); } catch (e) { fail(e); return; }
+            hostLog.log('ember-host: update installer downloaded and SHA-256 verified: ' + name);
+            try { shell.showItemInFolder(dest); } catch {}
+            resolve({ ok: true, path: dest, digest: got, size: bytes, name });
+          });
+        });
+        res.on('error', fail);
+      });
+      req.on('error', fail);
+      req.setTimeout(120000, () => { req.destroy(); fail(new Error('update download timed out')); });
+    };
+    get(url, 0);
   });
 }
 
@@ -2334,6 +2430,49 @@ function guardPackagedDevTools(w) {
   w.webContents.on('devtools-opened', () => {
     try { w.webContents.closeDevTools(); } catch {}
   });
+}
+/* BUILD 2095 (scan M-2): deny-by-default Electron permissions
+ * on EVERY session. The Mozilla sign-in window is a remote
+ * credential page in an elevated app — Electron's default is
+ * to GRANT permission requests (media/geolocation/notifications/
+ * clipboard) unless a handler denies them. The only grants:
+ * clipboard write + notifications for the app's OWN loopback
+ * renderer (copy buttons / update notice), never for a remote
+ * origin. Downloads are denied outright: exports go through
+ * host save dialogs, and the updater downloads in main with
+ * hash verification — no page needs will-download. */
+function installPermissionGuards2095(ses, label) {
+  if (!ses) return;
+  const localOnly = (permission, requestingUrl) => {
+    if (permission !== 'clipboard-sanitized-write' && permission !== 'notifications') return false;
+    try {
+      const u = new URL(String(requestingUrl || ''));
+      return u.protocol === 'http:' && u.hostname === '127.0.0.1';
+    } catch { return false; }
+  };
+  try {
+    ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+      const url = (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()) || '';
+      const grant = localOnly(permission, url);
+      if (!grant) hostLog.log('ember-host: permission DENIED (' + label + '): ' + permission);
+      callback(grant);
+    });
+  } catch {}
+  try {
+    ses.setPermissionCheckHandler((wc, permission, requestingOrigin) =>
+      localOnly(permission, requestingOrigin));
+  } catch {}
+  try {
+    if (typeof ses.setDevicePermissionHandler === 'function') {
+      ses.setDevicePermissionHandler(() => false);
+    }
+  } catch {}
+  try {
+    ses.on('will-download', (e) => {
+      e.preventDefault();
+      hostLog.log('ember-host: download DENIED (' + label + ') — exports use host dialogs, updates download in main');
+    });
+  } catch {}
 }
 function createWindow() {
   /* Clamp to the work area of the display the window opens on
@@ -4246,7 +4385,7 @@ async function mozillaClearSignInStorage() {
  * repairs it inside lantern.start; the renderer passes the path
  * returned here to lanternd as --data-path / --log-path. */
 function prepareLanternData() {
-  const base = process.env.ProgramData || 'C:\\ProgramData';
+  const base = validatedProgramData(); // BUILD 2095 M-3
   const dir = path.join(base, 'Lantern');
   return { ok: true, dataDir: dir };
 }
@@ -4264,7 +4403,7 @@ function prepareLanternData() {
  * prepare/repair contents fence (F-6, lantern-manager.js)
  * is untouched. */
 async function lanternLogs() {
-  const base = process.env.ProgramData || 'C:\\ProgramData';
+  const base = validatedProgramData(); // BUILD 2095 M-3
   const dir = path.join(base, 'Lantern', 'logs');
   let names;
   try { names = (await fs.promises.readdir(dir)).filter((f) => /\.log$/i.test(f)); }
@@ -4504,6 +4643,7 @@ function startMozillaSignInView(url) {
       partition: 'ember-mozilla-signin', devTools: !app.isPackaged },
   });
   guardPackagedDevTools(w);
+  installPermissionGuards2095(w.webContents.session, 'mozilla-signin'); // BUILD 2095 M-2
   mozillaSignInWin = w;
   mozillaSignInSettle = settleResult;
   mozillaSignInViewId = viewId;
@@ -4810,6 +4950,7 @@ else {
     try { hostLog.flush(); } catch {} // REPAIR 2092: batched log writes
   });
   app.whenReady().then(async () => {
+    installPermissionGuards2095(session.defaultSession, 'default'); // BUILD 2095 M-2
     loadState(); migratePcFix2059Settings(); applySettingsSideEffects();
     /* REPAIR 2091 (Low, lag): warm the geo hash cache async at
      * boot so the first xray spawn never sync-hashes MBs. */
@@ -4836,6 +4977,35 @@ else {
       app.quit();
       return;
     }
+    /* BUILD 2095 (scan M-4): a crash/kill strands the WinINET
+     * system proxy on a dead loopback port — it survives reboot
+     * and WinINET apps have no internet until Ember runs again.
+     * The converge pass (whose step 2 releases exactly our
+     * stranded shape and restores the pre-Ember setting) now
+     * starts BEFORE the window is created and its system-proxy
+     * step is awaited, bounded at 6 s, so the stale proxy is
+     * cleared before the UI paints instead of racing it. No
+     * persistent service/firewall/auto-connect is added — the
+     * residue window is only until the next Ember launch,
+     * which is now honest and immediate. The remaining steps
+     * continue unawaited in the same ordered chain. */
+    let convergePromise2095 = null;
+    if (!NO_SYSTEM) {
+      hostLog.log('ember-host: converge-on-start: starting BEFORE first paint (BUILD 2095 M-4 — stranded system-proxy release awaited, bounded)');
+      logAbsentConvergeSeams(hostLog);
+      const converge2095 = new Converge(buildConvergeDeps({
+        log: hostLog, lanternManager,
+        processSeam, corePaths, procManager, proxySeam: wininetProxySeam,
+        tunManager, winService,
+      }));
+      await Promise.race([
+        converge2095.runStrandedProxyRelease().catch(() => {}),
+        new Promise((r) => setTimeout(r, 6000)),
+      ]);
+      convergePromise2095 = converge2095.runConverge();
+    } else {
+      logNoSystem('converge-on-start');
+    }
     createWindow();
     /* BUILD 2062 (appearance/H-4, H-8): update check on launch —
      * only when the setting is on (DEFAULT OFF). The result reaches
@@ -4848,29 +5018,6 @@ else {
         }).catch(() => {});
       }
     } catch {}
-    /* BUILD 2050 (R-40, WS-B §5 item 4): converge-on-start
-     * repairs what a previous run left behind. Skipped entirely
-     * under EMBER2050_NO_SYSTEM=1 (R-36 tier a).
-     * SCAN 2050 ROUND 2 (R2-03): the pass is DE-GATED from the
-     * renderer. It originally fired on did-finish-load ("after
-     * first paint"), so a renderer load failure silenced the
-     * whole pass — no announcement, no repair, no log line. It
-     * now fires on the app-ready lifecycle, immediately after
-     * window creation: that is BEFORE first paint, and it stays
-     * async and NOT awaited, so it can never delay the window.
-     * The pass writes its own start line first, so every launch
-     * leaves a host-log trace; a renderer load failure is
-     * host-logged separately below and changes nothing here. */
-    if (NO_SYSTEM) logNoSystem('converge-on-start');
-    if (win && !NO_SYSTEM) {
-      hostLog.log('ember-host: converge-on-start: starting (app-ready trigger — not gated on the renderer loading; runs before first paint, not awaited)');
-      logAbsentConvergeSeams(hostLog);
-      new Converge(buildConvergeDeps({
-        log: hostLog, lanternManager,
-        processSeam, corePaths, procManager, proxySeam: wininetProxySeam,
-        tunManager, winService,
-      })).runConverge();
-    }
     /* R-36: the test-control surface opens only under
      * EMBER2050_TEST=1 — in the shipped configuration
      * testControl.enabled is false and nothing happens here. */

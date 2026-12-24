@@ -204,8 +204,8 @@ check('Quarantine list row opens the V2Ray list, not a mislabelled toggle',
   check('http-api exposes GET /api/lantern/data-dir and main wires prepareLanternData into createHttpApi',
     /method: 'GET', pattern: \['api', 'lantern', 'data-dir'\]/.test(httpApiSrc) &&
     /prepareLanternData,/.test(mainSrc));
-  check('main prepareLanternData defaults to %ProgramData%\\Lantern',
-    sliceOf(mainSrc, 'function prepareLanternData()', '/* BUILD 2048E').includes('process.env.ProgramData'));
+  check('main prepareLanternData defaults to validated %ProgramData%\\Lantern [2095 M-3]',
+    sliceOf(mainSrc, 'function prepareLanternData()', '/* BUILD 2048E').includes('validatedProgramData()'));
   check('LanternEngine.startDaemon uses the HTTP route, not userDataJoin(\'lantern\')',
     ctrlSrc.includes("apiGet('/api/lantern/data-dir')") && !ctrlSrc.includes("userDataJoin('lantern')"));
   check('LanternEngine surfaces a bridge failure honestly',

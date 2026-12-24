@@ -89,8 +89,10 @@ r = run(1920, 1080);
 ok(Math.abs(r.s - 1.2) < 1e-9 && r.left === 96 && r.top === 0 && r.bottom === 1080,
   'fitStage 1920x1080: scale 1.2, centred both axes');
 r = run(1000, 1000);
-ok(Math.abs(r.s - 1000 / 1440) < 1e-9 && r.left === 0 && Math.abs(r.top - (1000 - 900 * (1000 / 1440)) / 2) < 1e-9,
-  'fitStage 1000x1000: width-bound, vertically centred');
+/* BUILD 2095 M-6: readability floor 0.75 — the stage scrolls
+ * instead of shrinking text past the floor. */
+ok(r.s === 0.75 && r.left === 0 && r.top === 0,
+  'fitStage 1000x1000: scale floored at 0.75, scrolls (no 6px text, no clip)');
 r = run(3840, 2160);
 ok(r.s === 1.5 && r.left === 840 && r.top === 405,
   'fitStage 3840x2160 (4K): scale clamped to 1.5, letterboxed centred (L5)');

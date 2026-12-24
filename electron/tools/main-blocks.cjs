@@ -88,10 +88,13 @@ function loadMainBlocks(mainSrc, stubs) {
   /* BUILD 2069: lanternLogs scrubs via host-log scrubLogText —
    * pass the real function (main.js imports it the same way). */
   const { scrubLogTextAsync } = require('../host/host-log'); /* BUILD 2084 freeze: yielding scrub */
+  const { validatedProgramData } = require('../host/program-data'); // BUILD 2095 M-3
   const fn = new Function('__dirname', 'app', 'BrowserWindow', 'session', 'hostLog', 'fetch', 'net', 'fs', 'path',
-    'isMozillaSignInUrl', 'mozillaSignInSuccessResult', 'emitSvcEvent', 'win', 'scrubLogTextAsync', code);
+    'isMozillaSignInUrl', 'mozillaSignInSuccessResult', 'emitSvcEvent', 'win', 'scrubLogTextAsync',
+    'validatedProgramData', code);
   return fn(path.dirname(require.resolve('../main.js')), s.app, s.BrowserWindow, s.session, s.hostLog, s.fetch, s.net, s.fs, s.path,
-    s.isMozillaSignInUrl, s.mozillaSignInSuccessResult, s.emitSvcEvent, s.win == null ? null : s.win, scrubLogTextAsync);
+    s.isMozillaSignInUrl, s.mozillaSignInSuccessResult, s.emitSvcEvent, s.win == null ? null : s.win, scrubLogTextAsync,
+    validatedProgramData);
 }
 
 module.exports = { loadMainBlocks, loadMainHandlers, sliceOf };
@@ -160,7 +163,7 @@ function loadMainHandlers(mainSrc, stubs) {
     '\nreturn { appRoot, engineDir, coreDir, loadState, saveState, readSecrets, ' +
     'secretGet, secretSet, secretDelete, secretHas, storeGet, storeSet, ' +
     'parseSemver, parseCurrentVersion, isNewerVersion, windowsAssetVersion, ' +
-    'checkUpdates, applySettingsSideEffects, applyShortcut, applyShortcutRoute, ' +
+    'checkUpdates, downloadUpdate, applySettingsSideEffects, applyShortcut, applyShortcutRoute, ' +
     'tcpPingProbe, fetchTextNet, speedTestNet, fetchTextViaSocksNet, socksHttpsGet, dnsProbeNet, ' +
     'saveTextFile, saveDailyReport, backupExport, backupImport, writeEngineConfig, ' +
     'windowMinimize, windowMaximizeToggle, windowClose, windowIsMaximized, ' +
@@ -186,11 +189,16 @@ function loadMainHandlers(mainSrc, stubs) {
    * randomBytes/createHmac) — without the parameter the
    * WebCrypto global shadows it and evaluation dies. Pass
    * the real module, same pattern as above. */
+  /* BUILD 2095 M-3: prepareLanternData/lanternLogs call main's
+   * module-scope validatedProgramData — pass the real one. */
+  const { validatedProgramData } = require('../host/program-data');
   const fn = new Function('__dirname', 'app', 'dialog', 'safeStorage', 'session', 'shell', 'globalShortcut',
     'fetch', 'net', 'fs', 'path', 'https', 'tls', 'emitSvcEvent', 'refreshTray', 'win', 'SHOOT',
-    'mozillaDashboardPort', 'probeTokenUserSid', 'isUserSid', 'createProtector', 'crypto', code);
+    'mozillaDashboardPort', 'probeTokenUserSid', 'isUserSid', 'createProtector', 'crypto',
+    'validatedProgramData', 'hostLog', code);
   return fn(path.dirname(require.resolve('../main.js')), s.app, s.dialog, s.safeStorage, s.session, s.shell, s.globalShortcut,
     s.fetch, s.net, s.fs, s.path, s.https, s.tls || require('tls'), s.emitSvcEvent, s.refreshTray,
     s.win == null ? null : s.win, !!s.SHOOT, s.mozillaDashboardPort,
-    probeTokenUserSid, isUserSid, createProtector, require('crypto'));
+    probeTokenUserSid, isUserSid, createProtector, require('crypto'),
+    validatedProgramData, { log: () => {} });
 }

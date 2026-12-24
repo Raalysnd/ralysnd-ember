@@ -60,13 +60,15 @@
  * a second run over a clean journal is a no-op. */
 const fs = require('fs');
 const path = require('path');
+const { validatedProgramData } = require('./program-data'); // BUILD 2095 M-3
 
 const JOURNAL_FILE = 'converge-journal.json';
 
 function defaultStateDir(env) {
   const e = env || process.env;
-  if (e.ProgramData) return path.join(e.ProgramData, 'Ralysnd Ember');
-  if (process.platform === 'win32') return 'C:\\ProgramData\\Ralysnd Ember';
+  if (e.ProgramData || process.platform === 'win32') {
+    return path.join(validatedProgramData(e), 'Ralysnd Ember');
+  }
   return path.join(require('os').tmpdir(), 'Ralysnd Ember');
 }
 
@@ -255,10 +257,32 @@ class Converge {
   /* runConverge() → summary. Ordered, sequential, never
    * throws. The integrator calls it after first paint and
    * does not await it. */
+  /* BUILD 2095 (scan M-4): step 2 alone, awaited by main
+   * BEFORE the window paints so a crash-stranded system proxy
+   * is released before the UI (bounded by the caller). The
+   * full chain then skips the already-run step. Never throws. */
+  async runStrandedProxyRelease() {
+    const rec = { step: 'system-proxy', changed: 0, skipped: false };
+    try { await this._stepSystemProxy(rec); }
+    catch (e) {
+      rec.error = String((e && e.message) || e);
+      this._log('ember-host: converge step system-proxy FAILED: ' + rec.error);
+    }
+    this._proxyStepDone = true;
+    this._proxyStepRec = rec;
+    return rec;
+  }
+
   async runConverge() {
     const summary = { steps: [], occupied: [], adoptedLantern: false };
     const steps = [
-      ['system-proxy', (rec) => this._stepSystemProxy(rec)],
+      ['system-proxy', async (rec) => {
+        if (this._proxyStepDone) {
+          Object.assign(rec, this._proxyStepRec || {});
+          return;
+        }
+        await this._stepSystemProxy(rec);
+      }],
       ['orphans', (rec) => this._stepOrphans(rec, summary)],
       ['tun-residue', (rec) => this._stepTunResidue(rec)],
       ['engine-residue', (rec) => this._stepEngineResidue(rec)],

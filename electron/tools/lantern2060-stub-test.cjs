@@ -2275,14 +2275,14 @@ function partC() {
    * real proc-manager allowlist) + its assertion. No other
    * pinned file touched. */
   const v2059 = {
-    'electron/host/lantern-manager.js': 'af4bf7466411a40abdc9662d1f9d5c71e8fe698893bc6ef929e71e39de73f23d',
+    'electron/host/lantern-manager.js': '089c57b7ea38a28cbc647ef7c300a068bd6974970da908f9dafba712216022e8',
     'electron/tools/lantern2050-stub-test.cjs': '50603a1ea8dcb852806d8d90fa5eca8a7474947ccae4cdfa0c7a0a78e970e416',
     'electron/tools/repair2057-lantern-stub-test.cjs': 'fde2c96ceb35d7174582938b02ad0f3ced540131fb37de6c1f0513add51b00f2',
     'electron/tools/harness2050-lantern-leg.cjs': 'b26fcc483658a1852995191c094fca6edb360d4d1db6e4e4b1c3969702034b39',
   };
   for (const [f, h] of Object.entries(v2059)) {
     const actual = sha256(fs.readFileSync(path.join(rootDir, f)));
-    ok(actual === h, 'L2060-S10 hash lock ' + f + ' == pinned (2090 re-pin for lantern-manager/lantern2050)', actual.slice(0, 16) + ' != ' + h.slice(0, 16));
+    ok(actual === h, 'L2060-S10 hash lock ' + f + ' == pinned (2095 re-pin: ProgramData validator in lantern-manager)', actual.slice(0, 16) + ' != ' + h.slice(0, 16));
   }
 }
 

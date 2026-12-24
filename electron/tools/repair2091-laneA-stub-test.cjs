@@ -34,8 +34,8 @@ async function main() {
   check('H1 shoot is dev-only (isPackaged guard)',
     /const SHOOT = !app\.isPackaged &&/.test(mainSrc));
   check('Low NO_SYSTEM is dev-only', /const NO_SYSTEM = !app\.isPackaged &&/.test(mainSrc));
-  check('Low EMBER2050_TEST withheld packaged unless explicit ALLOW_PACKAGED',
-    /EMBER2050_TEST_ALLOW_PACKAGED === '1'\) \? process\.env : \{\}/.test(mainSrc));
+  check('Low EMBER2050_TEST withheld packaged unless ALLOW_PACKAGED + marker file [2095]',
+    /EMBER2050_TEST_ALLOW_PACKAGED === '1' &&/.test(mainSrc) && mainSrc.includes('ember-test-control.allow'));
   check('H1 renderer lock still gates on meta.shoot (now dev-only)',
     /if \(meta\.shoot\) \{ appLocked = false; return; \}/.test(appSrc));
 

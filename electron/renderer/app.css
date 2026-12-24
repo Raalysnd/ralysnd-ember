@@ -461,3 +461,10 @@ input.fieldbox:focus{border-color:var(--orange)}
     background:rgba(255,179,71,.08);}
 .chipbtn.connecting{animation:ember-dot-blink 1.05s ease-in-out infinite;}
 .chipbtn.stopping{opacity:.55;}
+
+/* BUILD 2095 (scan M-5): visible keyboard focus + reduced motion. */
+:focus-visible{outline:2px solid var(--orange);outline-offset:2px;border-radius:6px}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001s !important;animation-iteration-count:1 !important;
+    transition-duration:.001s !important;scroll-behavior:auto !important}
+}

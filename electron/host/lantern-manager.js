@@ -90,8 +90,8 @@ function directorySecurity(p) {
 }
 
 function programDataRoot(env) {
-  if (env && env.ProgramData) return env.ProgramData;
-  return 'C:\\ProgramData';
+  // BUILD 2095 M-3: validated ProgramData (see program-data.js).
+  return require('./program-data').validatedProgramData(env || process.env);
 }
 /* validateLanternDataPath — the leaf pin (2048 A-2): the
  * canonical path must be EXACTLY <ProgramData>\Lantern. */

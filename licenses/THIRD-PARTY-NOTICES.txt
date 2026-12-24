@@ -1,0 +1,48 @@
+Ralysnd Ember for Windows — third-party notices
+================================================
+
+This package bundles the third-party components below. Each
+remains under its own licence; the licence name and the
+upstream source (where the full licence text and source code
+are available) are given for every component. The GNU GPL
+v3 text ships beside this file as GPL-3.0.txt. Electron and
+Chromium notices ship as LICENSE.electron.txt and
+LICENSES.chromium.html in the install folder.
+
+Engines / sidecars
+------------------
+- Xray-core (patterniha fork) v26.12.8 — Mozilla Public
+  License 2.0 — https://github.com/patterniha/Xray-core
+  (upstream: https://github.com/XTLS/Xray-core)
+- sing-box v1.14.4 — GNU GPL v3 — https://github.com/SagerNet/sing-box
+- sudokubox (hiddify-sing-box) — GNU GPL v3 —
+  https://github.com/hiddify/hiddify-sing-box
+- Lantern Radiance (lanternd) v10.0.5-beta.1 — Apache
+  License 2.0 — https://github.com/getlantern/radiance
+- Mozilla VPN core (armanlife firefox-vpn-client) — see
+  upstream licence — https://github.com/armanlife/firefox-vpn-client
+  Credited in the app's Mozilla page.
+- mieru v3.39.0 — GNU GPL v3 — https://github.com/enfein/mieru
+- dnscrypt-proxy 2.1.20 — ISC License —
+  https://github.com/DNSCrypt/dnscrypt-proxy
+- wstunnel v11.1.0 — BSD 3-Clause —
+  https://github.com/erebe/wstunnel
+- dnstt-client (Mygod/dnstt) — GNU GPL v3 —
+  https://github.com/Mygod/dnstt
+- ByeDPI (ciadpi) — MIT License — https://github.com/hufrea/ByeDPI
+- Wintun — WireGuard LLC prebuilt-binary licence —
+  https://www.wintun.net
+- Geo data (geoip.dat / geosite.dat) — from the Xray-core
+  release above, MPL 2.0.
+
+Shell / libraries
+-----------------
+- Electron — MIT License — https://www.electronjs.org
+- Chromium — BSD-style licences (LICENSES.chromium.html)
+- koffi — MIT License — https://koffi.dev
+- jsQR — Apache License 2.0 — https://github.com/cozmo/jsQR
+- qrcode-generator — MIT License —
+  https://github.com/kazuhikoarase/qrcode-generator
+
+Ralysnd Ember itself is distributed under the GNU GPL v3
+(GPL-3.0.txt beside this file).

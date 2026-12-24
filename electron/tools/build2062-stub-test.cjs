@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2094 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2094/.test(src('renderer/templates.json')) && /BUILD 2094</.test(src('renderer/templates.json')) && /2094 · Windows/.test(src('renderer/templates.json')) && /WINDOWS &middot; v2094/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
-  check('SCAN M-1 the build stamp is 2094 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
-    /\$BuildNumber = 2094/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2094/.test(src('../.github/workflows/windows.yml')));
+check('APP-A version stamps are 2095 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2095/.test(src('renderer/templates.json')) && /BUILD 2095</.test(src('renderer/templates.json')) && /2095 · Windows/.test(src('renderer/templates.json')) && /WINDOWS &middot; v2095/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
+  check('SCAN M-1 the build stamp is 2095 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
+    /\$BuildNumber = 2095/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2095/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2094 (templates + app.js) [re-pinned BUILD 2086;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2094/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2094/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2095/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2095/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the
@@ -391,6 +391,7 @@ function loadSubs(stub) {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ember2062-log-'));
   const prevProgramData = process.env.ProgramData;
   process.env.ProgramData = tmpRoot;
+  process.env.EMBER_PROGRAMDATA_FIXTURE = '1'; // BUILD 2095 M-3
   try {
     const logDir = path.join(tmpRoot, 'Ralysnd Ember');
     fs.mkdirSync(logDir, { recursive: true });
@@ -405,6 +406,7 @@ function loadSubs(stub) {
     check('O-6 archive flip rotates to .old instead (2100 rule)', archived.cleared === true && archived.rule === 'archive' && !fs.existsSync(logFile) && fs.readFileSync(logFile + '.old', 'utf8') === 'fresh-content');
   } finally {
     if (prevProgramData === undefined) delete process.env.ProgramData; else process.env.ProgramData = prevProgramData;
+    delete process.env.EMBER_PROGRAMDATA_FIXTURE;
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 
@@ -663,7 +665,7 @@ function loadSubs(stub) {
     check('L-1 the ISO set holds 249 codes', (appSrc.match(/const ISO_ALPHA2 = new Set\(\('([^']+)'\)\.split\(' '\)\)/) || [null, ''])[1].split(' ').length === 249);
   }
   // L-2: update-check User-Agent is a plain identifier, no secret — verified, no change
-  check('L-2 checkUpdates sends a plain identifier User-Agent (no secret, no account id)', /'User-Agent': 'RalysndEmber\/2\.2\.0'/.test(mainSrc));
+  check('L-2 checkUpdates sends a plain identifier User-Agent (no secret, no account id)', /'User-Agent': 'RalysndEmber\/' \+ app\.getVersion\(\)/.test(mainSrc));
   // L-3: Electron + koffi FFI offsets are tier-(b) proof only on this VM — recorded UNPROVEN, no code change possible here
   check('L-3 koffi offsets are pinned authoritatively in code (the live Windows read stays UNPROVEN on this VM)', /GetIfEntry2/.test(src('host/tun-manager.js')));
   // L-4: dev artefacts are git-ignored / not user-facing

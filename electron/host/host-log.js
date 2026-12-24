@@ -110,8 +110,11 @@ function probeTokenUserSid(opts) {
 }
 
 function defaultLogPath(env) {
-  if (env && env.ProgramData) return path.join(env.ProgramData, 'Ralysnd Ember', 'service.log');
-  if (process.platform === 'win32') return path.join('C:\\ProgramData', 'Ralysnd Ember', 'service.log');
+  // BUILD 2095 M-3: validated ProgramData (see program-data.js).
+  if ((env && env.ProgramData) || process.platform === 'win32') {
+    return path.join(require('./program-data').validatedProgramData(env || process.env),
+      'Ralysnd Ember', 'service.log');
+  }
   // Dev/test hosts (the shipped app is Windows-only): a
   // 'C:\ProgramData' relative dir would be litter — use tmp.
   return path.join(require('os').tmpdir(), 'Ralysnd Ember', 'service.log');
@@ -2355,7 +2358,7 @@ function exportHeader(all, truncatedFrom) {
   /* BUILD 2086: stamp the build in the export header — an
    * owner report must say which build produced it. */
   return 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2094\n' +
+    'Build: 2095\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     (truncatedFrom
       ? 'Truncated: newest ' + all.length + ' of ' + truncatedFrom +

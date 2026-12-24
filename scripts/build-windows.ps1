@@ -48,7 +48,7 @@
 # the pipeline so a CI runner death preserves the completed steps'
 # logs + timings and pinpoints the death section. Full runs every
 # section in the original order (the local full-run behaviour).
-param([string]$AppVersion, [int]$BuildNumber = 2094, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
+param([string]$AppVersion, [int]$BuildNumber = 2095, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
     [ValidateSet('Full', 'Locks', 'Build', 'ContractSuite', 'TierB', 'Package', 'Smoke')][string]$Stage = 'Full')
 $ErrorActionPreference = 'Stop'
 
@@ -563,7 +563,9 @@ $stubSuites = @(
     # BUILD 2076: strict-2075 Y-1 scrub residual (location/
     # selected destinations, private-class labels, passphrase
     # EOL tails, phone variants, both copies parity).
-    'build2076-stub-test.cjs'
+    'build2076-stub-test.cjs',
+    # BUILD 2095: scan 2026-12-24 fix locks (M1-M7 + Lows).
+    'repair2095-stub-test.cjs'
 )
 $stubSuitesRun = 0
 foreach ($suite in $stubSuites) {
@@ -708,6 +710,15 @@ $commit = ''
 try { $commit = (git -C $root rev-parse --short HEAD 2>$null) } catch {}
 @{ version = $version; build = $BuildNumber; commit = "$commit" } |
     ConvertTo-Json | Set-Content "$out\resources\build.json" -Encoding utf8
+
+# BUILD 2095 (scan M-7): third-party licence notices ship in
+# the package (zip + installer). Missing notices fail the build.
+if (-not (Test-Path "$root\licenses\THIRD-PARTY-NOTICES.txt")) {
+    throw 'BUILD 2095 licence gate: licenses\THIRD-PARTY-NOTICES.txt missing — refusing to ship sidecars without notices'
+}
+New-Item -ItemType Directory -Force "$out\licenses" | Out-Null
+Copy-Item "$root\licenses\*" "$out\licenses" -Force
+Write-Host 'BUILD 2095 licence notices staged'
 
 
 # --- The Go cores (BUILD 2050: no Ember service binary) ---

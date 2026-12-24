@@ -342,6 +342,9 @@ function daemonVoiceSection(opts) {
 async function launchPackagedHost(installRoot, extraEnv) {
   const exe = path.join(installRoot, 'Ralysnd Ember.exe');
   if (!fs.existsSync(exe)) throw new Error('packaged host exe not found: ' + exe);
+  /* BUILD 2095: packaged test-control also needs the marker
+   * file beside the exe (env alone no longer opens it). */
+  fs.writeFileSync(path.join(installRoot, 'ember-test-control.allow'), 'harness\n');
   const tf = tokenFilePath();
   /* TIER-(B) FIX 1: the stale-file unlink is VERIFIED. A
    * token file that survives it (locked by a still-running
@@ -382,6 +385,7 @@ async function launchPackagedHost(installRoot, extraEnv) {
     async kill() {
       await new Promise((resolve) => execFile('taskkill.exe', ['/F', '/PID', String(hostPid)],
         { windowsHide: true }, () => resolve()));
+      try { fs.unlinkSync(path.join(installRoot, 'ember-test-control.allow')); } catch {}
     },
   };
 }
@@ -400,6 +404,7 @@ async function launchPackagedHost(installRoot, extraEnv) {
 async function launchDetachedPackagedHost(installRoot, extraEnv) {
   const exe = path.join(installRoot, 'Ralysnd Ember.exe');
   if (!fs.existsSync(exe)) throw new Error('packaged host exe not found: ' + exe);
+  fs.writeFileSync(path.join(installRoot, 'ember-test-control.allow'), 'harness\n'); // BUILD 2095
   const tf = tokenFilePath();
   try { fs.unlinkSync(tf); } catch {}
   if (fs.existsSync(tf)) {
@@ -423,6 +428,7 @@ async function launchDetachedPackagedHost(installRoot, extraEnv) {
     async kill() {
       await new Promise((resolve) => execFile('taskkill.exe', ['/F', '/PID', String(hostPid)],
         { windowsHide: true }, () => resolve()));
+      try { fs.unlinkSync(path.join(installRoot, 'ember-test-control.allow')); } catch {}
     },
   };
 }

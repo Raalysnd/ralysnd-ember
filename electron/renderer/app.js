@@ -236,8 +236,8 @@ const SETTING_DEFAULTS = {
   dnsSplit: false, dnsHijack53: true, // BUILD 2086 (PattNG delta): dns-out hijack is PattNG/v2rayNG default shape, DEFAULT ON
   customRules: [], // BUILD 2063 (F-1): user routing rules, empty = preset only (mirror main.js)
   // 2042 Phase 3 (UI-S-A keys; consumers in profiles.js / controllers.js).
-  autoConnect: false,
-  dnsPreset: 'google', dnsTransport: 'doh', localDns: '8.8.8.8',
+  // BUILD 2095 (scan Low 5): duplicate autoConnect/localDns keys removed.
+  dnsPreset: 'google', dnsTransport: 'doh',
   listenAddress: '127.0.0.1', lanSharing: false, lanAuthUser: '',
   dpiLabEnabled: false,
   // UI-S-B2 keys (mirror main.js DEFAULT_STATE.settings).
@@ -2064,7 +2064,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2094</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2095</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -2075,7 +2075,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2094</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2095</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2145,7 +2145,7 @@ function accountHTML() {
   // the owner's full name). NO Data & privacy / Licences / About card —
   // owner order, added later as real features. Live ids preserved
   // (acct-ver, update-word, acct-svc, acct-svc-val, [data-action=update]).
-  return shellHTML('account', `<div class="head"><div><div class="eyebrow">Profile &middot; Mozilla &middot; Session</div><h1>Account</h1><div class="hint">Your account on this machine.</div></div><div class="hact"><span class="btn btn-ghost" data-action="account-edit-profile">Edit profile</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div></div>
+  return shellHTML('account', `<div class="head"><div><div class="eyebrow">Profile &middot; Mozilla &middot; Session</div><h1>Account</h1><div class="hint">Your account on this machine.</div></div><div class="hact"><span class="btn btn-ghost" data-action="account-edit-profile">Firefox account settings</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div></div>
 <div class="grid" style="grid-template-columns:1fr 1fr;flex:1;min-height:0">
  <div style="display:flex;flex-direction:column;gap:16px;min-height:0">
   <div class="panel" style="padding:24px">
@@ -2184,7 +2184,7 @@ function accountHTML() {
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
    <div class="kv"><span class="k">Ember host</span><span class="v" id="acct-svc">State unknown.</span></div><span id="acct-svc-val"></span>
-   <div class="kv"><span class="k">Data stored locally</span><span class="v">Configs &middot; session stats only</span></div>
+   <div class="kv"><span class="k">Data stored locally</span><span class="v">Configs &middot; session stats &middot; logs &middot; Mozilla sign-in &middot; Lantern data</span></div>
    <div style="display:flex;gap:10px;margin-top:16px">
     <span class="btn btn-ghost" data-action="account-clear-stats">Clear session stats</span>
     <span class="btn btn-ghost" data-action="account-export-diag">Export diagnostics</span>
@@ -2274,7 +2274,50 @@ function render() {
     }
   }
   const v = document.getElementById('acct-ver'); if (v && meta.version) v.textContent = meta.version;
+  decorateA11y2095(); // BUILD 2095 M-5
 }
+
+/* BUILD 2095 (scan M-5): keyboard/screen-reader access.
+ * Controls are div/span with click handlers (approved sample
+ * markup); after every render they are decorated in place —
+ * tabindex, role and an aria-label from their visible text —
+ * and Enter/Space activates the focused control exactly like
+ * a click. Switches expose role=switch + aria-checked from
+ * their .on class. Native buttons/inputs are left alone. */
+function decorateA11y2095() {
+  const sel = '[data-action],[data-screen],[data-eng],.btn,.nitem,.srow,.tgl,.seg span,.chipbtn,.icobtn';
+  document.querySelectorAll(sel).forEach(el => {
+    if (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'A') return;
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+    const isSwitch = el.classList.contains('tgl');
+    if (!el.hasAttribute('role')) el.setAttribute('role', isSwitch ? 'switch' : 'button');
+    if (isSwitch) el.setAttribute('aria-checked', el.classList.contains('on') ? 'true' : 'false');
+    if (!el.hasAttribute('aria-label')) {
+      const row = el.closest('.srow');
+      const label = (isSwitch && row)
+        ? ((row.querySelector('.t') || {}).textContent || '')
+        : (el.getAttribute('title') || el.textContent || '');
+      const clean = label.replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (clean) el.setAttribute('aria-label', clean);
+    }
+  });
+}
+if (typeof document.addEventListener === 'function') document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target;
+  if (!el || el === document.body) return;
+  if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ||
+      el.tagName === 'BUTTON' || el.isContentEditable) return;
+  if (el.getAttribute && el.getAttribute('role') &&
+      (el.getAttribute('role') === 'button' || el.getAttribute('role') === 'switch')) {
+    e.preventDefault();
+    el.click();
+    if (el.getAttribute('role') === 'switch') {
+      setTimeout(() => el.setAttribute('aria-checked',
+        el.classList.contains('on') ? 'true' : 'false'), 0);
+    }
+  }
+});
 
 // The stage is a fixed 1440x900 composition; scale it to the
 // window by the SMALLER of the two axis ratios and centre the
@@ -2305,9 +2348,38 @@ function fitStage() {
   // 1440x900 stage (including the raster map backdrop) just goes
   // soft and compositing gets heavy; the letterbox centring
   // below absorbs the slack on very large displays.
-  const s = Math.min(window.innerWidth / 1440, window.innerHeight / 900, 1.5);
-  stage.style.left = ((window.innerWidth - 1440 * s) / 2) + 'px';
-  stage.style.top = ((window.innerHeight - 900 * s) / 2) + 'px';
+  /* BUILD 2095 (scan M-6): readability FLOOR. Below scale 0.75
+   * the 12-13px UI text fell to ~6-7px on scaled displays.
+   * The stage now never shrinks past 0.75; when the floored
+   * stage exceeds the window, #app scrolls (a sizer gives the
+   * scroll area the scaled size) instead of shrinking text
+   * further or clipping controls. */
+  const raw = Math.min(window.innerWidth / 1440, window.innerHeight / 900, 1.5);
+  const s = Math.max(raw, 0.75);
+  const appEl = typeof document.getElementById === 'function' ? document.getElementById('app') : null;
+  const scaledW = 1440 * s, scaledH = 900 * s;
+  const scrolls = scaledW > window.innerWidth + 1 || scaledH > window.innerHeight + 1;
+  if (appEl) {
+    appEl.style.overflow = scrolls ? 'auto' : 'hidden';
+    appEl.style.display = scrolls ? 'block' : '';
+    let sizer = document.getElementById('stage-sizer-2095');
+    if (scrolls) {
+      if (!sizer) {
+        sizer = document.createElement('div');
+        sizer.id = 'stage-sizer-2095';
+        sizer.style.position = 'relative';
+        appEl.appendChild(sizer);
+      }
+      if (stage.parentNode !== sizer) sizer.appendChild(stage);
+      sizer.style.width = scaledW + 'px';
+      sizer.style.height = scaledH + 'px';
+    } else if (sizer && stage.parentNode === sizer) {
+      appEl.appendChild(stage);
+      sizer.remove();
+    }
+  }
+  stage.style.left = (scrolls ? 0 : (window.innerWidth - scaledW) / 2) + 'px';
+  stage.style.top = (scrolls ? 0 : (window.innerHeight - scaledH) / 2) + 'px';
   stage.style.transform = `scale(${s})`;
 }
 function fitStageOnResize2092() {
@@ -8496,7 +8568,7 @@ function injectGeoRows() {
   row.className = 'srow'; row.id = 'geo-update-row';
   row.innerHTML = '<div><div class="t">Geo data (geoip / geosite)</div>' +
     '<div class="d" id="geo-status-line">Checking geo data status…</div></div>' +
-    '<span class="val" style="cursor:pointer">Update ›</span>';
+    '<span class="val" style="cursor:pointer">Re-download pinned ›</span>';
   card.appendChild(row);
   const resetRow = document.createElement('div');
   resetRow.className = 'srow'; resetRow.id = 'geo-reset-row';
@@ -8524,11 +8596,11 @@ function injectGeoRows() {
     const val = row.querySelector('.val');
     const old = val.textContent;
     val.textContent = 'Updating…';
-    line.textContent = 'Downloading the pinned geo data release and verifying it…';
+    line.textContent = 'Downloading the pinned geo data release (same version as bundled — a repair/re-verify, not newer data) and verifying it…';
     try {
       const st = await apiPost('/api/geo/update', {});
       paint(st);
-      showSvcNote('Geo data updated (' + (st.version || '') + ')' +
+      showSvcNote('Geo data re-downloaded and verified (' + (st.version || '') + ', pinned version)' +
         (st.coreTest === 'passed' ? ', verified by the Xray core' : '') +
         ' — it applies on the next connect.');
     } catch (e) {
@@ -10333,7 +10405,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2094');
+  lines.push('Build: 2095');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -13422,9 +13494,29 @@ async function checkUpdate() {
     if (word) word.textContent = `Version ${r.version} is available (${r.name}).`;
     /* REPAIR 2092 (Low 8): full SHA-256, never truncated —
      * a 16-hex prefix cannot be verified against the release. */
-    if (await emberConfirm(`Ralysnd Ember ${r.version} is available.` +
-      (r.digest ? ' SHA-256: ' + String(r.digest) : '') +
-      ' Open the download page?')) openExternalUrl(r.url);
+    /* BUILD 2095 (scan M-1): download in-app and verify the
+     * SHA-256 in main; the browser page is only the fallback
+     * when the release publishes no digest. */
+    if (r.digest) {
+      if (await emberConfirm(`Ralysnd Ember ${r.version} is available.` +
+        ' SHA-256: ' + String(r.digest) +
+        ' Download the installer in Ember and verify its hash?')) {
+        try {
+          if (word) word.textContent = 'Downloading and verifying SHA-256…';
+          const d = await apiPost('/api/updater/download',
+            { url: r.url, digest: r.digest, name: r.name });
+          const msg = 'Installer downloaded and SHA-256 verified: ' + (d.path || r.name) +
+            ' — run it to update.';
+          if (word) word.textContent = msg;
+          showSvcNote(msg);
+        } catch (e) {
+          const msg = 'Update download refused: ' + (e && e.message ? e.message : String(e));
+          if (word) word.textContent = msg;
+          showSvcError(new Error(msg));
+        }
+      }
+    } else if (await emberConfirm(`Ralysnd Ember ${r.version} is available.` +
+      ' No published SHA-256 digest — open the download page?')) openExternalUrl(r.url);
   } else if (word) word.textContent = r.reason || 'You are up to date.';
   // The Settings "Check for updates" row shows the outcome too.
   document.querySelectorAll('#app .srow').forEach(row => {
@@ -13719,4 +13811,22 @@ async function boot() {
   await adoptionPromise;
   await killSwitchReconcileOnBoot().catch(() => {});
 }
-boot().catch(e => { document.getElementById('app').textContent = 'Failed to start: ' + e.message; });
+/* BUILD 2095 (scan Low 7): boot failure is not a dead end —
+ * Retry re-runs boot, and the log button opens the Logs page
+ * route if the shell painted, else copies the error. */
+boot().catch(e => {
+  const appEl = document.getElementById('app');
+  appEl.innerHTML = '<div style="padding:48px;font-family:Segoe UI,sans-serif;color:#F4F4F2">' +
+    '<h1 style="font-size:24px">Ember failed to start</h1>' +
+    '<p style="color:#C6C6C9;margin:12px 0 24px;max-width:640px;line-height:1.6"></p>' +
+    '<button id="boot-retry" style="padding:10px 18px;margin-right:10px;border-radius:9px;' +
+    'border:1px solid #FF7A29;background:#FF7A29;color:#17110B;font-weight:700;cursor:pointer">Retry</button>' +
+    '<button id="boot-copy" style="padding:10px 18px;border-radius:9px;border:1px solid #333338;' +
+    'background:#1B1B1E;color:#F4F4F2;font-weight:700;cursor:pointer">Copy error for a problem report</button></div>';
+  appEl.querySelector('p').textContent = String(e && e.message ? e.message : e);
+  document.getElementById('boot-retry').onclick = () => location.reload();
+  document.getElementById('boot-copy').onclick = async (ev) => {
+    try { await navigator.clipboard.writeText('Ember boot failure: ' + String(e && e.stack || e)); ev.target.textContent = 'Copied'; }
+    catch { ev.target.textContent = 'Copy failed'; }
+  };
+});

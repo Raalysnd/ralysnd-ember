@@ -924,6 +924,8 @@ function createHttpApi(deps) {
     { method: 'DELETE', pattern: ['api', 'secrets', ':key'], run: (c) => needFn('secretDelete')(c.params.key) },
     // L. app / updater / shell / files (L9 regionhopDefaults CUT)
     { method: 'POST', pattern: ['api', 'updater', 'check'], run: () => needFn('checkUpdates')() },
+    /* BUILD 2095 M-1: in-app setup download, SHA-256 verified in main. */
+    { method: 'POST', pattern: ['api', 'updater', 'download'], run: (c) => needFn('downloadUpdate')(c.body || {}) },
     /* BUILD 2059 Phase 2 (T12 lock): shellOpen is ASYNC — the
      * object literal must AWAIT it. Returning the bare promise
      * enveloped {opened:<Promise>} serialised to {opened:{}}.

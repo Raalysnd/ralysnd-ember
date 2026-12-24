@@ -134,6 +134,7 @@ for (const d of [APP_ROOT, USER_DATA, PROGRAM_DATA,
 }
 const OLD_PROGRAM_DATA = process.env.ProgramData;
 process.env.ProgramData = PROGRAM_DATA;
+process.env.EMBER_PROGRAMDATA_FIXTURE = '1'; // BUILD 2095 M-3 explicit fixture
 /* The fixture binaries read their config from the process env
  * (proc-manager merges process.env into every child, so these
  * reach the fakes exactly as the host's env reaches real engines). */

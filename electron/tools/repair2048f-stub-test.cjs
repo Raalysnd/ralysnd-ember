@@ -207,7 +207,7 @@ function resetWord(e) { EC.engineState.set(e, 'Idle'); }
   ok(!ctrlSrc.includes('systemProxy'), 'F-15e: controllers.js carries no systemProxy reference');
 
   /* ================= F-17 — copy / updater / inspector / dead code ================= */
-  const checkUpdatesSlice = sliceOf(mainSrc, 'function checkUpdates()', '/* ---------- settings side effects');
+  const checkUpdatesSlice = sliceOf(mainSrc, 'function fetchReleases2095', '/* ---------- settings side effects');
   ok(checkUpdatesSlice.includes('/releases?per_page') && !checkUpdatesSlice.includes('/releases/latest'),
     'F-17: the updater discovers Windows releases via the releases LIST, not /releases/latest');
   ok(/windowsAssetVersion/.test(mainSrc) && /isNewerVersion\(rel\.tag_name, app\.getVersion\(\)\)/.test(checkUpdatesSlice),

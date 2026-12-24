@@ -233,8 +233,9 @@ function isAWGTunnelService(name) {
  * deps.programData (the stub suite) is the caller's word
  * and is not second-guessed. */
 function defaultProgramData(env) {
-  const v = env && env.ProgramData;
-  return /^[A-Za-z]:\\ProgramData$/i.test(v || '') ? v : 'C:\\ProgramData';
+  // BUILD 2095 M-3: the shared validator (program-data.js) —
+  // same shape rule this function pioneered, now everywhere.
+  return require('./program-data').validatedProgramData(env || process.env);
 }
 
 /* isPathUnderDir(child, root) — lexical ownership prefix

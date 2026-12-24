@@ -111,17 +111,17 @@ function extractFn(src, marker) {
 
 /* stamps + registration parity */
 {
-  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2094'),
-    'stamps: rail/footer 2094');
+  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2095'),
+    'stamps: rail/footer 2095');
   const tplRaw = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tplRaw.includes('v2093') && tplRaw.includes('v2094') && tplRaw.includes('BUILD 2094'),
-    'stamps: templates 2094');
+  ok(!tplRaw.includes('v2093') && tplRaw.includes('v2095') && tplRaw.includes('BUILD 2095'),
+    'stamps: templates 2095');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const runner = fs.readFileSync(path.join(__dirname, 'run-stub-suites.cjs'), 'utf8');
   ok(ps1.includes("'build2086-stub-test.cjs'") &&
      runner.includes("'build2086-stub-test.cjs'") &&
-     /BuildNumber = 2094/.test(ps1),
-    'stamps: suite registered ps1+runner, BuildNumber 2094');
+     /BuildNumber = 2095/.test(ps1),
+    'stamps: suite registered ps1+runner, BuildNumber 2095');
 }
 console.log('build2085: ' + (count - fails) + '/' + count);
 process.exit(fails ? 1 : 0);

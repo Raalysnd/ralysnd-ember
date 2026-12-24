@@ -39,5 +39,6 @@
     "jsqr": "^1.4.0",
     "koffi": "^3.3.8",
     "qrcode-generator": "1.4.4"
-  }
+  },
+  "emberBuild": 2095
 }

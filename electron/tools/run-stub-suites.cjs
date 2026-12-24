@@ -175,6 +175,7 @@ const SUITES = [
   'repair2094-dnssec-laneB-stub-test.cjs',
   'repair2094-final5-stub-test.cjs', // REPAIR 2094 DNS/security lane B (audit H1-H4/M1/M2/M10/L4/L5/L7)
   'build2076-stub-test.cjs', // BUILD 2076 strict-2075 Y-1 scrub locks
+  'repair2095-stub-test.cjs', // BUILD 2095 scan 2026-12-24 fix locks
 
   // HTTP contract suites (the ps1 runs http-api-contract
   // separately, deliberately outside the stub count; the matrix
