@@ -117,6 +117,16 @@ class DenseProfileRow extends StatelessWidget {
           color: Ember.orange,
         );
       }
+      // Build 2243: the live WireGuard profile's test
+      // refused ('wg-live') — the row reads ACTIVE, an
+      // indeterminate/live state, never a fake number
+      // and never Failed.
+      if (profile.delayStage == 'wg-live') {
+        return _DensePill(
+          text: AppLocalizations.of(context).emberProfileRowActive,
+          color: Ember.orange,
+        );
+      }
       // Build 2162 (item 9): no network transport when the
       // test was asked for — the test never ran, so the row
       // reads Unknown, not Failed.

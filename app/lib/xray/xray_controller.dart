@@ -601,6 +601,28 @@ bool concordOnlyCoreTest({
     !shadowTlsServedProfile &&
     !protocolIsWireguard;
 
+/// Build 2243 (WG live-test hole, owner-approved
+/// 2026-12-24): whether a delay/sandbox/service/speed/
+/// DNS test of this profile must refuse because the
+/// profile IS the live WireGuard session. 2242 closed
+/// only the Concord-on path; with Concord off (or a WG
+/// profile Concord does not serve) _testConfigFor built
+/// a throwaway core whose handshake to the same peer
+/// steals the peer's roaming endpoint from the live
+/// tunnel (the 2238 mechanism). A non-live WG profile
+/// stays testable — only the live peer is dangerous.
+/// Pure, so the truth table is unit-locked.
+bool wgLiveTestRefused({
+  required bool protocolIsWireguard,
+  required bool sessionUp,
+  required String profileId,
+  required String connectedProfileId,
+}) =>
+    protocolIsWireguard &&
+    sessionUp &&
+    connectedProfileId.isNotEmpty &&
+    profileId == connectedProfileId;
+
 /// Build 2242: honest proof dialer label — a plain
 /// WireGuard session dials via the WG outbound, not
 /// generic 'xray' (owner report named dialer: xray for
@@ -3422,6 +3444,7 @@ class XrayController extends ChangeNotifier {
     // 'gateway-unresolved' joins them — a gateway profile's
     // test never dialed a real target (see testDelay).
     if (p.delayStage == 'sidecar-busy' ||
+        p.delayStage == 'wg-live' ||
         p.delayStage == 'no-network' ||
         p.delayStage == 'gateway-unresolved') {
       return;
@@ -23447,8 +23470,21 @@ class XrayController extends ChangeNotifier {
   /// sidecar-served (build 2075). Returns the config and
   /// whether a sidecar was started (the caller stops it).
   /// Throws StateError('sidecar-busy') when a live session
-  /// owns the sidecar slot.
+  /// owns the sidecar slot, and StateError('wg-live')
+  /// when [p] is the live WireGuard session itself
+  /// (build 2243 — see [wgLiveTestRefused]).
   Future<(String, bool)> _testConfigFor(Profile p) async {
+    // Build 2243: before ANY path (Concord on or off) —
+    // a throwaway core for the live WG profile handshakes
+    // the same peer and steals its roaming endpoint.
+    if (wgLiveTestRefused(
+      protocolIsWireguard: p.protocol == Protocol.wireguard,
+      sessionUp: sessionUp,
+      profileId: p.id,
+      connectedProfileId: _connectedProfileId,
+    )) {
+      throw StateError('wg-live');
+    }
     // Build 2127 (H2): a Sudoku profile whose engine
     // switch is off is not sidecar-served, so without
     // this gate its test would build an Xray config the
@@ -23658,10 +23694,15 @@ class XrayController extends ChangeNotifier {
       // it collapsed into the same bare -1 failure as a dead
       // server, so every sidecar profile "failed" its test
       // whenever anything was connected.
-      if (e.message == 'sidecar-busy') {
+      if (e.message == 'sidecar-busy' || e.message == 'wg-live') {
+        // Build 2243: 'wg-live' is indeterminate like
+        // 'sidecar-busy' — no test ran, not a failure,
+        // and _recordDelayOutcome2159 skips it, so no
+        // quarantine evidence accrues.
         p.delayMs = -1;
         p.delayFailed = false;
-        p.delayStage = 'sidecar-busy';
+        p.delayStage =
+            e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
       } else {
         p.delayMs = -1;
         p.delayFailed = true;
@@ -23955,7 +23996,25 @@ class XrayController extends ChangeNotifier {
         // shape win for it). Sidecar profiles keep their
         // stage-3 verdict, which did ride the sidecar.
         final ranked =
-            feed.where((p) => p.delayMs >= 0 && !servedViaSidecar(p)).toList()
+            feed
+                .where(
+                  (p) =>
+                      p.delayMs >= 0 &&
+                      !servedViaSidecar(p) &&
+                      // Build 2243: endurance rides a
+                      // throwaway core too — the live WG
+                      // profile never enters it (with
+                      // Concord off it ranked here and
+                      // handshook its own live peer).
+                      !wgLiveTestRefused(
+                        protocolIsWireguard:
+                            p.protocol == Protocol.wireguard,
+                        sessionUp: sessionUp,
+                        profileId: p.id,
+                        connectedProfileId: _connectedProfileId,
+                      ),
+                )
+                .toList()
               ..sort((a, b) => a.delayMs.compareTo(b.delayMs));
         final top = ranked.take(3).toList();
         if (top.isNotEmpty) {
@@ -24074,6 +24133,23 @@ class XrayController extends ChangeNotifier {
       }
       await _saveStatsSidecar(); // build 2123 (B-02): volatile fields only
       return r;
+    } on StateError catch (e) {
+      // Build 2243: a wg-live (or sidecar-busy) refusal
+      // ran no test — never stamp the profile failed.
+      if (e.message == 'wg-live' || e.message == 'sidecar-busy') {
+        p.delayStage =
+            e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
+        return SandboxTestResult.failed(
+          e.message == 'wg-live'
+              ? 'this WireGuard profile is the live session — '
+                    'testing it would break the tunnel'
+              : 'the sidecar is busy with the live session',
+        );
+      }
+      p.delayMs = -1;
+      p.delayFailed = true;
+      await _saveStatsSidecar(); // build 2123 (B-02)
+      return SandboxTestResult.failed('the sandbox test did not answer');
     } catch (_) {
       p.delayMs = -1;
       p.delayFailed = true;
@@ -24115,6 +24191,16 @@ class XrayController extends ChangeNotifier {
           serviceCheckTargets.map((t) => t.host).toList(),
         ),
       );
+    } on StateError catch (e) {
+      // Build 2243: wg-live refusal — no test ran.
+      if (e.message == 'wg-live') {
+        p.delayStage = 'wg-live';
+        return ServiceCheckResult.failed(
+          'this WireGuard profile is the live session — '
+          'testing it would break the tunnel',
+        );
+      }
+      return ServiceCheckResult.failed('the service check did not answer');
     } catch (_) {
       return ServiceCheckResult.failed('the service check did not answer');
     } finally {
@@ -24170,8 +24256,9 @@ class XrayController extends ChangeNotifier {
       await _saveStatsSidecar(); // build 2123 (B-02): volatile fields only
       return bps;
     } on StateError catch (e) {
-      if (e.message == 'sidecar-busy') {
-        p.delayStage = 'sidecar-busy';
+      if (e.message == 'sidecar-busy' || e.message == 'wg-live') {
+        p.delayStage =
+            e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
       }
       return -1;
     } catch (_) {
@@ -24262,8 +24349,9 @@ class XrayController extends ChangeNotifier {
       }
       return results;
     } on StateError catch (e) {
-      if (e.message == 'sidecar-busy') {
-        p.delayStage = 'sidecar-busy';
+      if (e.message == 'sidecar-busy' || e.message == 'wg-live') {
+        p.delayStage =
+            e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
       }
       return const {};
     } catch (_) {
