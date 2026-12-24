@@ -30,6 +30,7 @@ import 'dnscrypt_config.dart';
 import 'dnstt_args.dart';
 import 'features_2196.dart';
 import 'features_2230.dart';
+import 'features_2233.dart';
 import 'dnstt_platform.dart';
 import 'olcrtc_args.dart';
 import 'olcrtc_platform.dart';
@@ -4235,6 +4236,10 @@ class XrayController extends ChangeNotifier {
   /// Xray session that replaces it is never swapped
   /// back (no loop).
   int _concordProofFallbackForSinceMs = 0;
+  // Build 2233 (#8/#4): one 0-RTT retry / fingerprint cycle
+  // per session start, latched like the Concord fallback.
+  int _zeroRttRetryForSinceMs = 0;
+  int _fingerprintCycleForSinceMs = 0;
   bool _statsBusy = false;
 
   bool isTesting(String id) => _testing.contains(id);
@@ -10727,6 +10732,7 @@ class XrayController extends ChangeNotifier {
               // Build 2205 (scan 12): proof landed — the
               // deferred race/sniff success may learn now.
               _flushPendingLearning(profile.id);
+              _learnFingerprintMemory(profile);
               notifyListeners();
             } else if (state.running &&
                 state.sinceMs == sinceMs &&
@@ -10780,6 +10786,8 @@ class XrayController extends ChangeNotifier {
               // rules every other dialer, and a Concord
               // session that once verified never swaps.
               _maybeConcordProofFallback(profile, sinceMs, proofGen: proofGen);
+              _maybeZeroRttRetry(profile, sinceMs, proofGen: proofGen);
+              _maybeFingerprintCycle(profile, sinceMs, proofGen: proofGen);
             }
           })
           .catchError((Object e) {
@@ -13710,7 +13718,13 @@ class XrayController extends ChangeNotifier {
     // the hop. The stand-down holds only while the hop
     // is still picked (unpicking it mid-session restores
     // the normal watchdog for that session).
-    if (_hopDialActive && isZapretCandidate(settings.byedpiHop)) {
+    if (_hopDialActive &&
+        isZapretCandidate(
+          effectiveDesyncHop(
+            disorderGateOn: settings.disorderTlsFragmentation,
+            handPickedHop: settings.byedpiHop,
+          ),
+        )) {
       if (!_hopStandDownJournaled) {
         _hopStandDownJournaled = true;
         diagnostics.add(
@@ -16453,10 +16467,16 @@ class XrayController extends ChangeNotifier {
       // refusal below still fires and the caller falls back
       // to a full connect, which restarts the proxy with
       // the new flags.
-      if (isZapretCandidate(settings.byedpiHop) &&
-          tcpDesyncApplies(next, settings.byedpiHop) &&
-          dialProfile.zapretStrategy != settings.byedpiHop) {
-        dialProfile = dialProfile.copy()..zapretStrategy = settings.byedpiHop;
+      // Build 2233 (#3): a switch re-dials under the same
+      // Disorder rule as connect.
+      final switchHop = effectiveDesyncHop(
+        disorderGateOn: settings.disorderTlsFragmentation,
+        handPickedHop: settings.byedpiHop,
+      );
+      if (isZapretCandidate(switchHop) &&
+          tcpDesyncApplies(next, switchHop) &&
+          dialProfile.zapretStrategy != switchHop) {
+        dialProfile = dialProfile.copy()..zapretStrategy = switchHop;
       }
       // Build 2162 (item 8): the gateway substitution rides
       // a seamless switch too — the rotated config must dial
@@ -20909,6 +20929,135 @@ class XrayController extends ChangeNotifier {
   /// failures do NOT come here: a session that once
   /// verified keeps the 2149 model (stays up,
   /// unverified wording, re-proof cadence).
+
+  /// Build 2233 (#4): traffic proved — remember the
+  /// fingerprint this session dialed with for this profile.
+  /// Gate off, a profile-pinned fingerprint, or no explicit
+  /// fingerprint: nothing is stored.
+  void _learnFingerprintMemory(Profile profile) {
+    if (!settings.tlsFingerprintMemory) return;
+    final used = effectiveFingerprint(
+      profile,
+      settings,
+      rotationIndex: settings.tlsFingerprintIndex,
+    );
+    if (used.isEmpty || isValidTlsCertPin(used)) return;
+    if (settings.fingerprintMemoryByProfile[profile.id] == used) return;
+    settings.fingerprintMemoryByProfile[profile.id] = used;
+    diagnostics.add(
+      'connect',
+      'Fingerprint memory: "$used" carried traffic for '
+          '"${profile.name}" — remembered for this profile.',
+      ok: true,
+    );
+    unawaited(_save());
+  }
+
+  bool _proofFallbackGateOpen(int sinceMs, int proofGen) =>
+      state.running &&
+      state.sinceMs == sinceMs &&
+      _proofVerifiedSinceMs != sinceMs &&
+      !connecting &&
+      !_dpiLabRunning &&
+      !_labRealCheckActive &&
+      _expectRunning &&
+      proofGen == _tunnelGen &&
+      !state.paused &&
+      !state.userStopped;
+
+  /// Build 2233 (#8): a VLESS-encryption 0-RTT session that
+  /// carried nothing retries ONCE with a forced 1-RTT
+  /// handshake (the stored profile is untouched). Gate off:
+  /// never runs.
+  void _maybeZeroRttRetry(
+    Profile profile,
+    int sinceMs, {
+    required int proofGen,
+  }) {
+    if (!settings.vlessZeroRttRetry) return;
+    if (_zeroRttRetryForSinceMs == sinceMs) return;
+    if (!_proofFallbackGateOpen(sinceMs, proofGen)) return;
+    final forced = vlessEncryptionForceOneRtt(profile.vlessEncryption);
+    if (forced.isEmpty) return;
+    _zeroRttRetryForSinceMs = sinceMs;
+    final retry = profile.copy()..vlessEncryption = forced;
+    diagnostics.add(
+      'connect',
+      'VLESS 0-RTT retry: "${profile.name}" carried no '
+          'traffic — the ticket may be expired; retrying '
+          'once with a full 1-RTT handshake.',
+      ok: false,
+    );
+    unawaited(() async {
+      try {
+        await _connectSelectedInner(profileOverride: retry);
+      } catch (e) {
+        if (!_disposed) {
+          diagnostics.add(
+            'connect',
+            'VLESS 0-RTT retry for "${profile.name}" also '
+                'failed: $e',
+            ok: false,
+          );
+          notifyListeners();
+        }
+      }
+    }());
+  }
+
+  /// Build 2233 (#4): a session whose ClientHello got no
+  /// answer cycles to the next fingerprint and re-dials
+  /// once; the winner is learned on proof. A profile-pinned
+  /// fingerprint is never cycled. Gate off: never runs.
+  void _maybeFingerprintCycle(
+    Profile profile,
+    int sinceMs, {
+    required int proofGen,
+  }) {
+    if (!settings.tlsFingerprintMemory) return;
+    if (_fingerprintCycleForSinceMs == sinceMs) return;
+    if (!_proofFallbackGateOpen(sinceMs, proofGen)) return;
+    if (profile.fingerprint.isNotEmpty) return;
+    if (settings.vlessZeroRttRetry &&
+        vlessEncryptionIsZeroRtt(profile.vlessEncryption)) {
+      return; // the 0-RTT retry owns this failure first
+    }
+    final current = effectiveFingerprint(
+      profile,
+      settings,
+      rotationIndex: settings.tlsFingerprintIndex,
+    );
+    final next = nextFingerprintToTry(
+      current.isEmpty ? tlsFingerprintRotationSet.first : current,
+      tlsFingerprintRotationSet,
+    );
+    if (next.isEmpty) return;
+    _fingerprintCycleForSinceMs = sinceMs;
+    settings.fingerprintMemoryByProfile[profile.id] = next;
+    diagnostics.add(
+      'connect',
+      'Fingerprint memory: "${profile.name}" carried no '
+          'traffic — trying "$next" next.',
+      ok: false,
+    );
+    unawaited(() async {
+      try {
+        await _save();
+        await _connectSelectedInner(profileOverride: profile);
+      } catch (e) {
+        if (!_disposed) {
+          diagnostics.add(
+            'connect',
+            'Fingerprint cycle for "${profile.name}" also '
+                'failed: $e',
+            ok: false,
+          );
+          notifyListeners();
+        }
+      }
+    }());
+  }
+
   void _maybeConcordProofFallback(
     Profile profile,
     int sinceMs, {
@@ -21448,7 +21597,13 @@ class XrayController extends ChangeNotifier {
       // above), and the journal says so. The stamp lands
       // on a copy: the stored profile never carries it
       // (Profile.zapretStrategy stays runtime-only).
-      if (isZapretCandidate(settings.byedpiHop)) {
+      // Build 2233 (#3): the Disorder gate forces the proven
+      // zap-disorder hop over any hand-picked strategy.
+      final effectiveHop = effectiveDesyncHop(
+        disorderGateOn: settings.disorderTlsFragmentation,
+        handPickedHop: settings.byedpiHop,
+      );
+      if (isZapretCandidate(effectiveHop)) {
         if (sidecarServed) {
           diagnostics.add(
             'connect',
@@ -21456,7 +21611,7 @@ class XrayController extends ChangeNotifier {
                 'runs on its sidecar engine — this session '
                 'does not ride the desync hop.',
           );
-        } else if (!tcpDesyncApplies(p, settings.byedpiHop)) {
+        } else if (!tcpDesyncApplies(p, effectiveHop)) {
           // Build 2198 (audit High 19): UDP/WireGuard/
           // Hysteria2/QUIC and SNI-anchored strategies on
           // a non-TLS dial have no TCP ClientHello stream
@@ -21468,14 +21623,14 @@ class XrayController extends ChangeNotifier {
                 '${p.network.isEmpty ? '' : '/${p.network}'}'
                 ') — this session dials directly.',
           );
-        } else if (dialProfile.zapretStrategy != settings.byedpiHop) {
-          dialProfile = dialProfile.copy()..zapretStrategy = settings.byedpiHop;
+        } else if (dialProfile.zapretStrategy != effectiveHop) {
+          dialProfile = dialProfile.copy()..zapretStrategy = effectiveHop;
           _hopDialActive = true;
           diagnostics.add(
             'connect',
             'ByeDPI hop: this session dials through the '
                 'desync proxy '
-                '(${zapretStrategyLabels[settings.byedpiHop]}) '
+                '(${zapretStrategyLabels[effectiveHop]}) '
                 'in front of ${p.name}.',
             ok: true,
           );

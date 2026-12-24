@@ -10257,6 +10257,37 @@ class AppLocalizationsFa extends AppLocalizations {
       'فچ اشتراک فقط از داخل تونل انجام می‌شود، هرگز مستقیم';
 
   @override
+  String get ember2233PanelTitle => 'قابلیت‌های جدید (2233)';
+
+  @override
+  String get ember2233Disorder => 'تکه‌تکه‌سازی Disorder برای TLS';
+
+  @override
+  String get ember2233DisorderSub =>
+      'سگمنت‌های ClientHello خارج از ترتیب از هاپ اثبات‌شده ارسال می‌شوند';
+
+  @override
+  String get ember2233Resumption => 'ازسرگیری نشست TLS';
+
+  @override
+  String get ember2233ResumptionSub =>
+      'enableSessionResumption در tlsSettings؛ TLS استاندارد و QUIC اجراش می‌کنند، uTLS منتظر فیکس بالادست است';
+
+  @override
+  String get ember2233ZeroRtt => 'تلاش دوباره تیکت VLESS 0-RTT';
+
+  @override
+  String get ember2233ZeroRttSub =>
+      'نشست 0-RTT بدون ترافیک یک بار با هندشیک کامل دوباره تلاش می‌کند';
+
+  @override
+  String get ember2233FpMemory => 'حافظه اثرانگشت TLS';
+
+  @override
+  String get ember2233FpMemorySub =>
+      'اثرانگشتی که ترافیک را عبور داد برای هر پروفایل به یاد می‌ماند؛ هنگام شکست عوض می‌شود';
+
+  @override
   String get ember2196ImportQuarantine => 'قرنطینهٔ موارد پشتیبانی‌نشدهٔ ورودی';
 
   @override

@@ -252,6 +252,8 @@ class EmberSettings extends StatelessWidget {
           _Features2196Panel(xray: xray),
           const SizedBox(height: 14),
           _Features2230Panel(xray: xray),
+          const SizedBox(height: 14),
+          _Features2233Panel(xray: xray),
         ],
         const SizedBox(height: 14),
         // Build 2065: the automation surface — the cross-engine
@@ -7274,6 +7276,79 @@ class _Features2230PanelState extends State<_Features2230Panel> {
           l.ember2230StrictFetchSub,
           s.strictFetchPolicy,
           (v) => s.strictFetchPolicy = v,
+        ),
+      ],
+    );
+  }
+}
+
+/// Build 2233 panel: owner-picked features #3/#4/#7/#8 —
+/// each gate DEFAULT OFF and wired to real behaviour
+/// (features_2233.dart); no dead toggles.
+class _Features2233Panel extends StatefulWidget {
+  const _Features2233Panel({required this.xray});
+  final XrayController xray;
+  @override
+  State<_Features2233Panel> createState() => _Features2233PanelState();
+}
+
+class _Features2233PanelState extends State<_Features2233Panel> {
+  XraySettings get s => widget.xray.settings;
+
+  Future<void> _save() async {
+    await widget.xray.save();
+    widget.xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  MapSettingRow _toggle(
+    String label,
+    String subtitle,
+    bool value,
+    void Function(bool) apply,
+  ) {
+    return MapSettingRow(
+      label: label,
+      subtitle: subtitle,
+      trailing: MapToggle(
+        value: value,
+        onChanged: (v) async {
+          apply(v);
+          await _save();
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return MapSettingsPanel(
+      title: l.ember2233PanelTitle,
+      children: [
+        _toggle(
+          l.ember2233Disorder,
+          l.ember2233DisorderSub,
+          s.disorderTlsFragmentation,
+          (v) => s.disorderTlsFragmentation = v,
+        ),
+        _toggle(
+          l.ember2233Resumption,
+          l.ember2233ResumptionSub,
+          s.utlsSessionResumption,
+          (v) => s.utlsSessionResumption = v,
+        ),
+        _toggle(
+          l.ember2233ZeroRtt,
+          l.ember2233ZeroRttSub,
+          s.vlessZeroRttRetry,
+          (v) => s.vlessZeroRttRetry = v,
+        ),
+        _toggle(
+          l.ember2233FpMemory,
+          l.ember2233FpMemorySub,
+          s.tlsFingerprintMemory,
+          (v) => s.tlsFingerprintMemory = v,
         ),
       ],
     );

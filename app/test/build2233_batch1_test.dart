@@ -16,8 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 String src(String rel) => File(rel).readAsStringSync();
 
 void main() {
-  test('version pin 2230', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2230'));
+  test('version pin 2233 (batch 1)', () {
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2233'));
   });
 
   group('#1 fail-closed retarget', () {

@@ -10219,6 +10219,37 @@ class AppLocalizationsZh extends AppLocalizations {
       'Subscription fetches run only through the tunnel, never direct';
 
   @override
+  String get ember2233PanelTitle => 'New features (2233)';
+
+  @override
+  String get ember2233Disorder => 'Disorder TLS fragmentation';
+
+  @override
+  String get ember2233DisorderSub =>
+      'ClientHello segments delivered out of order via the proven desync hop';
+
+  @override
+  String get ember2233Resumption => 'TLS session resumption';
+
+  @override
+  String get ember2233ResumptionSub =>
+      'enableSessionResumption in tlsSettings; standard TLS and QUIC honour it, uTLS awaits the upstream fix';
+
+  @override
+  String get ember2233ZeroRtt => 'VLESS 0-RTT ticket retry';
+
+  @override
+  String get ember2233ZeroRttSub =>
+      'A 0-RTT session carrying no traffic retries once with a full handshake';
+
+  @override
+  String get ember2233FpMemory => 'TLS fingerprint memory';
+
+  @override
+  String get ember2233FpMemorySub =>
+      'Remember the fingerprint that carried traffic per profile; cycle on failure';
+
+  @override
   String get ember2196ImportQuarantine => 'Quarantine unsupported import items';
 
   @override

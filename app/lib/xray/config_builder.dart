@@ -18,6 +18,7 @@ import '../smart_iran/smart_iran.dart';
 import 'iran_features_2147.dart';
 import 'dns_hosts.dart';
 import 'features_2230.dart';
+import 'features_2233.dart';
 import 'dnstt_args.dart';
 import 'olcrtc_args.dart';
 import 'rule_builder_model.dart';
@@ -2828,13 +2829,18 @@ String buildTunnelConfig(
   // interception mode run on the finished map (after mixins,
   // so a mixin rule naming a missing outbound is caught too).
   // Both gates default off/auto: off = byte-identical config.
-  if (s.failClosedProfileApply || s.dnsInterceptMode != 'auto') {
+  if (s.failClosedProfileApply ||
+      s.dnsInterceptMode != 'auto' ||
+      s.utlsSessionResumption) {
     // JSON deep copy: the builder literal's nested lists can
     // be narrow-typed (List<Map<String, String>>), and the
     // post-processors append maps — same reason as mixins.
     final mutable = jsonDecode(jsonEncode(finalConfig)) as Map<String, dynamic>;
     if (s.failClosedProfileApply) failClosedRetarget(mutable);
     applyDnsInterceptMode(mutable, s.dnsInterceptMode);
+    // Build 2233 (#7): session resumption on every
+    // tlsSettings; gate off = key absent, byte-identical.
+    if (s.utlsSessionResumption) applySessionResumption(mutable);
     return compactJson(
       _applySmartIran(
         mutable,
@@ -3109,6 +3115,19 @@ String buildBalancerTunnelConfig(
     finalConfig = applyConfigMixins(merged, mixins);
   } else {
     finalConfig = config;
+  }
+  // Build 2233 (#7): resumption stamps the balancer's
+  // member outbounds too; gate off = byte-identical.
+  if (s.utlsSessionResumption) {
+    final mutable = jsonDecode(jsonEncode(finalConfig)) as Map<String, dynamic>;
+    applySessionResumption(mutable);
+    return compactJson(
+      _applySmartIran(
+        mutable,
+        enabled: smartIranEnabled,
+        hasIranGeoFiles: smartIranGeoFiles,
+      ),
+    );
   }
   // Build 2183 (Smart Iran wiring): same as the tunnel config
   // — the injection runs on the finished map and is skipped

@@ -439,11 +439,11 @@ void main() {
     });
   });
 
-  test('pubspec is 2.2.0+2232', () {
+  test('pubspec is 2.2.0+2233', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2232'),
+      contains('version: 2.2.0+2233'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2232'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2233'"));
   });
 }

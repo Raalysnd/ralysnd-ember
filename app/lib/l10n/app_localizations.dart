@@ -16981,6 +16981,60 @@ abstract class AppLocalizations {
   /// **'Subscription fetches run only through the tunnel, never direct'**
   String get ember2230StrictFetchSub;
 
+  /// No description provided for @ember2233PanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New features (2233)'**
+  String get ember2233PanelTitle;
+
+  /// No description provided for @ember2233Disorder.
+  ///
+  /// In en, this message translates to:
+  /// **'Disorder TLS fragmentation'**
+  String get ember2233Disorder;
+
+  /// No description provided for @ember2233DisorderSub.
+  ///
+  /// In en, this message translates to:
+  /// **'ClientHello segments delivered out of order via the proven desync hop'**
+  String get ember2233DisorderSub;
+
+  /// No description provided for @ember2233Resumption.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS session resumption'**
+  String get ember2233Resumption;
+
+  /// No description provided for @ember2233ResumptionSub.
+  ///
+  /// In en, this message translates to:
+  /// **'enableSessionResumption in tlsSettings; standard TLS and QUIC honour it, uTLS awaits the upstream fix'**
+  String get ember2233ResumptionSub;
+
+  /// No description provided for @ember2233ZeroRtt.
+  ///
+  /// In en, this message translates to:
+  /// **'VLESS 0-RTT ticket retry'**
+  String get ember2233ZeroRtt;
+
+  /// No description provided for @ember2233ZeroRttSub.
+  ///
+  /// In en, this message translates to:
+  /// **'A 0-RTT session carrying no traffic retries once with a full handshake'**
+  String get ember2233ZeroRttSub;
+
+  /// No description provided for @ember2233FpMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS fingerprint memory'**
+  String get ember2233FpMemory;
+
+  /// No description provided for @ember2233FpMemorySub.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember the fingerprint that carried traffic per profile; cycle on failure'**
+  String get ember2233FpMemorySub;
+
   /// No description provided for @ember2196ImportQuarantine.
   ///
   /// In en, this message translates to:

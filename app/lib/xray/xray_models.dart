@@ -2424,6 +2424,12 @@ String effectiveFingerprint(
   required int rotationIndex,
 }) {
   if (profile.fingerprint.isNotEmpty) return profile.fingerprint;
+  // Build 2233 (#4): the remembered winner for this profile
+  // outranks rotation; gate off = exactly as before.
+  if (settings.tlsFingerprintMemory) {
+    final remembered = settings.fingerprintMemoryByProfile[profile.id];
+    if (remembered != null && remembered.isNotEmpty) return remembered;
+  }
   if (!settings.rotateTlsFingerprint) return '';
   return tlsFingerprintRotationSet[rotationIndex %
       tlsFingerprintRotationSet.length];
@@ -4010,6 +4016,27 @@ class XraySettings {
   /// session carries them. Default OFF.
   bool strictFetchPolicy = false;
 
+  /// Build 2233 (#3, sing-box 1.15 disorder): force the
+  /// proven ciadpi zap-disorder hop on V2Ray TCP/TLS dials.
+  /// Default OFF.
+  bool disorderTlsFragmentation = false;
+
+  /// Build 2233 (#7, Xray #7689): emit
+  /// enableSessionResumption in tlsSettings. Default OFF.
+  bool utlsSessionResumption = false;
+
+  /// Build 2233 (#8, Xray PR #7693): a VLESS-encryption 0-RTT
+  /// session that fails its traffic proof retries once with
+  /// a forced 1-RTT handshake. Default OFF.
+  bool vlessZeroRttRetry = false;
+
+  /// Build 2233 (#4, podkop-engine): remember the TLS
+  /// fingerprint that carried traffic per profile and reuse
+  /// it; a failed proof cycles to the next fingerprint.
+  /// Default OFF. Keyed by profile id only (privacy law).
+  bool tlsFingerprintMemory = false;
+  Map<String, String> fingerprintMemoryByProfile = {};
+
   /// Feature #21b: set once the two built-in default
   /// subscriptions have been seeded (they stay removable
   /// like any other subscription afterwards).
@@ -4226,6 +4253,11 @@ class XraySettings {
     'exitNeverDialedDirect': exitNeverDialedDirect,
     'dnsInterceptMode': dnsInterceptMode,
     'strictFetchPolicy': strictFetchPolicy,
+    'disorderTlsFragmentation': disorderTlsFragmentation,
+    'utlsSessionResumption': utlsSessionResumption,
+    'vlessZeroRttRetry': vlessZeroRttRetry,
+    'tlsFingerprintMemory': tlsFingerprintMemory,
+    'fingerprintMemoryByProfile': fingerprintMemoryByProfile,
     'pingSweepFailStrikes': pingSweepFailStrikes,
     'defaultSubsSeeded2147': defaultSubsSeeded2147,
     'sweepMissByProfile': sweepMissByProfile,
@@ -4931,6 +4963,27 @@ class XraySettings {
       'strictFetchPolicy',
       s.strictFetchPolicy,
     );
+    s.disorderTlsFragmentation = _storedBool(
+      j,
+      'disorderTlsFragmentation',
+      s.disorderTlsFragmentation,
+    );
+    s.utlsSessionResumption = _storedBool(
+      j,
+      'utlsSessionResumption',
+      s.utlsSessionResumption,
+    );
+    s.vlessZeroRttRetry = _storedBool(
+      j,
+      'vlessZeroRttRetry',
+      s.vlessZeroRttRetry,
+    );
+    s.tlsFingerprintMemory = _storedBool(
+      j,
+      'tlsFingerprintMemory',
+      s.tlsFingerprintMemory,
+    );
+    s.fingerprintMemoryByProfile = _stringMap(j['fingerprintMemoryByProfile']);
     s.pingSweepFailStrikes = _storedInt(
       j,
       'pingSweepFailStrikes',
