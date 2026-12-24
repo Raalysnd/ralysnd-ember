@@ -21081,18 +21081,18 @@ class XrayController extends ChangeNotifier {
   Future<void> _stallProbeTick(XrayState sample) async {
     if (!settings.stallProbeSwitch || _stallProbeBusy) return;
     if (_dpiLabRunning || connecting || _switchBusy) return;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final probeNowMs = DateTime.now().millisecondsSinceEpoch;
     if (!stallProbeDue(
       gateOn: true,
       running: sample.running,
       foreground: _foreground,
       proven: _proofVerifiedSinceMs == sample.sinceMs && sample.sinceMs != 0,
-      nowMs: nowMs,
+      nowMs: probeNowMs,
       lastProbeMs: _stallProbeLastMs,
     )) {
       return;
     }
-    _stallProbeLastMs = nowMs;
+    _stallProbeLastMs = probeNowMs;
     _stallProbeBusy = true;
     try {
       final ms = await XrayPlatform.tunnelCheck(
@@ -21151,7 +21151,7 @@ class XrayController extends ChangeNotifier {
   }
 
   /// Build 2234 (#6, NymVPN): the session connected but
-  /// carried no traffic — try the next bridge transport
+  /// carried nothing yet — try the next bridge transport
   /// (proven ciadpi strategies in order) instead of giving
   /// up. Each proof failure advances one step; exhaustion
   /// leaves the session up unproven, as today. Gate off:
@@ -21185,7 +21185,7 @@ class XrayController extends ChangeNotifier {
     diagnostics.add(
       'connect',
       'Bridge traffic-proof fallback: "${profile.name}" '
-          'carried no traffic — trying the '
+          'carried nothing yet — trying the '
           '${zapretStrategyLabels[next]} bridge transport.',
       ok: false,
     );
@@ -21230,6 +21230,9 @@ class XrayController extends ChangeNotifier {
     if (fresh == null) return;
     try {
       final config = buildTunnelConfig(fresh, settings);
+      // LAN restamp before every rotateConfig site (2192 r6).
+      _sessionLanShare = settings.lanShareEnabled;
+      _sessionLanStamped = true;
       final rotated = await XrayPlatform.rotateConfig(config);
       diagnostics.add(
         'subscription',
