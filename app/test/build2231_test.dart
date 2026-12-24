@@ -111,8 +111,13 @@ void main() {
     });
 
     test('version pin 2232', () {
+<<<<<<< HEAD
       expect(_src('pubspec.yaml'), contains('+2232'));
       expect(_src('lib/app_info.dart'), contains("defaultValue: '2234'"));
+=======
+      expect(_src('pubspec.yaml'), contains('+2234'));
+      expect(_src('lib/app_info.dart'), contains("defaultValue: '2233'"));
+>>>>>>> dbe42fd (2233: re-point hop/version source-lock pins (effective hop))
     });
   });
 }
