@@ -344,7 +344,7 @@ async function sectionProductionWiring() {
   const HOST_SID = 'S-1-5-21-1111111111-2222222222-3333333333-1001';
   const lanternManager = new LanternManager({ corePaths, log: hostLog, procManager,
     platform: 'win32', koffi: fake,
-    env: { ProgramData: dir },
+    env: { ProgramData: dir, EMBER_PROGRAMDATA_FIXTURE: '1' }, // BUILD 2095 M-3 fixture
     currentPrincipal: () => ({ sid: HOST_SID, elevatedAdmin: true }),
     dirAdapter: {
       enablePrivileges() { return null; },

@@ -105,7 +105,7 @@ function makeMgr(over) {
     corePaths: createCorePaths(installRoot()),
     log: { log: () => {} },
     procManager: fakeProc(false),
-    env: { ProgramData: programData },
+    env: { ProgramData: programData, EMBER_PROGRAMDATA_FIXTURE: '1' }, // BUILD 2095 M-3 fixture
     platform: 'linux',
     dirAdapter: fakeAdapter(HOST_SID),
     currentPrincipal: () => ({ sid: HOST_SID, elevatedAdmin: true }),
