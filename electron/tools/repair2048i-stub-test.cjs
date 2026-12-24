@@ -962,6 +962,10 @@ async function part3() {
   const unauthRes = await fetch(base + '/');
   ok(unauthRes.status === 401 && !(await unauthRes.text()).includes('__EMBER_API_TOKEN__'),
     'P3 Misc: unauthenticated GET / is 401 and carries no token');
+  /* BUILD 2095 M-4: converge's stranded-proxy release is
+   * awaited (bounded 6 s) BEFORE the window is created, so
+   * poll for the window instead of assuming it exists. */
+  for (let i = 0; i < 100 && !(FakeBW.last && FakeBW.last.loadedUrl); i++) await sleep(100);
   const bootUrl = FakeBW.last && FakeBW.last.loadedUrl;
   const bootRes = await fetch(bootUrl);
   const cookie = (bootRes.headers.get('set-cookie') || '').split(';')[0];
