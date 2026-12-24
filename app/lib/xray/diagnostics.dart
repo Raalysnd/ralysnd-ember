@@ -113,6 +113,30 @@ class DiagnosticsJournal {
   }
 }
 
+/// Build 2240 (scan M5): structured breadcrumb for a
+/// swallowed teardown/sweep failure. The stage must be one
+/// of the allowlisted constant names below — never free
+/// text — and only the error's TYPE is recorded, never its
+/// message (messages can carry paths, endpoints or other
+/// user data; the privacy law forbids journaling them).
+/// Returns null for a stage outside the allowlist so a
+/// future caller cannot smuggle arbitrary text into the
+/// journal through this seam.
+const Set<String> kTeardownBreadcrumbStages2240 = {
+  'subscription-save-after-failure',
+  'subscription-sweep-refresh',
+  'urnetwork-sweep-refresh',
+  'helper-stop-verify',
+  'mieru-store-cleanup',
+  'dnscrypt-stop-verify',
+};
+
+String? teardownBreadcrumb2240(String stage, Object error) =>
+    kTeardownBreadcrumbStages2240.contains(stage)
+    ? 'Teardown step "$stage" failed '
+          '(${error.runtimeType}) — continuing.'
+    : null;
+
 /// One stage of a connection check, as the UI renders it.
 class CheckStage {
   const CheckStage({

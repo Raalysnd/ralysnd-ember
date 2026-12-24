@@ -72,6 +72,20 @@ REQUIRED_COMPONENTS = (
     "com.google.mlkit.common.internal.MlKitInitProvider",
     "com.google.mlkit.common.internal.MlKitComponentDiscoveryService",
 )
+# Build 2240 (scan H2): the WHOLE packaged Google surface is
+# allowlisted — exactly the three components the bundled
+# ML Kit barcode engine needs (init provider, component
+# discovery, inert Play-services resolution activity), all
+# exported=false in the 2239 APK. Any other com.google.*
+# component, or one of these turning exported, fails the
+# gate: the residual GMS/ML Kit presence stays named and
+# locked at this size, never silently growing. Removing
+# ML Kit itself would break QR scanning (no alternative
+# scanner is in the tree); that residual is documented in
+# the manifest comment and the 2240 progress report.
+ALLOWED_GOOGLE_COMPONENTS = frozenset(REQUIRED_COMPONENTS + (
+    "com.google.android.gms.common.api.GoogleApiActivity",
+))
 MAX_DEX_REFS = 2
 COMPONENT_TAGS = ("activity", "activity-alias", "service",
                   "receiver", "provider")
@@ -191,6 +205,8 @@ def main(argv):
                    if tag == "uses-permission"]
     components = [a.get("name") for tag, a in elements
                   if tag in COMPONENT_TAGS]
+    component_attrs = [a for tag, a in elements
+                       if tag in COMPONENT_TAGS]
     metadata = {a.get("name"): a.get("value")
                 for tag, a in elements if tag == "meta-data"}
 
@@ -215,6 +231,25 @@ def main(argv):
         if comp not in components:
             failures.append(f"required ML Kit component missing: "
                             f"{comp} (scanner init)")
+    for attrs in component_attrs:
+        comp = attrs.get("name") or ""
+        if comp.startswith("com.google."):
+            if comp not in ALLOWED_GOOGLE_COMPONENTS:
+                failures.append(
+                    f"unallowlisted Google component packaged: "
+                    f"{comp} (scan H2 surface lock)")
+            elif attrs.get("exported") is True or \
+                    attrs.get("exported") == "true":
+                failures.append(
+                    f"allowlisted Google component exported: "
+                    f"{comp} (scan H2 surface lock)")
+    analytics_enabled = metadata.get(
+        "firebase_analytics_collection_enabled")
+    if analytics_enabled is not False and \
+            analytics_enabled != "false":
+        failures.append(
+            "firebase_analytics_collection_enabled meta-data "
+            f"missing/not false (got {analytics_enabled!r})")
     deactivated = metadata.get(
         "firebase_analytics_collection_deactivated")
     if deactivated is not True and deactivated != "true":

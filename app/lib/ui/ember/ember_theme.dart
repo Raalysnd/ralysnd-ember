@@ -604,41 +604,50 @@ class _PowerRingState extends State<PowerRing>
       valueListenable: _bucket,
       builder: (context, bucket, _) {
         final glow = on ? 0.30 + 0.14 * (bucket / _buckets) : 0.0;
-        return GestureDetector(
-          onTap: widget.busy ? null : widget.onTap,
-          child: Container(
-            width: widget.size,
-            height: widget.size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Ember.orange.withValues(alpha: glow),
-                  blurRadius: 60,
-                  spreadRadius: 6,
-                ),
-              ],
-            ),
-            child: CustomPaint(
-              painter: _RingPainter(on: on, busy: widget.busy),
-              child: Center(
-                child: widget.busy
-                    ? const SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: CircularProgressIndicator(
-                          color: Ember.orange,
-                          strokeWidth: 3,
+        // Build 2240 (scan L5): the main connect control
+        // carries button semantics (label + toggled state);
+        // appearance and tap behaviour unchanged.
+        return Semantics(
+          button: true,
+          enabled: !widget.busy,
+          toggled: on,
+          label: on ? 'Disconnect' : 'Connect',
+          child: GestureDetector(
+            onTap: widget.busy ? null : widget.onTap,
+            child: Container(
+              width: widget.size,
+              height: widget.size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Ember.orange.withValues(alpha: glow),
+                    blurRadius: 60,
+                    spreadRadius: 6,
+                  ),
+                ],
+              ),
+              child: CustomPaint(
+                painter: _RingPainter(on: on, busy: widget.busy),
+                child: Center(
+                  child: widget.busy
+                      ? const SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: CircularProgressIndicator(
+                            color: Ember.orange,
+                            strokeWidth: 3,
+                          ),
+                        )
+                      : Icon(
+                          Icons.power_settings_new_rounded,
+                          size: 64,
+                          // Build 2144: the samples' power glyph
+                          // is the flat accent, on or off-state
+                          // dim — amber is retired from the ring.
+                          color: on ? Ember.orange : Ember.dim,
                         ),
-                      )
-                    : Icon(
-                        Icons.power_settings_new_rounded,
-                        size: 64,
-                        // Build 2144: the samples' power glyph
-                        // is the flat accent, on or off-state
-                        // dim — amber is retired from the ring.
-                        color: on ? Ember.orange : Ember.dim,
-                      ),
+                ),
               ),
             ),
           ),

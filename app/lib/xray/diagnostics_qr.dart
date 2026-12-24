@@ -81,6 +81,11 @@ Future<void> handleDiagnosticsQrRequest(
   } else {
     request.response.statusCode = HttpStatus.ok;
     request.response.headers.contentType = ContentType.text;
+    // Build 2240 (scan M7): the cleartext LAN payload must
+    // never be cached or sniffed into another type by the
+    // pulling device/browser.
+    request.response.headers.set('cache-control', 'no-store');
+    request.response.headers.set('x-content-type-options', 'nosniff');
     request.response.write(body);
   }
   await request.response.close();
@@ -153,7 +158,8 @@ Future<DiagnosticsQrServer> startDiagnosticsQrServer({
       // serve let concurrent requests exceed the budget).
       // Only a request that will actually be served the
       // payload reserves; 404s stay free.
-      final willServe = request.method == 'GET' &&
+      final willServe =
+          request.method == 'GET' &&
           request.uri.path == diagnosticsQrPath(token);
       if (willServe) downloads++;
       await handleDiagnosticsQrRequest(

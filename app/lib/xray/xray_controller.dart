@@ -7142,16 +7142,30 @@ class XrayController extends ChangeNotifier {
         if (selectedProfileId.isEmpty) selectedProfileId = p.id;
       }
       if (clash.profiles.isNotEmpty) unawaited(_save());
+      // Build 2240 (scan M6): the synchronous import path
+      // (cloud group / Senpai / combine) warns exactly like
+      // the paste/QR path — journaled here because this API
+      // returns only a count; never silent.
+      final clashInsecure = allowInsecureImportWarning(clash.insecureCount);
+      if (clashInsecure != null) {
+        diagnostics.add('import', clashInsecure, ok: false);
+      }
       notifyListeners();
       return clash.profiles.length;
     }
-    final parsed = parseLinks(text);
+    final detailedSync = parseLinksDetailed(text);
+    final parsed = detailedSync.profiles;
     for (final p in parsed) {
       p.subscriptionId = subscriptionId;
       profiles.add(p);
       if (selectedProfileId.isEmpty) selectedProfileId = p.id;
     }
     if (parsed.isNotEmpty) unawaited(_save());
+    // Build 2240 (scan M6): see the Clash branch above.
+    final syncInsecure = allowInsecureImportWarning(detailedSync.insecureCount);
+    if (syncInsecure != null) {
+      diagnostics.add('import', syncInsecure, ok: false);
+    }
     // Build 2149 (expansion 4): a paste with content that
     // yielded nothing is an import rejection in the day's
     // report (a constant reason — the pasted text itself
@@ -7587,6 +7601,12 @@ class XrayController extends ChangeNotifier {
           if (selectedProfileId.isEmpty) selectedProfileId = p.id;
           added++;
         }
+        // Build 2240 (scan M6): a pasted subscription BODY
+        // warns on allowInsecure like every other route.
+        final bodyInsecure = allowInsecureImportWarning(
+          allowInsecureCountOf(bodyProfiles),
+        );
+        if (bodyInsecure != null) errors.add(bodyInsecure);
       }
     } else if (detailed.skipped.isNotEmpty) {
       // Build 2096 (post-2095 audit M6): a MIXED paste — a
@@ -7636,6 +7656,12 @@ class XrayController extends ChangeNotifier {
           if (selectedProfileId.isEmpty) selectedProfileId = p.id;
           added++;
         }
+        // Build 2240 (scan M6): mixed paste body route —
+        // same allowInsecure warning as the body-only route.
+        final mixedInsecure = allowInsecureImportWarning(
+          allowInsecureCountOf(bodyProfiles),
+        );
+        if (mixedInsecure != null) errors.add(mixedInsecure);
       }
     }
     // Build 2147 (feature #18): import safety — while the
@@ -8238,7 +8264,14 @@ class XrayController extends ChangeNotifier {
       sub.failedAttempts += 1;
       try {
         await _save();
-      } catch (_) {}
+      } catch (e) {
+        // Build 2240 (scan M5): breadcrumb, type only.
+        final note = teardownBreadcrumb2240(
+          'subscription-save-after-failure',
+          e,
+        );
+        if (note != null) diagnostics.add('subscription', note, ok: false);
+      }
       // Build 2050 (audit C-2): the real failure is journaled
       // here, once, and the typed exception propagates so the
       // call site can show its own specific words — the era of
@@ -9447,7 +9480,12 @@ class XrayController extends ChangeNotifier {
       // backoff above.
       try {
         await updateSubscription(sub);
-      } catch (_) {}
+      } catch (e) {
+        // Build 2240 (scan M5): the sweep stays best-effort
+        // but no longer silent — allowlisted breadcrumb.
+        final note = teardownBreadcrumb2240('subscription-sweep-refresh', e);
+        if (note != null) diagnostics.add('subscription', note, ok: false);
+      }
     }
     // Build 2154: URnetwork accounts ride the same
     // sweep, on the same cadence — an account is stale
@@ -9466,7 +9504,10 @@ class XrayController extends ChangeNotifier {
       attempted = true;
       try {
         await refreshUrNetworkAccount(account.id);
-      } catch (_) {}
+      } catch (e) {
+        final note = teardownBreadcrumb2240('urnetwork-sweep-refresh', e);
+        if (note != null) diagnostics.add('urnetwork', note, ok: false);
+      }
     }
     // The stamps are session truth the next launch needs;
     // subscription failures persist themselves (build
@@ -20047,7 +20088,11 @@ class XrayController extends ChangeNotifier {
                     : const Duration(seconds: 5),
               );
               ok = !st.running;
-            } catch (_) {}
+            } catch (e) {
+              // Build 2240 (scan M5): teardown breadcrumb.
+              final note = teardownBreadcrumb2240('helper-stop-verify', e);
+              if (note != null) diagnostics.add('teardown', note, ok: false);
+            }
             if (!ok) {
               await Future<void>.delayed(const Duration(milliseconds: 300));
             }
@@ -20170,7 +20215,10 @@ class XrayController extends ChangeNotifier {
           if (!allowed('mieru/x')) continue;
           final store = Directory('$base/mieru/.config/mieru');
           if (await store.exists()) await store.delete(recursive: true);
-        } catch (_) {}
+        } catch (e) {
+          final note = teardownBreadcrumb2240('mieru-store-cleanup', e);
+          if (note != null) diagnostics.add('teardown', note, ok: false);
+        }
       }
     } catch (_) {
       // No data dir (tests) — nothing to delete.
@@ -20304,7 +20352,10 @@ class XrayController extends ChangeNotifier {
           if (!(await DnsCryptPlatform.stateStrict()).running) {
             _sessionDnsCrypt = false;
           }
-        } catch (_) {}
+        } catch (e) {
+          final note = teardownBreadcrumb2240('dnscrypt-stop-verify', e);
+          if (note != null) diagnostics.add('teardown', note, ok: false);
+        }
         // Build 2095 (third-pass audit 3-3): the core's own
         // error rides along — the DNSTT path already did
         // this; the bare sentence told the user nothing.
