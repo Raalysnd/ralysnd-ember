@@ -369,10 +369,14 @@ void main() {
     );
     await tester.pump();
     final name = tester.getSize(find.text('Tokyo · Shadowsocks'));
-    final segment = tester.getSize(find.text('Shadowsocks · TCP'));
-    // The name renders whole (its natural width at
-    // fontRowName), the segment yields first.
-    expect(name.width, greaterThan(segment.width));
+    // PIN UPDATED by build 2238 (owner 2026-12-24): the
+    // name takes the full width and wraps whole; the
+    // segment rides its own line under it — neither
+    // ellipsises, so priority is structural now.
+    final nameRect = tester.getRect(find.text('Tokyo · Shadowsocks'));
+    final segmentRect = tester.getRect(find.text('Shadowsocks · TCP'));
+    expect(name.width, greaterThan(0));
+    expect(segmentRect.top, greaterThanOrEqualTo(nameRect.bottom));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

@@ -240,15 +240,18 @@ void main() {
         ),
       );
       await tester.pump();
-      // Build 2195 (M4): each subscription card carries
-      // its own Ping + summary in the All view already —
-      // no chip selection needed first.
-      expect(find.text('Ping'), findsNWidgets(2));
-      expect(find.text('Not tested yet'), findsNWidgets(2));
-      // Beta's card is the second Ping. Build 2205
-      // (scan 52): the direct-scan exposure warning
-      // confirms first.
-      await tester.tap(find.text('Ping').at(1));
+      // PIN UPDATED by build 2238 (owner 2026-12-24):
+      // the circled per-sub Ping card list is removed —
+      // All shows no Ping at all; selecting Beta's chip
+      // shows only Beta's one Ping row + summary.
+      expect(find.text('Ping'), findsNothing);
+      await tester.tap(find.text('Beta Sub · 1'));
+      await tester.pump();
+      expect(find.text('Ping'), findsOneWidget);
+      expect(find.text('Not tested yet'), findsOneWidget);
+      // Build 2205 (scan 52): the direct-scan exposure
+      // warning confirms first.
+      await tester.tap(find.text('Ping'));
       await tester.pump();
       expect(find.text('Direct scan'), findsOneWidget);
       await tester.tap(find.text('Continue'));

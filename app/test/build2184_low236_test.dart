@@ -408,10 +408,14 @@ void main() {
       // Build 2205 (scan 90): summary derives from the
       // shown (filtered) rows. Round-3 (R2-3): members
       // derived once per card, shared by card + summary.
+      // PIN UPDATED by build 2238: only the selected
+      // group's row exists; its members derive once from
+      // that sub's cache through _shown, shared likewise.
       expect(
         servers,
-        contains('final members = _shown(\n                              _bySubCache[sub.id] ?? const [],'),
+        contains('final all = _bySubCache[sub.id] ?? const <Profile>[];'),
       );
+      expect(servers, contains('final members = _shown(all);'));
       expect(servers, contains('final members = _shown(_looseCache);'));
       expect('members: members,'.allMatches(servers).length,
           greaterThanOrEqualTo(2));

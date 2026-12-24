@@ -190,12 +190,21 @@ void main() {
 
     test('wiring: stage 3, Settings chips, no overlay', () {
       final controller = _src('lib/xray/xray_controller.dart');
+      // PIN UPDATED by build 2238: stage 3 splits the
+      // feed — core-tested profiles keep the clamped
+      // 1..16 pool, true sidecar tests serialize (one
+      // sidecar slot) instead of stamping Sidecar busy.
       expect(
         controller.contains(
-          '_funnelPool(feed, settings.effectiveTestAllConcurrency',
+          '_funnelPool(\n          coreFeed,\n          settings.effectiveTestAllConcurrency,',
         ),
         isTrue,
         reason: 'stage 3 must use the clamped 1..16 width',
+      );
+      expect(
+        controller.contains('_funnelPool(sidecarFeed, 1, runOne)'),
+        isTrue,
+        reason: 'sidecar tests must serialize on the one slot',
       );
       expect(controller.contains('clamp(1, 8)'), isFalse);
       // Review M-1: NO restore overlay for 2187 — stamping

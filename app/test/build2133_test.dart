@@ -192,9 +192,19 @@ void main() {
         // PIN UPDATED by build 2195 (analysis M4): the
         // card is back — each subscription's own Ping card
         // records on the sub through its record closure.
-        final at = servers.indexOf('record: (name, ms) {');
+        // PIN UPDATED by build 2238 (owner 2026-12-24):
+        // the always-visible card list is removed; only
+        // the chip-selected group shows its Ping row
+        // (_selectedGroupPingRow, Manual record first, the
+        // subscription record second) — it still records
+        // on the sub through its record closure.
+        final at = servers.indexOf(
+          'record: (name, ms) {',
+          servers.indexOf('_selectedGroupPingRow'),
+        );
+        final subAt = servers.indexOf('record: (name, ms) {', at + 1);
         expect(at, greaterThanOrEqualTo(0));
-        final body = servers.substring(at, at + 700);
+        final body = servers.substring(subAt, subAt + 700);
         expect(body, contains('sub.lastPingMs ='));
         expect(body, contains('sub.bestPingName = name;'));
         expect(body, contains('sub.bestPingMs = ms;'));
