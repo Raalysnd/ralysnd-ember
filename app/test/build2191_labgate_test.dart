@@ -6758,9 +6758,11 @@ void main() {
         // 2230 re-pin: Lantern core reverted to the
         // proven v10.0.5-beta.1 (2229's v11.0.1 never
         // connected on the owner's phone).
+        // 2240 re-pin: template TODO comment removed
+        // (scan L6); applicationId unchanged.
         'android/app/build.gradle.kts': (
-          19302,
-          '573d1ecff18c86c313a8b9d47a1f9f59926226826ade945c07c2564b54684aac',
+          19180,
+          'd308a78c71ea93ddc4826fa5eb8b4f61cc53e998da55c2475fcb0f8d0ab7aad5',
         ),
         'android/build.gradle.kts': (
           2621,
