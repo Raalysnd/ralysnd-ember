@@ -15870,4 +15870,70 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get ember2246ExitUnproven => 'Exit unproven';
+
+  @override
+  String get ember2247PanelTitle => 'New features (2247)';
+
+  @override
+  String get ember2247BlindRelay => 'Blind in-country relay';
+
+  @override
+  String get ember2247BlindRelaySub =>
+      'Foreign config dials through an in-country relay; plain legs or shared keys are refused, never dialed direct';
+
+  @override
+  String get ember2247BlindAutoMove => 'Relay auto-move';
+
+  @override
+  String get ember2247BlindAutoMoveSub =>
+      'When the relay stops answering its probe, move to the next relay in the pool';
+
+  @override
+  String get ember2247BlindOpen => 'Blind relay setup';
+
+  @override
+  String get ember2247BlindOpenSub =>
+      'Pick the relay pool and apply it to the selected config';
+
+  @override
+  String get ember2247Persona => 'Anti-profiling persona mix';
+
+  @override
+  String get ember2247PersonaSub =>
+      'Per-install seed, different disguise mix per connection: fingerprint, ALPN, fragment, soft cap, lifetime';
+
+  @override
+  String get ember2247Evasion => 'Evasion-strategy discovery agent';
+
+  @override
+  String get ember2247EvasionSub =>
+      'User-started bounded probes, then DPI Lab strategies until one is confirmed';
+
+  @override
+  String get ember2247EvasionOpen => 'Open discovery agent';
+
+  @override
+  String get ember2247EvasionOpenSub =>
+      'Probe the filter and test strategies for the selected config';
+
+  @override
+  String get ember2247Byok => 'AI assistant (your own key)';
+
+  @override
+  String get ember2247ByokSub =>
+      'Gemini or OpenAI-compatible key in the vault; scrubbed context, action cards, undo';
+
+  @override
+  String get ember2247ByokOpen => 'Open AI assistant';
+
+  @override
+  String get ember2247ByokOpenSub => 'Chat, proposed action cards and undo';
+
+  @override
+  String get ember2247Gomaxprocs =>
+      'Battery: cap Go core threads (GOMAXPROCS 4)';
+
+  @override
+  String get ember2247GomaxprocsSub =>
+      'For A/B against the default; applies on next connect, no saving is promised';
 }

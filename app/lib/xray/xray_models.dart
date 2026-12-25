@@ -4118,6 +4118,72 @@ class XraySettings {
   /// Default OFF.
   bool poisonedConnectionRetirement = false;
 
+  /// Build 2247 (#2): blind in-country relay — the inner
+  /// (foreign) profile dials through an in-country relay
+  /// profile (the 2245 detour chain); connect refuses
+  /// unless every hop and the inner profile are encrypted
+  /// with distinct credentials, so the relay carries only
+  /// ciphertext to the foreign server. Default OFF.
+  bool blindRelayEnabled = false;
+
+  /// Build 2247 (#2): when the current relay stops
+  /// answering its pre-connect probe, move to the next
+  /// relay in [blindRelayProfileIds] automatically.
+  /// Default OFF (inert while [blindRelayEnabled] is off).
+  bool blindRelayAutoMove = false;
+
+  /// Build 2247 (#2): the relay pool, profile ids in
+  /// preference order. The first entry is the relay a
+  /// blind session starts on; auto-move walks the list.
+  List<String> blindRelayProfileIds = [];
+
+  /// Build 2247 (#15): anti-profiling persona mix — a
+  /// per-install seed derives a per-connection mix of
+  /// disguises (uTLS fingerprint, ALPN order, fragment
+  /// geometry, soft bandwidth cap, protocol-aware
+  /// lifetime). Default OFF.
+  bool personaMixEnabled = false;
+
+  /// Build 2247 (#15): the per-install persona seed,
+  /// minted once when the mix is first turned on
+  /// (0 = never minted). Never leaves the device.
+  int personaSeed = 0;
+
+  /// Build 2247 (#15): per-connection persona counter —
+  /// advances once per user connect and per lifetime
+  /// rotation, so consecutive connections wear different
+  /// personas from the same install seed.
+  int personaConnectionSeq = 0;
+
+  /// Build 2247 (#5): automated evasion-strategy
+  /// discovery agent — user-started, bounded probes of
+  /// the filter (TCP/DNS/HTTP/TLS/UDP-443) then DPI Lab
+  /// candidates in adaptive order until one is confirmed.
+  /// Default OFF; nothing probes until the user starts it.
+  bool evasionAgentEnabled = false;
+
+  /// Build 2247 (#4): BYOK AI assistant chat — the user's
+  /// own Gemini / OpenAI-compatible key (vault only,
+  /// never in this store) answers over scrubbed settings
+  /// + logs and proposes visible action cards. Default OFF.
+  bool byokAssistantEnabled = false;
+
+  /// Build 2247 (#4): 'gemini' or 'openai' (compatible).
+  String byokProvider = 'gemini';
+
+  /// Build 2247 (#4): model name for the chosen provider.
+  String byokModel = '';
+
+  /// Build 2247 (#4): OpenAI-compatible base URL
+  /// (https only; empty = the provider default).
+  String byokBaseUrl = '';
+
+  /// Build 2247 (battery): cap the Go cores' GOMAXPROCS
+  /// at 4 for the Xray + tunlink spawns (audit suspect
+  /// #1: 8 default threads on the data path). Default
+  /// OFF for the owner's A/B; no percentage is claimed.
+  bool gomaxprocsCap = false;
+
   /// Feature #21b: set once the two built-in default
   /// subscriptions have been seeded (they stay removable
   /// like any other subscription afterwards).
@@ -4349,6 +4415,18 @@ class XraySettings {
     'quietDeadWgPeer': quietDeadWgPeer,
     'autoPingSecondPass': autoPingSecondPass,
     'poisonedConnectionRetirement': poisonedConnectionRetirement,
+    'blindRelayEnabled': blindRelayEnabled,
+    'blindRelayAutoMove': blindRelayAutoMove,
+    'blindRelayProfileIds': blindRelayProfileIds,
+    'personaMixEnabled': personaMixEnabled,
+    'personaSeed': personaSeed,
+    'personaConnectionSeq': personaConnectionSeq,
+    'evasionAgentEnabled': evasionAgentEnabled,
+    'byokAssistantEnabled': byokAssistantEnabled,
+    'byokProvider': byokProvider,
+    'byokModel': byokModel,
+    'byokBaseUrl': byokBaseUrl,
+    'gomaxprocsCap': gomaxprocsCap,
     'pingSweepFailStrikes': pingSweepFailStrikes,
     'defaultSubsSeeded2147': defaultSubsSeeded2147,
     'sweepMissByProfile': sweepMissByProfile,
@@ -4687,12 +4765,26 @@ class XraySettings {
     if (s.concordUserChoice != null) {
       s.concordEnabled = s.concordUserChoice!;
       s.concordDefaultOnMigrated2209 = true;
-    } else if (!s.concordDefaultOnMigrated2209) {
-      s.concordEnabled = true;
-      s.concordDefaultOnMigrated2209 = true;
-      s.concordJustMigrated2209 = true;
     } else {
-      s.concordEnabled = _storedBool(j, 'concordEnabled', s.concordEnabled);
+      // Build 2247 (owner re-order 2026-12-25: "default
+      // put on Concord"): NO explicit choice on record
+      // means the default rules — ON — whatever a stored
+      // concordEnabled says. The 2209 form kept a stored
+      // false once the migration stamp existed, so a
+      // store that ever persisted false without the
+      // switch stamping a choice (edited/restored backup,
+      // a save from a build that wrote the field without
+      // the marker) stayed OFF forever against the
+      // owner's order. The Settings switch is the only
+      // writer and always stamps concordUserChoice, so
+      // an explicit OFF is still respected forever; a
+      // false with no marker was never a proven choice.
+      final wasStoredOff = j['concordEnabled'] == false;
+      s.concordEnabled = true;
+      if (!s.concordDefaultOnMigrated2209 || wasStoredOff) {
+        s.concordJustMigrated2209 = true;
+      }
+      s.concordDefaultOnMigrated2209 = true;
     }
     // Qeli (build 2209): plain stored read, default OFF.
     s.qeliEnabled = _storedBool(j, 'qeliEnabled', s.qeliEnabled);
@@ -5111,6 +5203,54 @@ class XraySettings {
       'poisonedConnectionRetirement',
       s.poisonedConnectionRetirement,
     );
+    // Build 2247: plain stored reads, every gate default
+    // OFF — a pre-2247 store carries none of these keys
+    // and keeps 2246 behaviour exactly.
+    s.blindRelayEnabled = _storedBool(
+      j,
+      'blindRelayEnabled',
+      s.blindRelayEnabled,
+    );
+    s.blindRelayAutoMove = _storedBool(
+      j,
+      'blindRelayAutoMove',
+      s.blindRelayAutoMove,
+    );
+    final rawRelays = j['blindRelayProfileIds'];
+    if (rawRelays is List) {
+      s.blindRelayProfileIds = [
+        for (final e in rawRelays)
+          if (e is String && e.isNotEmpty) e,
+      ];
+    }
+    s.personaMixEnabled = _storedBool(
+      j,
+      'personaMixEnabled',
+      s.personaMixEnabled,
+    );
+    s.personaSeed = _storedInt(j, 'personaSeed', s.personaSeed);
+    s.personaConnectionSeq = _storedInt(
+      j,
+      'personaConnectionSeq',
+      s.personaConnectionSeq,
+    );
+    s.evasionAgentEnabled = _storedBool(
+      j,
+      'evasionAgentEnabled',
+      s.evasionAgentEnabled,
+    );
+    s.byokAssistantEnabled = _storedBool(
+      j,
+      'byokAssistantEnabled',
+      s.byokAssistantEnabled,
+    );
+    s.byokProvider = _storedStr(j, 'byokProvider', s.byokProvider);
+    if (s.byokProvider != 'gemini' && s.byokProvider != 'openai') {
+      s.byokProvider = 'gemini';
+    }
+    s.byokModel = _storedStr(j, 'byokModel', s.byokModel);
+    s.byokBaseUrl = _storedStr(j, 'byokBaseUrl', s.byokBaseUrl);
+    s.gomaxprocsCap = _storedBool(j, 'gomaxprocsCap', s.gomaxprocsCap);
     s.pingSweepFailStrikes = _storedInt(
       j,
       'pingSweepFailStrikes',

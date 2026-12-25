@@ -34,6 +34,7 @@ import 'features_2230.dart';
 import 'features_2233.dart';
 import 'features_2234.dart';
 import 'features_2246.dart';
+import 'features_2247.dart';
 import 'dnstt_platform.dart';
 import 'olcrtc_args.dart';
 import 'olcrtc_platform.dart';
@@ -10200,6 +10201,24 @@ class XrayController extends ChangeNotifier {
   /// it has none). The connect and test paths refuse with
   /// this instead of dialing without the detour.
   String? detourRefusal(Profile p) {
+    // Build 2247 (#2): blind relay fail-closed. With the
+    // gate on, a connect/test of a non-relay profile must
+    // carry an audited blind chain — no relay, a plain
+    // leg or a shared credential refuses plainly instead
+    // of dialing direct or readable. Relay profiles
+    // themselves are exempt (their own reachability probe
+    // is how auto-move judges them).
+    if (settings.blindRelayEnabled &&
+        !settings.blindRelayProfileIds.contains(p.id)) {
+      final chain = resolveDetourChain(p, {for (final q in profiles) q.id: q});
+      if (chain.broken) {
+        return 'The blind relay chain of ${p.name} is '
+            'broken (a relay was deleted or the chain '
+            'loops) — fix it on the Blind relay page.';
+      }
+      final blindProblem = blindRelayRefusal(p, chain.chain);
+      if (blindProblem != null) return blindProblem;
+    }
     if (p.detourProfileId.isEmpty) return null;
     final resolved = resolveDetourChain(p, {for (final q in profiles) q.id: q});
     if (resolved.broken) {
@@ -12137,6 +12156,8 @@ class XrayController extends ChangeNotifier {
       // poisoned-connection retirement, own gates.
       _wgQuietTick(sample);
       unawaited(_poisonedTick(sample));
+      // Build 2247 (#15): persona lifetime rotation.
+      unawaited(_personaLifetimeTick(sample));
       // Build 2147 (features #1/#13): session-scoped upkeep —
       // the fetch proxy directives follow the session, and
       // the exit monitor re-checks the exit on its cadence.
@@ -17239,6 +17260,64 @@ class XrayController extends ChangeNotifier {
       unawaited(_save());
     }
     final p = selected;
+    // Build 2247 (#15): each user connect wears the next
+    // persona from the install seed.
+    if (settings.personaMixEnabled && p != null) {
+      settings.personaConnectionSeq++;
+      unawaited(_save());
+    }
+    // Build 2247 (#2): blind relay auto-move. Before the
+    // dial, probe the current relay's reachability; a
+    // relay that stopped answering moves the inner
+    // profile to the next pool relay (journaled). Bounded:
+    // one probe, only while no session is up, only with
+    // both gates on. Pool exhausted = the dial proceeds
+    // on the current relay and fails plainly there —
+    // never direct.
+    if (settings.blindRelayEnabled &&
+        settings.blindRelayAutoMove &&
+        p != null &&
+        !state.running &&
+        p.detourProfileId.isNotEmpty) {
+      final relay = _profileById(p.detourProfileId);
+      if (relay != null) {
+        var relayAnswers = false;
+        try {
+          relayAnswers = await testDelay(relay) >= 0;
+        } catch (_) {
+          relayAnswers = false;
+        }
+        if (!relayAnswers) {
+          final nextId = nextBlindRelay(
+            poolIds: settings.blindRelayProfileIds,
+            currentId: relay.id,
+            existingIds: {for (final q in profiles) q.id},
+            innerId: p.id,
+          );
+          final next = nextId == null ? null : _profileById(nextId);
+          if (next != null) {
+            diagnostics.add(
+              'connect',
+              'Blind relay ${relay.name} stopped answering; '
+                  'moving to relay ${next.name}.',
+              ok: false,
+            );
+            p.detourProfileId = next.id;
+            unawaited(_save());
+            notifyListeners();
+          } else {
+            diagnostics.add(
+              'connect',
+              'Blind relay ${relay.name} stopped answering '
+                  'and the relay pool has no other relay — '
+                  'the connect will fail plainly, not dial '
+                  'direct.',
+              ok: false,
+            );
+          }
+        }
+      }
+    }
     // Build 2181 (F9): the L3 bridge — with the gate on, a
     // WireGuard / Tailscale connect runs through the libbox
     // bridge service instead of the Xray path. A bridge
@@ -17730,12 +17809,20 @@ class XrayController extends ChangeNotifier {
     // _runDpiLabGuarded). The persisted tick selection
     // (dpiLabSweepExcluded) is never touched by a solo run.
     String? soloCandidateId,
+    // Build 2247 (#5): the evasion agent's runs ride the
+    // same Lab machinery under their own gate — the user
+    // started the agent, so the Lab toggle itself need
+    // not also be on. Every other Lab guard is unchanged.
+    bool viaEvasionAgent = false,
   }) async {
     // Defence in depth (build 2107, verification iteration
     // 1): the page is only reachable with the Lab on, but the
     // run itself re-checks the gate — and refuses to overlap
     // a run already in flight.
-    if (!settings.dpiLabEnabled) return const [];
+    if (!settings.dpiLabEnabled &&
+        !(viaEvasionAgent && settings.evasionAgentEnabled)) {
+      return const [];
+    }
     if (_dpiLabRunning) return const [];
     // Build 2190 (LC2-1): a connect already in flight
     // when the run starts would land mid-run uncancelled
@@ -21685,6 +21772,161 @@ class XrayController extends ChangeNotifier {
     }
   }
 
+  bool _personaRotateBusy = false;
+  int _personaRotatedSinceMs = 0;
+
+  /// Build 2247 (#15): protocol-aware persona lifetime.
+  /// A proven, core-carried session older than its
+  /// persona's lifetime rotates to the next persona —
+  /// but ONLY while idle (deep settled stretch: counters
+  /// flat), so busy flows are never cut for a disguise
+  /// change. Rotation is the poisoned-retirement shape:
+  /// fresh config into the same TUN, journaled, once per
+  /// session.
+  Future<void> _personaLifetimeTick(XrayState sample) async {
+    if (!settings.personaMixEnabled || _personaRotateBusy) return;
+    if (_dpiLabRunning || connecting || _switchBusy || scanRunning) return;
+    if (_wdBusy || _adaptiveBusy || _stallProbeBusy) return;
+    if (warpSession || awgSession || bridgeSessionActive) return;
+    if (!sample.running || sample.sinceMs == 0) return;
+    if (_proofVerifiedSinceMs != sample.sinceMs) return;
+    if (_personaRotatedSinceMs == sample.sinceMs) return;
+    if (settings.underlay != 'none' || _sessionSidecarPort != 0) return;
+    // Idle only: the deep settled stretch (counters flat
+    // across the stretch) is the evidence nothing is
+    // flowing right now.
+    if (_idlePollTicks < settledIdleTicksToStretchDeep) return;
+    final p = _profileById(_connectedProfileId) ?? selected;
+    if (p == null || servedViaSidecar(p)) return;
+    final persona = activePersona(settings, p);
+    if (persona == null) return;
+    final ageMs = DateTime.now().millisecondsSinceEpoch - sample.sinceMs;
+    if (ageMs < persona.lifetimeMinutes * 60000) return;
+    _personaRotateBusy = true;
+    _wdBusy = true;
+    try {
+      settings.personaConnectionSeq++;
+      _personaRotatedSinceMs = sample.sinceMs;
+      diagnostics.add(
+        'connect',
+        'Persona lifetime reached (${persona.lifetimeMinutes} '
+            'min, session idle) — rotating to a fresh '
+            'persona on the same config.',
+        ok: true,
+      );
+      final smartIranOn = (await _loadSmartIranPrefs()).enabled;
+      if (!state.running || state.sinceMs != sample.sinceMs) return;
+      final rotated = await XrayPlatform.rotateConfig(
+        buildTunnelConfig(
+          p,
+          settings,
+          psiphonUnderlay: settings.underlay == 'psiphon',
+          warpUnderlay: settings.underlay == 'warp',
+          warpOverlay:
+              settings.chainOverlay == 'warp' && _sessionSidecarPort == 0,
+          warp: warpProfile,
+          dnsttUnderlay: settings.underlay == 'dnstt',
+          olcrtcUnderlay: settings.underlay == 'olcrtc',
+          wgWstunnelPort: _sessionWgWstunnelPort,
+          sidecarSocksPort: _sessionSidecarPort,
+          wgPeerProfiles: _wgPeersFor(p),
+          detourChain: _sessionSidecarPort == 0 ? detourChainOf(p) : const [],
+          sniffGuardFragment: _sessionSniffGuardFor2181(p).tlsFragment,
+          sniffGuardQuicDecoy: _sessionSniffGuardFor2181(p).quicDecoy,
+          smartIranEnabled: smartIranOn,
+          serverHostPins: _mergedServerPins(
+            _sessionServerPins,
+            settings.providerDnsEnabled ? _sessionProviderPins : const {},
+          ),
+        ),
+      );
+      _resetWatchdogBases();
+      if (!rotated) {
+        diagnostics.add(
+          'connect',
+          'The core would not take the rotated persona '
+              'config; the session keeps its current one.',
+          ok: false,
+        );
+        return;
+      }
+      unawaited(_save());
+      notifyListeners();
+    } finally {
+      _personaRotateBusy = false;
+      _wdBusy = false;
+    }
+  }
+
+  /// Build 2247 (#4): BYOK toggle access by allowlist key
+  /// (byok_assistant.dart). Null = not an allowlisted key;
+  /// the page never writes a setting the allowlist does
+  /// not name, whatever the model proposed.
+  bool? byokToggleValue(String key) => switch (key) {
+    'blindRelayEnabled' => settings.blindRelayEnabled,
+    'blindRelayAutoMove' => settings.blindRelayAutoMove,
+    'personaMixEnabled' => settings.personaMixEnabled,
+    'evasionAgentEnabled' => settings.evasionAgentEnabled,
+    'gomaxprocsCap' => settings.gomaxprocsCap,
+    'sniffRouteOnly' => settings.sniffRouteOnly,
+    'exitServerBadge' => settings.exitServerBadge,
+    'quietDeadWgPeer' => settings.quietDeadWgPeer,
+    'autoPingSecondPass' => settings.autoPingSecondPass,
+    'poisonedConnectionRetirement' => settings.poisonedConnectionRetirement,
+    'dpiLabEnabled' => settings.dpiLabEnabled,
+    'muxEnabled' => settings.muxEnabled,
+    'fragmentEnabled' => settings.fragmentEnabled,
+    'fakeDns' => settings.fakeDns,
+    'blockQuic' => settings.blockQuic,
+    _ => null,
+  };
+
+  /// Build 2247 (#4): apply one allowlisted toggle +
+  /// persist. Returns false for a non-allowlisted key.
+  Future<bool> setByokToggle(String key, bool value) async {
+    switch (key) {
+      case 'blindRelayEnabled':
+        settings.blindRelayEnabled = value;
+      case 'blindRelayAutoMove':
+        settings.blindRelayAutoMove = value;
+      case 'personaMixEnabled':
+        settings.personaMixEnabled = value;
+        if (value && settings.personaSeed == 0) {
+          settings.personaSeed =
+              DateTime.now().microsecondsSinceEpoch & 0x7FFFFFFFFFFFFFFF;
+        }
+      case 'evasionAgentEnabled':
+        settings.evasionAgentEnabled = value;
+      case 'gomaxprocsCap':
+        settings.gomaxprocsCap = value;
+      case 'sniffRouteOnly':
+        settings.sniffRouteOnly = value;
+      case 'exitServerBadge':
+        settings.exitServerBadge = value;
+      case 'quietDeadWgPeer':
+        settings.quietDeadWgPeer = value;
+      case 'autoPingSecondPass':
+        settings.autoPingSecondPass = value;
+      case 'poisonedConnectionRetirement':
+        settings.poisonedConnectionRetirement = value;
+      case 'dpiLabEnabled':
+        settings.dpiLabEnabled = value;
+      case 'muxEnabled':
+        settings.muxEnabled = value;
+      case 'fragmentEnabled':
+        settings.fragmentEnabled = value;
+      case 'fakeDns':
+        settings.fakeDns = value;
+      case 'blockQuic':
+        settings.blockQuic = value;
+      default:
+        return false;
+    }
+    await _save();
+    notifyListeners();
+    return true;
+  }
+
   /// Build 2234 (#6, NymVPN): the session connected but
   /// carried nothing yet — try the next bridge transport
   /// (proven ciadpi strategies in order) instead of giving
@@ -23051,6 +23293,7 @@ class XrayController extends ChangeNotifier {
         // Build 2161: core crash auto-recovery — the
         // Settings gate rides to the service's supervisor.
         coreAutoRestart: settings.coreAutoRestart,
+        gomaxprocs: settings.gomaxprocsCap ? 4 : 0,
       );
       startIssued = true;
       // Build 2199 (core start): poll for the native

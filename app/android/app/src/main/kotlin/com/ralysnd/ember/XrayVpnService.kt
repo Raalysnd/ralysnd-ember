@@ -297,6 +297,19 @@ class XrayVpnService : VpnService() {
     // session at once.
     private var sessionCoreAutoRestart = false
 
+    // Build 2247 (battery): GOMAXPROCS cap for this
+    // session's Go spawns (0 = runtime default). Set from
+    // EXTRA_GOMAXPROCS at start; Resume keeps it.
+    private var sessionGomaxprocs = 0
+
+    // Build 2247 (battery): stamp the cap on a spawn.
+    private fun ProcessBuilder.withGomaxprocs(): ProcessBuilder {
+        if (sessionGomaxprocs > 0) {
+            environment()["GOMAXPROCS"] = sessionGomaxprocs.toString()
+        }
+        return this
+    }
+
     // TUN-reuse session state (build 2159, B15): whether
     // THIS session's start carried the Dart-supplied reuse
     // flag (EXTRA_REUSE_TUN, default off — see the start
@@ -638,6 +651,9 @@ class XrayVpnService : VpnService() {
                 // Core crash auto-recovery (build 2161).
                 val coreAutoRestart =
                     intent.getBooleanExtra(EXTRA_CORE_AUTO_RESTART, false)
+                // Build 2247 (battery): GOMAXPROCS cap.
+                val gomaxprocs =
+                    intent.getIntExtra(EXTRA_GOMAXPROCS, 0)
                 // Build 2110 (wg-start diagnosis, defect 3):
                 // the validity check moves BELOW
                 // startInForeground. This intent arrived via
@@ -685,7 +701,7 @@ class XrayVpnService : VpnService() {
                             socksUser, socksPass,
                             dnsttArgs, wgWstunnel, wstunnelArgs,
                             olcrtcArgs, bridge, reuseTun,
-                            coreAutoRestart, gen,
+                            coreAutoRestart, gomaxprocs, gen,
                         )
                     } catch (e: Throwable) {
                         startFailed("XrayVpnService.startTunnel", e)
@@ -892,6 +908,8 @@ class XrayVpnService : VpnService() {
         // owner's gate for this session (see
         // sessionCoreAutoRestart). Default false.
         coreAutoRestart: Boolean = false,
+        // Build 2247 (battery): GOMAXPROCS cap (0 = default).
+        gomaxprocs: Int = 0,
         gen: Long = -1,
     ) {
         // Build 2205 (scan 2): stale queued start refusal.
@@ -954,6 +972,7 @@ class XrayVpnService : VpnService() {
         // Build 2161: kept like the other session args so a
         // Resume restarts with the same recovery consent.
         sessionCoreAutoRestart = coreAutoRestart
+        sessionGomaxprocs = gomaxprocs
         wstunnelFails = 0
         wstunnelRespawns = 0
         sessionWarpMode = false
@@ -1206,7 +1225,7 @@ class XrayVpnService : VpnService() {
                     "-proxy", proxyUrl,
                     "-mtu", mtu.toString(),
                     "-loglevel", "warn",
-                )
+                ).withGomaxprocs()
                     .directory(dir)
                     .redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.appendTo(tunLog))
@@ -1497,7 +1516,7 @@ class XrayVpnService : VpnService() {
         appendXrayLogMarker("start")
         xrayProcess = ProcessBuilder(
             libPath("libxray.so"), "run", "-c", configFile.absolutePath,
-        )
+        ).withGomaxprocs()
             .directory(dir)
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(xrayLog))
@@ -2843,7 +2862,7 @@ class XrayVpnService : VpnService() {
         val spawned = try {
             ProcessBuilder(
                 libPath("libxray.so"), "run", "-c", configFile.absolutePath,
-            )
+            ).withGomaxprocs()
                 .directory(dir)
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(xrayLog))
@@ -3394,7 +3413,7 @@ class XrayVpnService : VpnService() {
                 sessionWarpArgs, sessionSocksUser, sessionSocksPass,
                 sessionDnsttArgs, sessionWgWstunnel, sessionWstunnelArgs,
                 sessionOlcrtcArgs, sessionBridge, sessionReuseTun,
-                sessionCoreAutoRestart, startGen.get(),
+                sessionCoreAutoRestart, sessionGomaxprocs, startGen.get(),
             )
         } catch (e: Throwable) {
             startFailed("XrayVpnService.resumeTunnel", e)
@@ -3765,6 +3784,8 @@ class XrayVpnService : VpnService() {
         // Build 2161: the xraySetOn 'coreAutoRestart'
         // argument; default false.
         private const val EXTRA_CORE_AUTO_RESTART = "coreAutoRestart"
+        // Build 2247 (battery): GOMAXPROCS cap; absent = 0.
+        private const val EXTRA_GOMAXPROCS = "gomaxprocs"
         private const val EXTRA_WG_WSTUNNEL = "wgWstunnel"
         private const val EXTRA_WSTUNNEL_ARGS = "wstunnelArgs"
         private const val EXTRA_ENGINE = "engine"
@@ -4082,6 +4103,8 @@ class XrayVpnService : VpnService() {
             // XraySettings.coreAutoRestart via the xraySetOn
             // 'coreAutoRestart' argument; default false.
             coreAutoRestart: Boolean = false,
+            // Build 2247 (battery): GOMAXPROCS cap.
+            gomaxprocs: Int = 0,
         ) {
             val intent = Intent(context, XrayVpnService::class.java).apply {
                 action = ACTION_START
@@ -4107,6 +4130,7 @@ class XrayVpnService : VpnService() {
                 putExtra(EXTRA_BRIDGE, bridge)
                 putExtra(EXTRA_REUSE_TUN, reuseTun)
                 putExtra(EXTRA_CORE_AUTO_RESTART, coreAutoRestart)
+                putExtra(EXTRA_GOMAXPROCS, gomaxprocs)
                 putExtra(EXTRA_WG_WSTUNNEL, wgWstunnel)
                 putStringArrayListExtra(
                     EXTRA_WSTUNNEL_ARGS,

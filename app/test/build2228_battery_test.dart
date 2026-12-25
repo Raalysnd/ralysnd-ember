@@ -41,7 +41,10 @@ String src(String rel) => File(rel).readAsStringSync();
 
 void main() {
   group('build 2228 battery — settled-session poll policy', () {
-    test('background heartbeat unchanged, settled or not', () {
+    test('background heartbeat 30 s, deep-settled 60 s (2247)', () {
+      // Build 2247 (battery): settled + deep idle stretches
+      // the background heartbeat to 60 s; every other cell
+      // keeps 30 s exactly.
       for (final settled in [true, false]) {
         for (final idle in [0, 3, 100]) {
           expect(
@@ -50,7 +53,11 @@ void main() {
               settled: settled,
               idleTicks: idle,
             ),
-            const Duration(seconds: 30),
+            Duration(
+              seconds: settled && idle >= settledIdleTicksToStretchDeep
+                  ? 60
+                  : 30,
+            ),
           );
         }
       }

@@ -15831,4 +15831,70 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get ember2246ExitUnproven => 'خروجی اثبات‌نشده';
+
+  @override
+  String get ember2247PanelTitle => 'قابلیت‌های جدید (2247)';
+
+  @override
+  String get ember2247BlindRelay => 'رلهٔ کور داخل کشور';
+
+  @override
+  String get ember2247BlindRelaySub =>
+      'کانفیگ خارجی از رلهٔ داخل کشور شماره می‌گیرد؛ پای ساده یا کلید مشترک رد می‌شود، هرگز مستقیم وصل نمی‌شود';
+
+  @override
+  String get ember2247BlindAutoMove => 'جابه‌جایی خودکار رله';
+
+  @override
+  String get ember2247BlindAutoMoveSub =>
+      'وقتی رله به پروب جواب ندهد، به رلهٔ بعدی استخر برو';
+
+  @override
+  String get ember2247BlindOpen => 'تنظیم رلهٔ کور';
+
+  @override
+  String get ember2247BlindOpenSub =>
+      'استخر رله را انتخاب و روی کانفیگ انتخاب‌شده اعمال کن';
+
+  @override
+  String get ember2247Persona => 'ترکیب شخصیت ضدپروفایل';
+
+  @override
+  String get ember2247PersonaSub =>
+      'بذر مخصوص این نصب، ترکیب مبدل متفاوت برای هر اتصال: اثرانگشت، ALPN، فرگمنت، سقف نرم، طول عمر';
+
+  @override
+  String get ember2247Evasion => 'عامل کشف راهبرد فرار';
+
+  @override
+  String get ember2247EvasionSub =>
+      'پروب‌های محدود با شروع کاربر، بعد راهبردهای آزمایشگاه DPI تا تأیید یکی';
+
+  @override
+  String get ember2247EvasionOpen => 'باز کردن عامل کشف';
+
+  @override
+  String get ember2247EvasionOpenSub =>
+      'فیلتر را پروب و راهبردها را برای کانفیگ انتخاب‌شده تست کن';
+
+  @override
+  String get ember2247Byok => 'دستیار هوش مصنوعی (کلید خودت)';
+
+  @override
+  String get ember2247ByokSub =>
+      'کلید Gemini یا سازگار با OpenAI در گاوصندوق؛ زمینهٔ پاک‌سازی‌شده، کارت اقدام، واگرد';
+
+  @override
+  String get ember2247ByokOpen => 'باز کردن دستیار هوش مصنوعی';
+
+  @override
+  String get ember2247ByokOpenSub => 'گفت‌وگو، کارت‌های اقدام پیشنهادی و واگرد';
+
+  @override
+  String get ember2247Gomaxprocs =>
+      'باتری: محدود کردن نخ‌های هستهٔ Go (GOMAXPROCS 4)';
+
+  @override
+  String get ember2247GomaxprocsSub =>
+      'برای مقایسه با پیش‌فرض؛ از اتصال بعدی اعمال می‌شود، صرفه‌جویی وعده داده نمی‌شود';
 }

@@ -636,6 +636,9 @@ class XrayPlatform {
     // Core crash auto-recovery (build 2161):
     // XraySettings.coreAutoRestart, plumbed like [reuseTun].
     bool coreAutoRestart = false,
+    // Build 2247 (battery): GOMAXPROCS cap for the Go
+    // core + tunlink spawns (0 = runtime default).
+    int gomaxprocs = 0,
   }) => _channel
       .invokeMethod('xraySetOn', {
         'on': true,
@@ -662,6 +665,7 @@ class XrayPlatform {
         'reuseTun': reuseTun,
         // Build 2161: see the [coreAutoRestart] parameter.
         'coreAutoRestart': coreAutoRestart,
+        'gomaxprocs': gomaxprocs,
       })
       .timeout(
         const Duration(minutes: 3) /*2205r3 R2-17: consent wait included*/,

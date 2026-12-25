@@ -17,7 +17,7 @@ String src(String rel) => File(rel).readAsStringSync();
 
 void main() {
   test('version pin 2233 (batch 1)', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2246'));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2247'));
   });
 
   group('#1 fail-closed retarget', () {
@@ -206,13 +206,15 @@ void main() {
         ),
         const Duration(seconds: 2),
       );
+      // Build 2247 (battery): deep-settled background is
+      // 60 s now (was 30 s through 2246).
       expect(
         settledSessionPollPeriod(
           foreground: false,
           settled: true,
           idleTicks: 100,
         ),
-        const Duration(seconds: 30),
+        const Duration(seconds: 60),
       );
     });
 

@@ -103,15 +103,22 @@ void main() {
       expect(s.concordUserChoice, isTrue);
     });
 
-    test('post-2209 untouched OFF shape (stamp, no marker): kept', () {
-      // Only a deliberate path produces stamp+false
-      // with no marker; the migration must not undo it.
+    test('post-2209 OFF shape (stamp, no marker): ON (2247)', () {
+      // Build 2247 (owner re-order: default ON): the
+      // switch always stamps a marker, so stamp+false
+      // with NO marker was never a proven explicit OFF
+      // (edited/restored backup, marker-less save) and
+      // the default rules. Explicit OFF above (marker)
+      // is still respected forever.
       final s = XraySettings.fromJson(<String, dynamic>{
         'concordEnabled': false,
         'concordDefaultOnMigrated2209': true,
       });
-      expect(s.concordEnabled, isFalse);
-      expect(s.concordJustMigrated2209, isFalse);
+      expect(s.concordEnabled, isTrue);
+      expect(s.concordJustMigrated2209, isTrue);
+      final back = XraySettings.fromJson(s.toJson());
+      expect(back.concordEnabled, isTrue);
+      expect(back.concordJustMigrated2209, isFalse);
     });
 
     test('toggle OFF after migration sticks (marker round-trip)', () {

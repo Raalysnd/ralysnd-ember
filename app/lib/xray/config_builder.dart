@@ -26,6 +26,7 @@ import 'service_exceptions.dart';
 import 'tls_cert_pin.dart';
 import 'vless_encryption.dart';
 import 'warp_args.dart';
+import 'persona_mix.dart';
 import 'xray_models.dart';
 import 'zapret_args.dart';
 
@@ -1251,6 +1252,59 @@ Map<String, dynamic>? buildOutbound(
       }
   }
 
+  // Build 2247 (#15): persona mix. Applied only where the
+  // profile carries no explicit choice of its own (an
+  // explicit fingerprint/ALPN is the user's, never
+  // overridden), only on core-served profiles
+  // (activePersona), and only when the gate is on — off,
+  // the outbound is byte-identical to 2246's. The soft
+  // cap lowers mux concurrency; Hysteria2 gets the real
+  // brutal cap where the profile set none.
+  final persona = activePersona(s, p);
+  if (persona != null) {
+    final stream = (out['streamSettings'] as Map?)?.cast<String, dynamic>();
+    final tls = stream?['tlsSettings'];
+    if (tls is Map) {
+      final tlsMap = tls.cast<String, dynamic>();
+      if (p.fingerprint.isEmpty) {
+        tlsMap['fingerprint'] = persona.fingerprint;
+      }
+      if (p.alpn.isEmpty && p.protocol != Protocol.hysteria2) {
+        tlsMap['alpn'] = persona.alpn;
+      }
+    }
+    final settingsMap = (out['settings'] as Map?)?.cast<String, dynamic>();
+    final mux = settingsMap?['multiplex'];
+    if (mux is Map) {
+      final muxMap = mux.cast<String, dynamic>();
+      final current = muxMap['concurrency'];
+      if (current is int && current > persona.muxConcurrencyCap) {
+        muxMap['concurrency'] = persona.muxConcurrencyCap;
+      }
+    }
+    if (persona.fragments && (p.security == 'tls' || p.security == 'reality')) {
+      fragment = true;
+    }
+    // Hysteria2: the one real cap — brutal, only where
+    // the profile declared no bandwidth of its own.
+    if (p.protocol == Protocol.hysteria2 &&
+        p.upMbps <= 0 &&
+        p.downMbps <= 0 &&
+        stream != null) {
+      final fm =
+          (stream['finalmask'] as Map?)?.cast<String, dynamic>() ??
+          <String, dynamic>{};
+      final qp =
+          (fm['quicParams'] as Map?)?.cast<String, dynamic>() ??
+          <String, dynamic>{};
+      qp['brutalUp'] = '${persona.bandwidthCapMbps} mbps';
+      qp['brutalDown'] = '${persona.bandwidthCapMbps} mbps';
+      fm['quicParams'] = qp;
+      stream['finalmask'] = fm;
+      out['streamSettings'] = stream;
+    }
+  }
+
   // ECH through the dedicated outbound (build 2029A): only
   // when the ECH shape actually produced an echConfigList on
   // this outbound's TLS settings.
@@ -1296,8 +1350,8 @@ Map<String, dynamic>? buildOutbound(
         'type': 'fragment',
         'settings': {
           'packets': s.fragmentPackets,
-          'lengths': [_fragmentLengthSpec(s)],
-          'delays': [_fragmentDelaySpec(s)],
+          'lengths': [_fragmentLengthSpec(s, p)],
+          'delays': [_fragmentDelaySpec(s, p)],
         },
       });
       fm['tcp'] = tcpMasks;
@@ -1316,17 +1370,30 @@ Map<String, dynamic>? buildOutbound(
 /// range for every connection, so no single geometry can be
 /// fingerprinted. Off, the fixed value is emitted exactly
 /// as every build since 2026 has emitted it.
-String _fragmentLengthSpec(XraySettings s) => s.fragmentRandomGeometry
+String _fragmentLengthSpec(XraySettings s, [Profile? p]) =>
+    (p != null && activePersona(s, p)?.fragments == true)
+    ? '${activePersona(s, p)!.fragmentLength}'
+    : s.fragmentRandomGeometry
     ? '${s.fragmentLength ~/ 2 < 10 ? 10 : s.fragmentLength ~/ 2}'
           '-${s.fragmentLength * 2}'
     : '${s.fragmentLength}';
 
 /// Build 2136 (item 8): the matching delay/interval string —
 /// same range treatment around the stored fixed interval.
-String _fragmentDelaySpec(XraySettings s) => s.fragmentRandomGeometry
+String _fragmentDelaySpec(XraySettings s, [Profile? p]) =>
+    (p != null && activePersona(s, p)?.fragments == true)
+    ? '${activePersona(s, p)!.fragmentInterval}'
+    : s.fragmentRandomGeometry
     ? '${s.fragmentInterval ~/ 2 < 1 ? 1 : s.fragmentInterval ~/ 2}'
           '-${s.fragmentInterval * 2}'
     : '${s.fragmentInterval}';
+
+/// Build 2247 (#15): this connection's persona fragments
+/// (TLS/REALITY only — fragmenting a plain stream would
+/// shape nothing the filter reads as a hello).
+bool _personaFragments(XraySettings s, Profile p) =>
+    activePersona(s, p)?.fragments == true &&
+    (p.security == 'tls' || p.security == 'reality');
 
 /// The freedom dialer chain behind the global fragment toggle
 /// and the per-profile TCP-noise option (build 2026, Stage A).
@@ -1342,6 +1409,7 @@ Map<String, dynamic> _fragmentOutbound(
   bool noise = false,
   bool fragment = true,
   String dialMode = '',
+  Profile? profile,
 }) => {
   'tag': 'frag',
   'protocol': 'freedom',
@@ -1349,8 +1417,8 @@ Map<String, dynamic> _fragmentOutbound(
     if (fragment)
       'fragment': {
         'packets': s.fragmentPackets,
-        'length': _fragmentLengthSpec(s),
-        'interval': _fragmentDelaySpec(s),
+        'length': _fragmentLengthSpec(s, profile),
+        'interval': _fragmentDelaySpec(s, profile),
       },
     if (noise)
       'noises': [
@@ -2709,6 +2777,8 @@ String buildTunnelConfig(
         (p.afTcpNoise ||
             (sniffGuardFragment &&
                 !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
+            (_personaFragments(s, p) &&
+                !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
             (s.fragmentEnabled && !s.fragmentViaFinalmask)))
       _fragmentOutbound(
         s,
@@ -2716,8 +2786,11 @@ String buildTunnelConfig(
         fragment:
             (sniffGuardFragment &&
                 !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
+            (_personaFragments(s, p) &&
+                !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
             (s.fragmentEnabled && !s.fragmentViaFinalmask),
         dialMode: p.dialMode,
+        profile: p,
       ),
   ];
   if (echDialer == echOutboundTag) extraOutbounds.add(_echOutbound());
@@ -2867,6 +2940,10 @@ String buildTunnelConfig(
           'statsUserDownlink': false,
           'uplinkOnly': 0,
           'downlinkOnly': 0,
+          // Build 2247 (#15): persona soft cap, buffer
+          // half. Absent while the mix is off.
+          if (activePersona(s, p) != null)
+            'bufferSize': activePersona(s, p)!.bufferSizeKb,
         },
       },
       'system': {
@@ -2975,12 +3052,19 @@ String buildTestConfig(
     // Build 2126 (D2): same FinalMask rule as the
     // tunnel config's extra outbounds.
     if (sidecarSocksPort == 0 &&
-        (p.afTcpNoise || (s.fragmentEnabled && !s.fragmentViaFinalmask)))
+        (p.afTcpNoise ||
+            (_personaFragments(s, p) &&
+                !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
+            (s.fragmentEnabled && !s.fragmentViaFinalmask)))
       _fragmentOutbound(
         s,
         noise: p.afTcpNoise,
-        fragment: s.fragmentEnabled && !s.fragmentViaFinalmask,
+        fragment:
+            (_personaFragments(s, p) &&
+                !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
+            (s.fragmentEnabled && !s.fragmentViaFinalmask),
         dialMode: p.dialMode,
+        profile: p,
       ),
     if (p.afEch && sidecarSocksPort == 0) _echOutbound(),
     // Build 2198: never chain the desync proxy onto a
@@ -3189,6 +3273,8 @@ String buildBalancerTunnelConfig(
           'statsUserDownlink': false,
           'uplinkOnly': 0,
           'downlinkOnly': 0,
+          if (members.isNotEmpty && activePersona(s, members.first) != null)
+            'bufferSize': activePersona(s, members.first)!.bufferSizeKb,
         },
       },
       'system': {

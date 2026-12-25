@@ -1394,6 +1394,9 @@ class MainActivity : FlutterActivity() {
                                 // xraySetOn 'coreAutoRestart'
                                 // argument.
                                 call.argument<Boolean>("coreAutoRestart") ?: false,
+                                // Build 2247 (battery):
+                                // GOMAXPROCS cap argument.
+                                call.argument<Int>("gomaxprocs") ?: 0,
                             )
                         }
                         // Build 2067: guarded start handoff

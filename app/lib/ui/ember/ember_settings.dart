@@ -69,6 +69,7 @@ import 'qeli_pages.dart';
 import 'zurvan_pages.dart';
 import 'dpi_lab_page.dart';
 import 'assistant_page.dart';
+import 'features_2247_pages.dart';
 import 'regionhop_page.dart';
 import 'rule_builder_page.dart';
 import 'urnetwork_page.dart';
@@ -260,6 +261,8 @@ class EmberSettings extends StatelessWidget {
           _Features2235Panel(xray: xray),
           const SizedBox(height: 14),
           _Features2246Panel(xray: xray),
+          const SizedBox(height: 14),
+          _Features2247Panel(xray: xray),
         ],
         const SizedBox(height: 14),
         // Build 2065: the automation surface — the cross-engine
@@ -7609,6 +7612,125 @@ class _Features2246PanelState extends State<_Features2246Panel> {
           l.ember2246PoisonedSub,
           s.poisonedConnectionRetirement,
           (v) => s.poisonedConnectionRetirement = v,
+        ),
+      ],
+    );
+  }
+}
+
+/// Build 2247 panel: owner-picked batch-3 features
+/// #2/#15/#5/#4 + battery GOMAXPROCS cap — each gate
+/// DEFAULT OFF, wired to real behaviour
+/// (features_2247.dart, features_2247_pages.dart).
+class _Features2247Panel extends StatefulWidget {
+  const _Features2247Panel({required this.xray});
+  final XrayController xray;
+  @override
+  State<_Features2247Panel> createState() => _Features2247PanelState();
+}
+
+class _Features2247PanelState extends State<_Features2247Panel> {
+  XraySettings get s => widget.xray.settings;
+
+  Future<void> _save() async {
+    await widget.xray.save();
+    widget.xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  MapSettingRow _toggle(
+    String label,
+    String subtitle,
+    bool value,
+    void Function(bool) apply,
+  ) {
+    return MapSettingRow(
+      label: label,
+      subtitle: subtitle,
+      trailing: MapToggle(
+        value: value,
+        onChanged: (v) async {
+          apply(v);
+          await _save();
+        },
+      ),
+    );
+  }
+
+  MapSettingRow _open(String label, String subtitle, Widget page) {
+    return MapSettingRow(
+      label: label,
+      subtitle: subtitle,
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () =>
+          Navigator.of(context)
+              .push(MaterialPageRoute<void>(builder: (_) => page)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return MapSettingsPanel(
+      title: l.ember2247PanelTitle,
+      children: [
+        _toggle(
+          l.ember2247BlindRelay,
+          l.ember2247BlindRelaySub,
+          s.blindRelayEnabled,
+          (v) => s.blindRelayEnabled = v,
+        ),
+        _toggle(
+          l.ember2247BlindAutoMove,
+          l.ember2247BlindAutoMoveSub,
+          s.blindRelayAutoMove,
+          (v) => s.blindRelayAutoMove = v,
+        ),
+        _open(
+          l.ember2247BlindOpen,
+          l.ember2247BlindOpenSub,
+          BlindRelayPage(xray: widget.xray),
+        ),
+        _toggle(
+          l.ember2247Persona,
+          l.ember2247PersonaSub,
+          s.personaMixEnabled,
+          (v) {
+            s.personaMixEnabled = v;
+            // Mint the per-install seed once, on first ON.
+            if (v && s.personaSeed == 0) {
+              s.personaSeed =
+                  DateTime.now().microsecondsSinceEpoch & 0x7FFFFFFFFFFFFFFF;
+            }
+          },
+        ),
+        _toggle(
+          l.ember2247Evasion,
+          l.ember2247EvasionSub,
+          s.evasionAgentEnabled,
+          (v) => s.evasionAgentEnabled = v,
+        ),
+        _open(
+          l.ember2247EvasionOpen,
+          l.ember2247EvasionOpenSub,
+          EvasionAgentPage(xray: widget.xray),
+        ),
+        _toggle(
+          l.ember2247Byok,
+          l.ember2247ByokSub,
+          s.byokAssistantEnabled,
+          (v) => s.byokAssistantEnabled = v,
+        ),
+        _open(
+          l.ember2247ByokOpen,
+          l.ember2247ByokOpenSub,
+          ByokAssistantPage(xray: widget.xray),
+        ),
+        _toggle(
+          l.ember2247Gomaxprocs,
+          l.ember2247GomaxprocsSub,
+          s.gomaxprocsCap,
+          (v) => s.gomaxprocsCap = v,
         ),
       ],
     );

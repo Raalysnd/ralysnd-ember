@@ -25800,6 +25800,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Exit unproven'**
   String get ember2246ExitUnproven;
+
+  /// No description provided for @ember2247PanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New features (2247)'**
+  String get ember2247PanelTitle;
+
+  /// No description provided for @ember2247BlindRelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Blind in-country relay'**
+  String get ember2247BlindRelay;
+
+  /// No description provided for @ember2247BlindRelaySub.
+  ///
+  /// In en, this message translates to:
+  /// **'Foreign config dials through an in-country relay; plain legs or shared keys are refused, never dialed direct'**
+  String get ember2247BlindRelaySub;
+
+  /// No description provided for @ember2247BlindAutoMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay auto-move'**
+  String get ember2247BlindAutoMove;
+
+  /// No description provided for @ember2247BlindAutoMoveSub.
+  ///
+  /// In en, this message translates to:
+  /// **'When the relay stops answering its probe, move to the next relay in the pool'**
+  String get ember2247BlindAutoMoveSub;
+
+  /// No description provided for @ember2247BlindOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Blind relay setup'**
+  String get ember2247BlindOpen;
+
+  /// No description provided for @ember2247BlindOpenSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the relay pool and apply it to the selected config'**
+  String get ember2247BlindOpenSub;
+
+  /// No description provided for @ember2247Persona.
+  ///
+  /// In en, this message translates to:
+  /// **'Anti-profiling persona mix'**
+  String get ember2247Persona;
+
+  /// No description provided for @ember2247PersonaSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-install seed, different disguise mix per connection: fingerprint, ALPN, fragment, soft cap, lifetime'**
+  String get ember2247PersonaSub;
+
+  /// No description provided for @ember2247Evasion.
+  ///
+  /// In en, this message translates to:
+  /// **'Evasion-strategy discovery agent'**
+  String get ember2247Evasion;
+
+  /// No description provided for @ember2247EvasionSub.
+  ///
+  /// In en, this message translates to:
+  /// **'User-started bounded probes, then DPI Lab strategies until one is confirmed'**
+  String get ember2247EvasionSub;
+
+  /// No description provided for @ember2247EvasionOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open discovery agent'**
+  String get ember2247EvasionOpen;
+
+  /// No description provided for @ember2247EvasionOpenSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Probe the filter and test strategies for the selected config'**
+  String get ember2247EvasionOpenSub;
+
+  /// No description provided for @ember2247Byok.
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistant (your own key)'**
+  String get ember2247Byok;
+
+  /// No description provided for @ember2247ByokSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Gemini or OpenAI-compatible key in the vault; scrubbed context, action cards, undo'**
+  String get ember2247ByokSub;
+
+  /// No description provided for @ember2247ByokOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open AI assistant'**
+  String get ember2247ByokOpen;
+
+  /// No description provided for @ember2247ByokOpenSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat, proposed action cards and undo'**
+  String get ember2247ByokOpenSub;
+
+  /// No description provided for @ember2247Gomaxprocs.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery: cap Go core threads (GOMAXPROCS 4)'**
+  String get ember2247Gomaxprocs;
+
+  /// No description provided for @ember2247GomaxprocsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'For A/B against the default; applies on next connect, no saving is promised'**
+  String get ember2247GomaxprocsSub;
 }
 
 class _AppLocalizationsDelegate

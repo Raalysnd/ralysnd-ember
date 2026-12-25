@@ -248,7 +248,22 @@ Duration settledSessionPollPeriod({
   required bool settled,
   required int idleTicks,
 }) {
-  if (!foreground) return const Duration(seconds: 30);
+  // Build 2247 (battery, owner screenshot V2Ray 18.4%/h
+  // + Lantern 28.5%/h after 2235/2236): the audit's
+  // remaining background stretch. A settled session
+  // whose counters have been flat through the deep
+  // stretch polls at 60 s backgrounded instead of 30 s
+  // (the callers' gate skips alternate heartbeat ticks;
+  // counters are cumulative, a drop of a long-idle
+  // background session is noticed up to ~30 s later —
+  // the stated tradeoff). Not settled, or traffic
+  // moving, keeps the 30 s heartbeat exactly; the
+  // foreground tiers are unchanged.
+  if (!foreground) {
+    return settled && idleTicks >= settledIdleTicksToStretchDeep
+        ? const Duration(seconds: 60)
+        : const Duration(seconds: 30);
+  }
   if (!settled) return const Duration(seconds: 2);
   if (idleTicks >= settledIdleTicksToStretchDeep) {
     return const Duration(seconds: 10);
