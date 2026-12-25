@@ -4480,10 +4480,12 @@ void main() {
       // dead countryFlagEmoji (a fromCharCodes user in
       // profile_country, which stays listed for
       // flagEmojiCode) was removed.
-      expect(_treeRegexCount(dartTree, r'\bString\.fromCharCodes\s*\('), 6);
+      // 2244: +1 delta magic decode in delta_apply_io.
+      expect(_treeRegexCount(dartTree, r'\bString\.fromCharCodes\s*\('), 7);
       expect(_treeRegexFiles(dartTree, r'\bString\.fromCharCodes\s*\('), [
         'lib/net/geo_country.dart',
         'lib/ui/ember/profile_country.dart',
+        'lib/xray/delta_apply_io.dart',
         'lib/xray/delta_update.dart',
         'lib/xray/diagnostics.dart',
         'lib/xray/exit_info.dart',
