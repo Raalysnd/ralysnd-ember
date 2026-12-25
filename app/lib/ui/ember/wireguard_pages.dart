@@ -930,6 +930,18 @@ class WireGuardHomePage extends StatelessWidget {
                   // running as plain WireGuard says so here — the
                   // session is not obfuscated, and the card must
                   // not imply it is.
+                  // Build 2246 (#10): a quiet dead peer says
+                  // so on the card — Unproven, no traffic.
+                  if (on && xray.wgQuietNotice.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (xray.wgQuietNotice),
+                      ),
+                      style: Ember.caption.copyWith(color: Ember.warn),
+                    ),
+                  ],
                   if (on && xray.awgFallbackNotice.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(

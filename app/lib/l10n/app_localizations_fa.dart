@@ -15790,4 +15790,45 @@ class AppLocalizationsFa extends AppLocalizations {
   String ember2245DetourMorePaths(String count) {
     return '…و $count کانفیگ انتخاب‌شدهٔ دیگر با همین شکل.';
   }
+
+  @override
+  String get ember2246PanelTitle => 'قابلیت‌های جدید (2246)';
+
+  @override
+  String get ember2246ExitBadge =>
+      'پرچم خروجی در برابر سرور + نشان شرکت میزبانی';
+
+  @override
+  String get ember2246ExitBadgeSub =>
+      'پرچم خروجیِ ثابت‌شده بزرگ، پرچم سرورِ ادعاشده کوچک وقتی متفاوت است، شرکت میزبانی فقط از دادهٔ خروجیِ از قبل گرفته‌شده';
+
+  @override
+  String get ember2246QuietPeer => 'همتای مردهٔ ساکت WG/AWG';
+
+  @override
+  String get ember2246QuietPeerSub =>
+      'همتایی که هرگز جواب نمی‌دهد ساکت و اثبات‌نشده بالا می‌ماند، به‌جای تلاش دوباره و خالی‌کردن باتری';
+
+  @override
+  String get ember2246AutoPing => 'دور دوم پینگ خودکار';
+
+  @override
+  String get ember2246AutoPingSub =>
+      'بعد از پینگ خودکار، کانفیگ‌های بی‌جواب یک بار بعد از ۱۰ ثانیه دوباره بررسی می‌شوند؛ پینگ دستی هرگز لغو نمی‌شود';
+
+  @override
+  String get ember2246Poisoned => 'بازنشستگی اتصال مسموم';
+
+  @override
+  String get ember2246PoisonedSub =>
+      'سقوط زودهنگام دانلود به حدود ۲۰٪ خط مبنا همراه با پروب اثباتِ ناموفق، اتصال تازه باز می‌کند';
+
+  @override
+  String get ember2246ExitProven => 'خروجی · از داخل تونل ثابت شده';
+
+  @override
+  String get ember2246ServerClaimed => 'سرور · ادعاشده';
+
+  @override
+  String get ember2246ExitUnproven => 'خروجی اثبات‌نشده';
 }

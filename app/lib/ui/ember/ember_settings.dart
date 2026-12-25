@@ -258,6 +258,8 @@ class EmberSettings extends StatelessWidget {
           _Features2234Panel(xray: xray),
           const SizedBox(height: 14),
           _Features2235Panel(xray: xray),
+          const SizedBox(height: 14),
+          _Features2246Panel(xray: xray),
         ],
         const SizedBox(height: 14),
         // Build 2065: the automation surface — the cross-engine
@@ -7534,6 +7536,79 @@ class _Features2235PanelState extends State<_Features2235Panel> {
           l.ember2235PacketSizeSub,
           s.packetSizeDiscovery,
           (v) => s.packetSizeDiscovery = v,
+        ),
+      ],
+    );
+  }
+}
+
+/// Build 2246 panel: owner-picked batch-2 features
+/// #7/#10/#14/#3 — each gate DEFAULT OFF, wired to real
+/// behaviour (see features_2246.dart).
+class _Features2246Panel extends StatefulWidget {
+  const _Features2246Panel({required this.xray});
+  final XrayController xray;
+  @override
+  State<_Features2246Panel> createState() => _Features2246PanelState();
+}
+
+class _Features2246PanelState extends State<_Features2246Panel> {
+  XraySettings get s => widget.xray.settings;
+
+  Future<void> _save() async {
+    await widget.xray.save();
+    widget.xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  MapSettingRow _toggle(
+    String label,
+    String subtitle,
+    bool value,
+    void Function(bool) apply,
+  ) {
+    return MapSettingRow(
+      label: label,
+      subtitle: subtitle,
+      trailing: MapToggle(
+        value: value,
+        onChanged: (v) async {
+          apply(v);
+          await _save();
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return MapSettingsPanel(
+      title: l.ember2246PanelTitle,
+      children: [
+        _toggle(
+          l.ember2246ExitBadge,
+          l.ember2246ExitBadgeSub,
+          s.exitServerBadge,
+          (v) => s.exitServerBadge = v,
+        ),
+        _toggle(
+          l.ember2246QuietPeer,
+          l.ember2246QuietPeerSub,
+          s.quietDeadWgPeer,
+          (v) => s.quietDeadWgPeer = v,
+        ),
+        _toggle(
+          l.ember2246AutoPing,
+          l.ember2246AutoPingSub,
+          s.autoPingSecondPass,
+          (v) => s.autoPingSecondPass = v,
+        ),
+        _toggle(
+          l.ember2246Poisoned,
+          l.ember2246PoisonedSub,
+          s.poisonedConnectionRetirement,
+          (v) => s.poisonedConnectionRetirement = v,
         ),
       ],
     );

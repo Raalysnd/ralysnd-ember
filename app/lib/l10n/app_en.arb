@@ -10795,5 +10795,17 @@
         "type": "String"
       }
     }
-  }
+  },
+  "ember2246PanelTitle": "New features (2246)",
+  "ember2246ExitBadge": "Exit vs server country + hosting badge",
+  "ember2246ExitBadgeSub": "Proven exit flag big, claimed server flag small when different, hosting company from already-fetched exit data only",
+  "ember2246QuietPeer": "Silent dead WG/AWG peer",
+  "ember2246QuietPeerSub": "A peer that never answers stays up quiet and Unproven instead of retrying and draining battery",
+  "ember2246AutoPing": "Auto-ping second pass",
+  "ember2246AutoPingSub": "After the automatic ping, recheck non-answering configs once after 10 s; never cancels a manual ping",
+  "ember2246Poisoned": "Poisoned-connection retirement",
+  "ember2246PoisonedSub": "Early downlink collapse to about 20% of baseline with a failing proof probe opens a fresh connection",
+  "ember2246ExitProven": "Exit · proven through the tunnel",
+  "ember2246ServerClaimed": "Server · claimed",
+  "ember2246ExitUnproven": "Exit unproven"
 }

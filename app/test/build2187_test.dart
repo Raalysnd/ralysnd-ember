@@ -24,7 +24,7 @@ String _src(String rel) => File(rel).readAsStringSync();
 void main() {
   group('build 2187 — ping-16', () {
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2245'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2246'));
     });
 
     test('the shipped default is 16, effective width 16', () {

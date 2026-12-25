@@ -4093,6 +4093,31 @@ class XraySettings {
   /// Default OFF.
   bool packetSizeDiscovery = false;
 
+  /// Build 2246 (#7): exit-vs-server country flags + the
+  /// hosting-company badge on the Home hero — proven exit
+  /// big, remark-claimed server small/split when different,
+  /// badge only from already-fetched exit org data.
+  /// Default OFF.
+  bool exitServerBadge = false;
+
+  /// Build 2246 (#10): a WG/AWG peer that never answers
+  /// goes quiet (tunnel up, Unproven, no walk/watcher/
+  /// reconnect churn) instead of battery retry.
+  /// Default OFF.
+  bool quietDeadWgPeer = false;
+
+  /// Build 2246 (#14): after the automatic ping, recheck
+  /// the non-answering profiles once after 10 s (slow
+  /// engines); never cancels a manual ping. Default OFF.
+  bool autoPingSecondPass = false;
+
+  /// Build 2246 (#3): poisoned-connection retirement —
+  /// an early downlink collapse to ~20% of its measured
+  /// baseline (uplink still advancing, proof probe
+  /// failing) retires the connection into a fresh core.
+  /// Default OFF.
+  bool poisonedConnectionRetirement = false;
+
   /// Feature #21b: set once the two built-in default
   /// subscriptions have been seeded (they stay removable
   /// like any other subscription afterwards).
@@ -4320,6 +4345,10 @@ class XraySettings {
     'hotSwapOutbounds': hotSwapOutbounds,
     'multiPortLossScan': multiPortLossScan,
     'packetSizeDiscovery': packetSizeDiscovery,
+    'exitServerBadge': exitServerBadge,
+    'quietDeadWgPeer': quietDeadWgPeer,
+    'autoPingSecondPass': autoPingSecondPass,
+    'poisonedConnectionRetirement': poisonedConnectionRetirement,
     'pingSweepFailStrikes': pingSweepFailStrikes,
     'defaultSubsSeeded2147': defaultSubsSeeded2147,
     'sweepMissByProfile': sweepMissByProfile,
@@ -5069,6 +5098,18 @@ class XraySettings {
       j,
       'packetSizeDiscovery',
       s.packetSizeDiscovery,
+    );
+    s.exitServerBadge = _storedBool(j, 'exitServerBadge', s.exitServerBadge);
+    s.quietDeadWgPeer = _storedBool(j, 'quietDeadWgPeer', s.quietDeadWgPeer);
+    s.autoPingSecondPass = _storedBool(
+      j,
+      'autoPingSecondPass',
+      s.autoPingSecondPass,
+    );
+    s.poisonedConnectionRetirement = _storedBool(
+      j,
+      'poisonedConnectionRetirement',
+      s.poisonedConnectionRetirement,
     );
     s.pingSweepFailStrikes = _storedInt(
       j,

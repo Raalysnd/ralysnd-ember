@@ -25728,6 +25728,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'…and {count} more selected config(s) with the same shape.'**
   String ember2245DetourMorePaths(String count);
+
+  /// No description provided for @ember2246PanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New features (2246)'**
+  String get ember2246PanelTitle;
+
+  /// No description provided for @ember2246ExitBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit vs server country + hosting badge'**
+  String get ember2246ExitBadge;
+
+  /// No description provided for @ember2246ExitBadgeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Proven exit flag big, claimed server flag small when different, hosting company from already-fetched exit data only'**
+  String get ember2246ExitBadgeSub;
+
+  /// No description provided for @ember2246QuietPeer.
+  ///
+  /// In en, this message translates to:
+  /// **'Silent dead WG/AWG peer'**
+  String get ember2246QuietPeer;
+
+  /// No description provided for @ember2246QuietPeerSub.
+  ///
+  /// In en, this message translates to:
+  /// **'A peer that never answers stays up quiet and Unproven instead of retrying and draining battery'**
+  String get ember2246QuietPeerSub;
+
+  /// No description provided for @ember2246AutoPing.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-ping second pass'**
+  String get ember2246AutoPing;
+
+  /// No description provided for @ember2246AutoPingSub.
+  ///
+  /// In en, this message translates to:
+  /// **'After the automatic ping, recheck non-answering configs once after 10 s; never cancels a manual ping'**
+  String get ember2246AutoPingSub;
+
+  /// No description provided for @ember2246Poisoned.
+  ///
+  /// In en, this message translates to:
+  /// **'Poisoned-connection retirement'**
+  String get ember2246Poisoned;
+
+  /// No description provided for @ember2246PoisonedSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Early downlink collapse to about 20% of baseline with a failing proof probe opens a fresh connection'**
+  String get ember2246PoisonedSub;
+
+  /// No description provided for @ember2246ExitProven.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit · proven through the tunnel'**
+  String get ember2246ExitProven;
+
+  /// No description provided for @ember2246ServerClaimed.
+  ///
+  /// In en, this message translates to:
+  /// **'Server · claimed'**
+  String get ember2246ServerClaimed;
+
+  /// No description provided for @ember2246ExitUnproven.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit unproven'**
+  String get ember2246ExitUnproven;
 }
 
 class _AppLocalizationsDelegate

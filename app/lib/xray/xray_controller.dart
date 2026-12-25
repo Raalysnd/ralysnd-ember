@@ -33,6 +33,7 @@ import 'features_2196.dart';
 import 'features_2230.dart';
 import 'features_2233.dart';
 import 'features_2234.dart';
+import 'features_2246.dart';
 import 'dnstt_platform.dart';
 import 'olcrtc_args.dart';
 import 'olcrtc_platform.dart';
@@ -1434,6 +1435,7 @@ class XrayController extends ChangeNotifier {
     // cancelled — a controller disposed mid-countdown kept
     // a 1 s periodic ticking into the disposed object.
     _reconnectTimer?.cancel();
+    _autoPingSecondPassTimer?.cancel(); // Build 2246 (#14).
     super.dispose();
   }
 
@@ -1732,6 +1734,7 @@ class XrayController extends ChangeNotifier {
   /// AWG / standalone-WARP sessions are exempt, exactly as
   /// at connect/adoption (their proofs are their own).
   void _maybeReproof(XrayState sample) {
+    if (_wgQuietActive) return; // Build 2246 (#10): quiet means quiet.
     if (_reproofInFlight) return;
     if (warpSession || awgSession) return;
     if (_connectedProfileId.isEmpty) return;
@@ -3539,6 +3542,28 @@ class XrayController extends ChangeNotifier {
   /// trigger again — the notice then says the peer did not
   /// answer, not that the engine could not start.)
   String awgFallbackNotice = '';
+
+  /// Build 2246 (#10): the quiet dead-peer notice — set
+  /// when a never-answering WG/AWG peer is adopted quiet
+  /// (tunnel up, Unproven, no retry churn); cleared on
+  /// disconnect, on a fresh WG connect, and when the peer
+  /// finally answers. [_wgQuietSinceMs] latches the
+  /// session it belongs to so watchers/reconnect stand
+  /// down for exactly that session.
+  String wgQuietNotice = '';
+  int _wgQuietSinceMs = 0;
+
+  bool get _wgQuietActive =>
+      _wgQuietSinceMs != 0 && state.running && _wgQuietSinceMs == state.sinceMs;
+
+  /// Build 2246 (#14): the pending auto-ping second pass.
+  Timer? _autoPingSecondPassTimer;
+
+  /// Build 2246 (#3): poisoned-connection detector state.
+  final PoisonedConnectionDetector _poisonedDetector =
+      PoisonedConnectionDetector();
+  bool _poisonedBusy = false;
+  int _poisonedRetiredSinceMs = 0;
 
   /// Build 2106 (journey audit F-04): the one-line home-card
   /// notice for Provider DNS — set by [_providerDnsPins]
@@ -11057,7 +11082,11 @@ class XrayController extends ChangeNotifier {
       // A live session re-read at startup is still a session
       // nobody disconnected (build 2042): if it later dies
       // unexpectedly, the auto-reconnect may fire for it.
-      _expectRunning = true;
+      // Build 2246 (#10): a quiet dead-peer session is the
+      // exception — auto-reconnecting it is exactly the
+      // battery retry the owner turned quiet.
+      _expectRunning =
+          !(_wgQuietSinceMs != 0 && _wgQuietSinceMs == state.sinceMs);
       _reconnectKind = state.awg
           ? 'wireguard'
           : warpSession
@@ -12104,6 +12133,10 @@ class XrayController extends ChangeNotifier {
       unawaited(_stallFailoverTick(sample));
       // Build 2234 (#5): active stall probe, own gate.
       unawaited(_stallProbeTick(sample));
+      // Build 2246 (#10/#3): quiet-peer answer watch +
+      // poisoned-connection retirement, own gates.
+      _wgQuietTick(sample);
+      unawaited(_poisonedTick(sample));
       // Build 2147 (features #1/#13): session-scoped upkeep —
       // the fetch proxy directives follow the session, and
       // the exit monitor re-checks the exit on its cadence.
@@ -12322,6 +12355,7 @@ class XrayController extends ChangeNotifier {
         _adaptiveBusy) {
       return;
     }
+    if (_wgQuietActive || _poisonedBusy) return; // Build 2246 (#10/#3).
     if (!force) {
       // Build 2057 (audit B-M2): the probe interval stretches
       // after consecutive successes on an idle tunnel (see
@@ -13279,6 +13313,7 @@ class XrayController extends ChangeNotifier {
   /// of the fallback group, or a reconnect when the group
   /// has nothing else.
   Future<void> _stallFailoverTick(XrayState sample) async {
+    if (_wgQuietActive || _poisonedBusy) return; // Build 2246 (#10/#3).
     if (!settings.stallFailover) {
       _stallSince = null;
       _stallLastDown = -1;
@@ -13736,6 +13771,7 @@ class XrayController extends ChangeNotifier {
   }
 
   Future<void> _watchdogTick(XrayState sample) async {
+    if (_wgQuietActive || _poisonedBusy) return; // Build 2246 (#10/#3).
     // Build 2095 (feature 2): the user's master switch.
     if (!settings.stallWatchdog) return;
     // Build 2190: no shape escalation during a Lab run
@@ -15530,6 +15566,8 @@ class XrayController extends ChangeNotifier {
     // (see _providerDnsNoDnsWarned).
     _providerDnsNoDnsWarned.clear();
     awgFallbackNotice = '';
+    wgQuietNotice = ''; // Build 2246 (#10): a fresh walk, a fresh verdict.
+    _wgQuietSinceMs = 0;
     final group = profiles
         .where(
           (p) =>
@@ -15637,6 +15675,17 @@ class XrayController extends ChangeNotifier {
             _expectRunning = true;
             _reconnectKind = 'wireguard';
             await _save();
+            return;
+          }
+          // Build 2246 (#10): gate on + peer silent (not
+          // dead) — adopt quiet instead of the retry walk.
+          if (quietDeadPeer2246(
+            gateOn: settings.quietDeadWgPeer,
+            answered: false,
+            sessionDied: _awgProofDied,
+            sessionRunning: state.running,
+          )) {
+            await _adoptQuietDeadPeer(candidate, awg: true);
             return;
           }
           awgFailedFor = candidate.name;
@@ -15925,6 +15974,18 @@ class XrayController extends ChangeNotifier {
                     'obfuscation.';
         }
         await _save();
+        return;
+      }
+      // Build 2246 (#10): gate on + peer never answered —
+      // adopt quiet instead of disconnecting into the
+      // next peer of the walk.
+      if (quietDeadPeer2246(
+        gateOn: settings.quietDeadWgPeer,
+        answered: false,
+        sessionDied: false,
+        sessionRunning: state.running,
+      )) {
+        await _adoptQuietDeadPeer(candidate, awg: false);
         return;
       }
       lastFailure = StateError('peer-silent');
@@ -16863,6 +16924,11 @@ class XrayController extends ChangeNotifier {
       _sessionSniffGuard2181 = switchGuard2181.guarded ? switchGuard2181 : null;
       _resetWatchdogBases();
       _adaptiveFails = 0;
+      // Build 2246 (#10): the rotated session is a new
+      // peer — a quiet latch from the old one must not
+      // silence its watchers (same sinceMs).
+      wgQuietNotice = '';
+      _wgQuietSinceMs = 0;
       adopted = true;
       await _save();
       // Prove the new exit answers a real request (the probe
@@ -17145,6 +17211,10 @@ class XrayController extends ChangeNotifier {
     // stopOtherEngine/setOn and the first attempt's finally
     // cleared `connecting` under the second.
     if (connecting) return;
+    // Build 2246 (#10): a new connect episode ends any
+    // quiet dead-peer session's notice/latch.
+    wgQuietNotice = '';
+    _wgQuietSinceMs = 0;
     // Build 2206 (A3): a new connect episode ends any
     // previous session's exit identity, whichever
     // sub-path (bridge/WireGuard/Xray) carries it.
@@ -19276,6 +19346,8 @@ class XrayController extends ChangeNotifier {
     sub.bestPingName = best?.displayName ?? '';
     sub.bestPingMs = best?.delayMs ?? -1;
     await _save();
+    // Build 2246 (#14): slow engines get a second asking.
+    _scheduleAutoPingSecondPass(members, subId);
   }
 
   /// Connects the selected profile. Throws a short message on
@@ -21308,6 +21380,7 @@ class XrayController extends ChangeNotifier {
   /// answering member. Gate off: never probes (no battery
   /// cost). A probe success resets the failure count.
   Future<void> _stallProbeTick(XrayState sample) async {
+    if (_wgQuietActive || _poisonedBusy) return; // Build 2246 (#10/#3).
     if (!settings.stallProbeSwitch || _stallProbeBusy) return;
     if (_dpiLabRunning || connecting || _switchBusy) return;
     final probeNowMs = DateTime.now().millisecondsSinceEpoch;
@@ -21376,6 +21449,239 @@ class XrayController extends ChangeNotifier {
       await switchServer(best, automatic: true);
     } finally {
       _stallProbeBusy = false;
+    }
+  }
+
+  /// Build 2246 (#10): adopt a never-answering WG/AWG
+  /// peer QUIET — the tunnel stays up (its traffic is
+  /// blackholed into the tunnel, never direct), the walk
+  /// ends here (no de-shaped retry, no plain leg, no next
+  /// peer), and the watchers/reconnect stand down for
+  /// this session (see _wgQuietActive). The session reads
+  /// Unproven everywhere proof is required; the notice
+  /// says so in plain words. Honest limit: WireGuard's
+  /// own handshake retransmission inside the engine is
+  /// the protocol's, at its own slow cadence — what stops
+  /// is every app-side retry loop around it.
+  Future<void> _adoptQuietDeadPeer(
+    Profile candidate, {
+    required bool awg,
+  }) async {
+    _wgQuietSinceMs = state.sinceMs;
+    wgQuietNotice =
+        'Peer never answered — tunnel stays up quiet and '
+        'Unproven: no traffic passes and nothing goes '
+        'direct. Retries are off to save battery; '
+        'disconnect or pick another config to try again.';
+    _expectRunning = false;
+    _reconnectKind = 'wireguard';
+    diagnostics.add(
+      awg ? 'awg' : 'connect',
+      'The ${awg ? 'AmneziaWG' : 'WireGuard'} peer for '
+      '${candidate.name} never answered — adopted quiet '
+      '(build 2246): tunnel up, Unproven, no retry '
+      'walk, no watcher or reconnect churn.',
+      ok: false,
+    );
+    await _save();
+    notifyListeners();
+  }
+
+  /// Build 2246 (#10): if a quiet peer finally answers
+  /// (handshake/rx on AWG, a landed exit/proof on the
+  /// plain leg), quiet ends and the session is a normal
+  /// proven one again — expectation, watchers and all.
+  void _wgQuietTick(XrayState sample) {
+    if (!_wgQuietActive) return;
+    final answered =
+        awgPeerCarries(sample) ||
+        exitInfo != null ||
+        sample.verified ||
+        (_proofVerifiedSinceMs != 0 && _proofVerifiedSinceMs == sample.sinceMs);
+    if (!answered) return;
+    _wgQuietSinceMs = 0;
+    wgQuietNotice = '';
+    _expectRunning = true;
+    diagnostics.add(
+      'connect',
+      'The quiet WireGuard peer answered — the session is '
+          'proven and normal supervision resumes.',
+      ok: true,
+    );
+    notifyListeners();
+  }
+
+  /// Build 2246 (#14): schedule the auto-ping second pass
+  /// 10 s after an automatic (scheduled-health) ping.
+  /// Only the profiles that measured-and-failed are
+  /// rechecked, re-filtered at fire time (a manual ping
+  /// in between may have woken some — those drop out).
+  /// The pass NEVER cancels a manual ping: if a scan is
+  /// running when the pause ends, it is skipped whole.
+  void _scheduleAutoPingSecondPass(List<Profile> members, String subId) {
+    if (!settings.autoPingSecondPass) return;
+    if (autoPingSecondPassTargets(members).isEmpty) return;
+    _autoPingSecondPassTimer?.cancel();
+    _autoPingSecondPassTimer = Timer(autoPingSecondPassDelay, () {
+      _autoPingSecondPassTimer = null;
+      if (_disposed) return;
+      final live = members.where((p) => _profileById(p.id) != null).toList();
+      final targets = autoPingSecondPassTargets(live);
+      if (!autoPingSecondPassDue(
+        gateOn: settings.autoPingSecondPass,
+        scanRunning: scanRunning,
+        sessionUp: sessionUp,
+        connecting: connecting,
+        labRunning: _dpiLabRunning,
+        targetCount: targets.length,
+      )) {
+        return;
+      }
+      unawaited(() async {
+        diagnostics.add(
+          'scan',
+          'Auto-ping second pass: rechecking ${targets.length} '
+              'profile(s) that did not answer the automatic '
+              'ping (slow engines get a second asking).',
+        );
+        final cancelled = await testAllDelays(only: targets);
+        if (cancelled || _dpiLabRunning || _disposed) return;
+        final sub = subscriptions.where((s) => s.id == subId).firstOrNull;
+        if (sub == null) return;
+        Profile? best;
+        for (final p in live) {
+          if (p.delayMs >= 0 && (best == null || p.delayMs < best.delayMs)) {
+            best = p;
+          }
+        }
+        sub.lastPingMs = DateTime.now().millisecondsSinceEpoch;
+        sub.bestPingName = best?.displayName ?? '';
+        sub.bestPingMs = best?.delayMs ?? -1;
+        await _save();
+        notifyListeners();
+      }());
+    });
+  }
+
+  /// Build 2246 (#3): poisoned-connection retirement.
+  /// Scoped to what is measurable: a proven, foreground,
+  /// core-carried session whose counters show the
+  /// early-quiet collapse (see PoisonedConnectionDetector)
+  /// AND whose through-tunnel proof probe now fails. The
+  /// retirement rotates the core in place (TUN untouched)
+  /// with the same config — new traffic opens on a fresh
+  /// connection instead of queueing into the poisoned
+  /// one; flows already open on it end, which the journal
+  /// states. Once per session; a probe that answers means
+  /// the connection is merely quiet, and nothing retires.
+  Future<void> _poisonedTick(XrayState sample) async {
+    if (!settings.poisonedConnectionRetirement || _poisonedBusy) return;
+    if (_dpiLabRunning || connecting || _switchBusy || scanRunning) return;
+    if (_wdBusy || _adaptiveBusy || _stallProbeBusy) return;
+    if (warpSession || awgSession || bridgeSessionActive) return;
+    if (!_foreground || !sample.running || sample.sinceMs == 0) return;
+    if (_proofVerifiedSinceMs != sample.sinceMs) return;
+    if (_poisonedRetiredSinceMs == sample.sinceMs) return;
+    if (settings.underlay != 'none' || _sessionSidecarPort != 0) return;
+    final verdict = _poisonedDetector.feed(
+      sinceMs: sample.sinceMs,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+      upBytes: sample.upBytes,
+      downBytes: sample.downBytes,
+    );
+    if (verdict == null) return;
+    final p = _profileById(_connectedProfileId) ?? selected;
+    if (p == null || servedViaSidecar(p)) return;
+    _poisonedBusy = true;
+    _wdBusy = true; // watchdog/adaptive exclusion, their own flag
+    try {
+      final ms = await XrayPlatform.tunnelCheck(
+        settings.socksPort,
+        socksUser: _socksUser,
+        socksPass: _socksPass,
+      );
+      if (!state.running || state.sinceMs != sample.sinceMs) return;
+      if (_dpiLabRunning || connecting) return;
+      if (ms >= 0) {
+        diagnostics.add(
+          'connect',
+          'Downlink fell to ${verdict.percentOfBaseline}% of '
+              'its early baseline, but a proof probe answered '
+              'in $ms ms — the connection is quiet, not '
+              'poisoned; nothing retired.',
+          ok: true,
+        );
+        return;
+      }
+      _poisonedRetiredSinceMs = sample.sinceMs;
+      diagnostics.add(
+        'connect',
+        'Poisoned connection retired: downlink fell to '
+            '${verdict.percentOfBaseline}% of its early '
+            'baseline (${verdict.recentDownBytes} of '
+            '${verdict.baselineDownBytes} bytes per 10 s) '
+            'while uplink kept advancing and the proof probe '
+            'failed. Opening a fresh connection on the same '
+            'config; flows open on the old one end.',
+        ok: false,
+      );
+      final smartIranOn = (await _loadSmartIranPrefs()).enabled;
+      if (!state.running || state.sinceMs != sample.sinceMs) return;
+      _sessionLanShare = settings.lanShareEnabled;
+      _sessionLanStamped = true;
+      final rotated = await XrayPlatform.rotateConfig(
+        buildTunnelConfig(
+          p,
+          settings,
+          psiphonUnderlay: settings.underlay == 'psiphon',
+          warpUnderlay: settings.underlay == 'warp',
+          warpOverlay:
+              settings.chainOverlay == 'warp' && _sessionSidecarPort == 0,
+          warp: warpProfile,
+          dnsttUnderlay: settings.underlay == 'dnstt',
+          olcrtcUnderlay: settings.underlay == 'olcrtc',
+          wgWstunnelPort: _sessionWgWstunnelPort,
+          sidecarSocksPort: _sessionSidecarPort,
+          wgPeerProfiles: _wgPeersFor(p),
+          detourChain: _sessionSidecarPort == 0 ? detourChainOf(p) : const [],
+          sniffGuardFragment: _sessionSniffGuardFor2181(p).tlsFragment,
+          sniffGuardQuicDecoy: _sessionSniffGuardFor2181(p).quicDecoy,
+          smartIranEnabled: smartIranOn,
+          serverHostPins: _mergedServerPins(
+            _sessionServerPins,
+            settings.providerDnsEnabled ? _sessionProviderPins : const {},
+          ),
+        ),
+      );
+      _resetWatchdogBases();
+      if (!rotated) {
+        diagnostics.add(
+          'connect',
+          'The core would not take the fresh config; the '
+              'session keeps its current connection.',
+          ok: false,
+        );
+        return;
+      }
+      final proofMs = await XrayPlatform.tunnelCheck(
+        settings.socksPort,
+        socksUser: _socksUser,
+        socksPass: _socksPass,
+      );
+      diagnostics.add(
+        'connect',
+        proofMs >= 0
+            ? 'Fresh connection carries traffic (proof probe '
+                  '$proofMs ms).'
+            : 'Fresh connection has not answered a proof probe '
+                  'yet — the session stays up Unproven and the '
+                  'normal watchers judge it from here.',
+        ok: proofMs >= 0,
+      );
+      notifyListeners();
+    } finally {
+      _poisonedBusy = false;
+      _wdBusy = false;
     }
   }
 
@@ -23183,6 +23489,8 @@ class XrayController extends ChangeNotifier {
     // at is closed, like the adaptive notice above.
     switchFailureReason = '';
     awgFallbackNotice = '';
+    wgQuietNotice = ''; // Build 2246 (#10).
+    _wgQuietSinceMs = 0;
     // Build 2107: a manual disconnect also ends any pending
     // DPI Lab offer — the failure it pointed at is closed.
     dpiLabOfferProfileId = '';

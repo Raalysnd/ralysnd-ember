@@ -15825,4 +15825,44 @@ class AppLocalizationsId extends AppLocalizations {
   String ember2245DetourMorePaths(String count) {
     return '…and $count more selected config(s) with the same shape.';
   }
+
+  @override
+  String get ember2246PanelTitle => 'New features (2246)';
+
+  @override
+  String get ember2246ExitBadge => 'Exit vs server country + hosting badge';
+
+  @override
+  String get ember2246ExitBadgeSub =>
+      'Proven exit flag big, claimed server flag small when different, hosting company from already-fetched exit data only';
+
+  @override
+  String get ember2246QuietPeer => 'Silent dead WG/AWG peer';
+
+  @override
+  String get ember2246QuietPeerSub =>
+      'A peer that never answers stays up quiet and Unproven instead of retrying and draining battery';
+
+  @override
+  String get ember2246AutoPing => 'Auto-ping second pass';
+
+  @override
+  String get ember2246AutoPingSub =>
+      'After the automatic ping, recheck non-answering configs once after 10 s; never cancels a manual ping';
+
+  @override
+  String get ember2246Poisoned => 'Poisoned-connection retirement';
+
+  @override
+  String get ember2246PoisonedSub =>
+      'Early downlink collapse to about 20% of baseline with a failing proof probe opens a fresh connection';
+
+  @override
+  String get ember2246ExitProven => 'Exit · proven through the tunnel';
+
+  @override
+  String get ember2246ServerClaimed => 'Server · claimed';
+
+  @override
+  String get ember2246ExitUnproven => 'Exit unproven';
 }

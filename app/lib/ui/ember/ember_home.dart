@@ -20,6 +20,7 @@ import '../../urnetwork/ur_engine_controller.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import '../../net/exit_quality.dart';
+import '../../xray/features_2246.dart';
 import 'aether_pages.dart';
 import 'dnstt_settings_page.dart';
 import 'olcrtc_settings_page.dart';
@@ -28,6 +29,7 @@ import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'lantern_pages.dart';
 import 'map_widgets.dart';
+import 'profile_country.dart';
 import 'quick_presets.dart';
 import 'openvpn_pages.dart';
 import 'psiphon_pages.dart';
@@ -2041,13 +2043,34 @@ class _ConnectedHero extends StatelessWidget {
           ),
           style: Ember.hero,
         ),
-        if (exit != null) ...[
+        // Build 2246 (#7): gate on — the proven exit flag
+        // big, the claimed server flag small/split when it
+        // differs, and the hosting badge from exit org data
+        // the app already fetched (unknown = no badge, and
+        // no new lookup is started here). Gate off: the
+        // plain exit line, exactly as before.
+        if (xray.settings.exitServerBadge) ...[
+          const SizedBox(height: 6),
+          _ExitServerBadgeRow(xray: xray, profile: profile),
+        ] else if (exit != null) ...[
           const SizedBox(height: 4),
           Text(
             localizeEngineMessage(AppLocalizations.of(context), (exit.line)),
             style: Ember.dimStyle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+          ),
+        ],
+        // Build 2246 (#10): a quiet dead peer says so where
+        // the user looks — Unproven, no traffic, no retry.
+        if (xray.wgQuietNotice.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (xray.wgQuietNotice),
+            ),
+            style: Ember.caption.copyWith(color: Ember.warn),
           ),
         ],
         const SizedBox(height: 14),
@@ -2991,4 +3014,97 @@ class _RateChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RateChartPainter oldDelegate) => true;
+}
+
+/// Build 2246 (#7): exit-vs-server country flags + the
+/// hosting-company badge. The exit is PROVEN (measured
+/// through the tunnel) and renders big; the server country
+/// is only the remark's CLAIM and renders small, split
+/// from the exit, only when the two differ. The badge
+/// reads the exit-quality cache the user already fetched —
+/// this row starts no lookup, so it leaks nothing new;
+/// an unknown org shows no badge. No measured exit: the
+/// honest "Exit unproven" with the claim beside it,
+/// never a claim posing as the exit.
+class _ExitServerBadgeRow extends StatelessWidget {
+  const _ExitServerBadgeRow({required this.xray, required this.profile});
+
+  final XrayController xray;
+  final Profile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final exit = xray.exitInfo;
+    final cached = exit == null ? null : exitQualityCache.lookup(exit.ip);
+    final model = exitServerBadge2246(
+      exitCountryCode: exit?.countryCode ?? '',
+      serverClaimCode: profileCountryCode(profile),
+      exitOrg: cached == null ? '' : '${cached.isp} ${cached.asName}',
+    );
+    if (model.exitConfidence != CountryConfidence.proven) {
+      final claim = profileCountryCode(profile);
+      return Row(
+        children: [
+          const Icon(Icons.public_rounded, size: 15, color: MapUi.dim),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              claim == null
+                  ? l.ember2246ExitUnproven
+                  : '${l.ember2246ExitUnproven} · '
+                        '${l.ember2246ServerClaimed} $claim',
+              style: Ember.caption,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 10,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FlagCircle(code: model.exitCode, size: 34),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  exit!.displayName.isEmpty ? model.exitCode : exit.displayName,
+                  style: Ember.body.copyWith(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  '${l.ember2246ExitProven} · ${exit.ip}',
+                  style: Ember.caption,
+                ),
+              ],
+            ),
+          ],
+        ),
+        if (model.hasSplit)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FlagCircle(code: model.serverCode, size: 18),
+              const SizedBox(width: 5),
+              Text(
+                '${l.ember2246ServerClaimed} ${model.serverCode}',
+                style: Ember.caption,
+              ),
+            ],
+          ),
+        if (model.hostingBadge != null)
+          EmberChip(label: model.hostingBadge!, compact: true),
+      ],
+    );
+  }
 }

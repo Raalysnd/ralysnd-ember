@@ -164,11 +164,11 @@ void main() {
     test('version pins moved to 2245', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 2.2.0+2245'),
+        contains('version: 2.2.0+2246'),
       );
       expect(
         File('lib/app_info.dart').readAsStringSync(),
-        contains("defaultValue: '2245'"),
+        contains("defaultValue: '2246'"),
       );
     });
   });

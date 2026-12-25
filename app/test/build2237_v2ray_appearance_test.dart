@@ -130,14 +130,19 @@ void main() {
       );
     });
 
-    test('protocol chips wrap; sub strip horizontal (2241)', () {
+    test('protocol chips horizontal; sub strip horizontal (2246)', () {
       // PIN UPDATED by build 2241: owner named the horizontal
       // subscription strip and approved that sample; 2237's
-      // Wrap for group chips deviated. Protocol chips wrap.
+      // Wrap for group chips deviated.
+      // PIN UPDATED by build 2246: owner screenshot — the
+      // protocol Wrap spread over ~5 rows; protocol chips
+      // are one horizontal scrolling row like the sub strip.
       final servers = src('lib/ui/ember/ember_servers.dart');
       final v2ray = servers.substring(servers.indexOf('class _V2rayServers'));
-      expect(v2ray.contains('scrollDirection: Axis.horizontal'), isTrue);
-      expect('Wrap('.allMatches(v2ray).length, greaterThanOrEqualTo(1));
+      expect(
+        'scrollDirection: Axis.horizontal'.allMatches(v2ray).length,
+        greaterThanOrEqualTo(2),
+      );
     });
 
     test('secondary text lifted, deeper map scrim on V2Ray page', () {

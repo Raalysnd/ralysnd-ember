@@ -2148,57 +2148,62 @@ class _V2rayServersState extends State<_V2rayServers> {
                       const SizedBox(height: 8),
                       // The protocol chips, slimmed to one compact row so
                       // the config rows get the panel's height.
-                      // Build 2237 (owner 2026-12-24): chips
-                      // wrap instead of scrolling sideways —
-                      // the horizontal strip clipped the
-                      // right-hand chips with no affordance,
-                      // so labels read as cut off. Same chips,
-                      // same design; every label fully visible.
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          EmberChip(
-                            label: l.filterAll,
-                            selected: _filter == null,
-                            compact: true,
-                            onTap: () => setState(() => _filter = null),
-                          ),
-                          for (final proto in Protocol.values) ...[
+                      // Build 2246 (owner screenshot 2026-12-25):
+                      // the Wrap spread the protocol chips over
+                      // ~5 rows; they are ONE horizontal scrolling
+                      // row now, exactly like the subscription
+                      // chip strip above. Same chips, same
+                      // selection, same compact style; the strip
+                      // scrolls sideways instead of eating the
+                      // panel's height.
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            EmberChip(
+                              label: l.filterAll,
+                              selected: _filter == null,
+                              compact: true,
+                              onTap: () => setState(() => _filter = null),
+                            ),
+                            for (final proto in Protocol.values) ...[
+                              const SizedBox(width: 6),
+                              EmberChip(
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (proto.label),
+                                ),
+                                selected: _filter == proto,
+                                compact: true,
+                                onTap: () => setState(() => _filter = proto),
+                              ),
+                            ],
+                            const SizedBox(width: 6),
+                            // Build 2095 (V2Ray journey audit,
+                            // batch 8): group-by-country as a
+                            // visible toggle — it used to hide
+                            // inside the Sort menu, where a
+                            // toggle does not belong.
                             EmberChip(
                               label: localizeEngineMessage(
                                 AppLocalizations.of(context),
-                                (proto.label),
+                                (AppLocalizations.of(context)
+                                    .emberServersByCountry),
                               ),
-                              selected: _filter == proto,
+                              selected: _groupByCountry,
                               compact: true,
-                              onTap: () => setState(() => _filter = proto),
+                              onTap: () => setState(() {
+                                _groupByCountry = !_groupByCountry;
+                                // Build 2165 (adversarial
+                                // review): same scope rule as
+                                // the Sort menu's toggle —
+                                // entering country mode
+                                // clears the group-chip scope.
+                                if (_groupByCountry) _groupSel = null;
+                              }),
                             ),
                           ],
-                          // Build 2095 (V2Ray journey audit,
-                          // batch 8): group-by-country as a
-                          // visible toggle — it used to hide
-                          // inside the Sort menu, where a
-                          // toggle does not belong.
-                          EmberChip(
-                            label: localizeEngineMessage(
-                              AppLocalizations.of(context),
-                              (AppLocalizations.of(context)
-                                  .emberServersByCountry),
-                            ),
-                            selected: _groupByCountry,
-                            compact: true,
-                            onTap: () => setState(() {
-                              _groupByCountry = !_groupByCountry;
-                              // Build 2165 (adversarial
-                              // review): same scope rule as
-                              // the Sort menu's toggle —
-                              // entering country mode
-                              // clears the group-chip scope.
-                              if (_groupByCountry) _groupSel = null;
-                            }),
-                          ),
-                        ],
+                        ),
                       ),
                       const SizedBox(height: 10),
                       if (xray.profiles.isEmpty)
