@@ -926,7 +926,7 @@ void main() {
         'Future<List<DpiLabResult>> runDpiLab(',
         'Future<List<DpiLabResult>> _runDpiLabGuarded(',
       );
-      expect(run, contains('if (!settings.dpiLabEnabled) return const [];'));
+      expect(run, contains('if (!settings.dpiLabEnabled &&'));
       expect(run, contains('if (_dpiLabRunning) return const [];'));
     });
 

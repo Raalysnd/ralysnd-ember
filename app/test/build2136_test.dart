@@ -150,8 +150,8 @@ void main() {
     });
     test('the freedom chain takes the same treatment (source pin)', () {
       final cb = _src('xray/config_builder.dart');
-      expect(cb, contains("'length': _fragmentLengthSpec(s)"));
-      expect(cb, contains("'interval': _fragmentDelaySpec(s)"));
+      expect(cb, contains("'length': _fragmentLengthSpec(s, profile)"));
+      expect(cb, contains("'interval': _fragmentDelaySpec(s, profile)"));
       final ui = _src('ui/ember/ember_settings.dart');
       // PIN UPDATED by build 2167 (WS4): the row label is
       // localized — ARB key

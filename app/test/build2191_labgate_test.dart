@@ -2577,7 +2577,7 @@ void main() {
       // engine removed (its android_core.dart import went
       // with it). 2209: 36 -> 37 — Qeli controller
       // imports it.
-      expect(_treeCount(dartTree, 'android_core.dart'), 37);
+      expect(_treeCount(dartTree, 'android_core.dart'), 38); // 2247: +1
       expect(_treeCount(dartTree, 'core_controller.dart'), 22);
       // The serialization flag: declaration + set +
       // clear in AndroidCore, the one shell read.
@@ -3419,7 +3419,7 @@ void main() {
       // breaks the literal count).
       expect(_treeCount(native, '"com.ralysnd.ember.DART_START"'), 1);
       expect(_treeCount(native, 'DART_START'), 4);
-      expect(_treeRegexCount(native, r'\bputExtra\s*\('), 107); // +5 Qeli start extras (2209); +4 Zurvan start extras +1 Zurvan claim displacement (2228)
+      expect(_treeRegexCount(native, r'\bputExtra\s*\('), 108); // 2247: +1 // +5 Qeli start extras (2209); +4 Zurvan start extras +1 Zurvan claim displacement (2228)
       // PendingIntent factories, every kind: a
       // notification start fired by
       // getForegroundService / a new getBroadcast

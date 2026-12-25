@@ -21816,6 +21816,9 @@ class XrayController extends ChangeNotifier {
       );
       final smartIranOn = (await _loadSmartIranPrefs()).enabled;
       if (!state.running || state.sinceMs != sample.sinceMs) return;
+      // LAN restamp before every rotateConfig site (2192 r6).
+      _sessionLanShare = settings.lanShareEnabled;
+      _sessionLanStamped = true;
       final rotated = await XrayPlatform.rotateConfig(
         buildTunnelConfig(
           p,
