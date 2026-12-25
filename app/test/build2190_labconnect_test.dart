@@ -1935,8 +1935,8 @@ void main() {
       expect(
         check,
         contains(
-          'config = buildTestConfig(shaped, settings, '
-          'serverHostPins: pins);',
+          'config = buildTestConfig( shaped, settings, '
+          'serverHostPins: pins, detourChain: detourChainOf(shaped), );',
         ),
       );
       expect(

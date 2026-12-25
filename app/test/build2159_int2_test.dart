@@ -183,7 +183,7 @@ void main() {
         editor,
         contains('decodeEffectiveConfig('),
       );
-      expect(editor, contains('buildTunnelConfig(saved,'));
+      expect(editor, contains('buildTunnelConfig(\n                      saved,'));
       expect(editor, contains('EffectiveJsonPage('));
     });
   });
