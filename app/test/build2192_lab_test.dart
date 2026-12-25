@@ -571,13 +571,15 @@ void main() {
       // PIN UPDATED 2234 (#10 hot-swap): 4 rotations,
       // 5 stamps (the extra stamp is the setOn connect
       // stamp pinned above).
+      // PIN UPDATED 2246 (#3 poisoned retirement): +1
+      // rotation with its own restamp.
       expect(
         'XrayPlatform.rotateConfig('.allMatches(controller).length,
-        4,
+        5,
       );
       expect(
         '_sessionLanStamped = true;'.allMatches(controller).length,
-        5,
+        6,
       );
       // PIN UPDATED 2192 (adversarial r6): _stopTunnel
       // clears the LAN stamp as its first statement,

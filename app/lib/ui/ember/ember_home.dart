@@ -3078,7 +3078,7 @@ class _ExitServerBadgeRow extends StatelessWidget {
                 Text(
                   exit!.displayName.isEmpty ? model.exitCode : exit.displayName,
                   style: Ember.body.copyWith(
-                    fontSize: 17,
+                    fontSize: Ember.fontHeadline,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
