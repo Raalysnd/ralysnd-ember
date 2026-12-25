@@ -1710,7 +1710,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pasteHint =>
-      'One or more share links (vless, vmess, trojan, ss, wireguard, hysteria2, tuic), a subscription link (https://…), or a whole subscription body.';
+      'One or more share links (vless, vmess, trojan, ss, wireguard, hysteria2, tuic), an ember:// link, a subscription link (https://…), a SIP008 or sing-box JSON document, or a whole subscription body.';
 
   @override
   String get perAppProxy => 'Per-app routing';
@@ -2334,7 +2334,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emberSettingsAFailedSubscriptionFetch =>
-      'A failed subscription fetch retries over the other transport and explains the failure in plain words';
+      'If a subscription download fails direct, it is retried once through the local proxy of the running tunnel (only when that proxy answers). The provider then sees your VPN exit address instead of your real one. Off by default.';
 
   @override
   String emberSettingsAFixedHttpProxy(String browserPort) {
@@ -15737,4 +15737,95 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get licensesZurvanSource => 'Source: Zurvan-Core/Zurvan';
+
+  @override
+  String get ember2245LinkSubTitle => 'Add this subscription?';
+
+  @override
+  String get ember2245LinkNodeTitle => 'Add this config?';
+
+  @override
+  String ember2245LinkSubBody(String name, String host) {
+    return 'Subscription $name from $host. Nothing has been downloaded yet — the configs are fetched only when you tap Add.';
+  }
+
+  @override
+  String ember2245LinkNodeBody(String name, String protocol, String endpoint) {
+    return '$name — $protocol at $endpoint. Nothing has been added yet.';
+  }
+
+  @override
+  String get ember2245LinkCleartext =>
+      'This subscription uses unencrypted http — anyone on the path can read and change it. You will be asked to confirm again before it is fetched.';
+
+  @override
+  String get ember2245LinkInsecure =>
+      'This config disables TLS certificate verification (allowInsecure) — anyone on the path could impersonate the server.';
+
+  @override
+  String get ember2245LinkAdd => 'Add';
+
+  @override
+  String get ember2245LinkInvalid =>
+      'That ember:// link could not be read — it needs ember://sub?url=… or ember://node?link=… with a valid target.';
+
+  @override
+  String get ember2245LinkCopy => 'Copy Ember link';
+
+  @override
+  String get ember2245DetourButton => 'Detour';
+
+  @override
+  String get ember2245DetourTitle => 'Add detour';
+
+  @override
+  String get ember2245DetourPick => 'Dial through';
+
+  @override
+  String get ember2245DetourReplace => 'Replace';
+
+  @override
+  String get ember2245DetourReplaceHint =>
+      'The picked config becomes the detour, replacing any chain the selected configs had.';
+
+  @override
+  String get ember2245DetourAddToAll => 'Add to all';
+
+  @override
+  String get ember2245DetourAddToAllHint =>
+      'The picked config is added at the start of each selected config\'s existing chain.';
+
+  @override
+  String get ember2245DetourPath => 'Resulting path';
+
+  @override
+  String get ember2245DetourApply => 'Apply detour';
+
+  @override
+  String get ember2245DetourRemove => 'Remove detour';
+
+  @override
+  String ember2245DetourApplied(String count) {
+    return 'Detour applied to $count config(s).';
+  }
+
+  @override
+  String ember2245DetourSkipped(String count) {
+    return '$count skipped — sidecar/UDP configs, cycles and shared chains cannot take this detour.';
+  }
+
+  @override
+  String get ember2245DetourNoneEligible =>
+      'No other config can carry a detour yet — the detour must be a TCP config the Xray core serves, outside the selection.';
+
+  @override
+  String get ember2245DetourYou => 'You';
+
+  @override
+  String get ember2245DetourExit => 'exit';
+
+  @override
+  String ember2245DetourMorePaths(String count) {
+    return '…and $count more selected config(s) with the same shape.';
+  }
 }

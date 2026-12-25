@@ -645,26 +645,72 @@ void _chainThroughUnderlay(
       (stream['sockopt'] as Map?)?.cast<String, dynamic>() ??
       <String, dynamic>{};
 
-  final stream = streamOf(proxy);
-  final existing = sockoptOf(stream)['dialerProxy'] as String?;
-  if (existing != null) {
+  // Build 2245 (feature 13): walk to the TAIL of the
+  // existing dialerProxy chain before appending — with a
+  // detour chain in place (proxy → frag → detour-1 →
+  // detour-2), appending the underlay at the first hop
+  // would overwrite detour-1's own dialerProxy and drop
+  // the rest of the chain. Single-hop chains (every
+  // pre-2245 config) behave exactly as before.
+  var tail = proxy;
+  final seenTags = <String>{};
+  while (true) {
+    final existing = sockoptOf(streamOf(tail))['dialerProxy'] as String?;
+    if (existing == null || !seenTags.add(existing)) break;
+    Map<String, dynamic>? next;
     for (final o in outbounds) {
       if (o['tag'] == existing) {
-        final os = streamOf(o);
-        os['sockopt'] = {...sockoptOf(os), 'dialerProxy': underlayTag};
-        o['streamSettings'] = os;
-        return;
+        next = o;
+        break;
       }
     }
+    if (next == null) break;
+    tail = next;
   }
-  stream['sockopt'] = {...sockoptOf(stream), 'dialerProxy': underlayTag};
-  proxy['streamSettings'] = stream;
+  final tailStream = streamOf(tail);
+  tailStream['sockopt'] = {
+    ...sockoptOf(tailStream),
+    'dialerProxy': underlayTag,
+  };
+  tail['streamSettings'] = tailStream;
 }
 
 void _chainThroughPsiphon(
   Map<String, dynamic> proxy,
   List<Map<String, dynamic>> outbounds,
 ) => _chainThroughUnderlay(proxy, outbounds, psiphonUnderlayTag);
+
+/// Build 2245 (feature 13): the detour outbounds for
+/// [chain] (dial order: chain[0] is the profile's detour,
+/// chain[1] its detour, …), tagged detour-1, detour-2, …
+/// and chained hop to hop. Returns the first hop's tag,
+/// or null when the chain is empty. A hop the core cannot
+/// serve throws — the caller resolved eligibility before
+/// dialing, and a silent shortened chain would route
+/// traffic somewhere the user did not choose.
+String? _addDetourOutbounds(
+  List<Profile> chain,
+  XraySettings s,
+  List<Map<String, dynamic>> extraOutbounds,
+) {
+  if (chain.isEmpty) return null;
+  final hops = <Map<String, dynamic>>[];
+  for (var i = 0; i < chain.length; i++) {
+    final hop = buildOutbound(chain[i], s);
+    if (hop == null) {
+      throw StateError(
+        'detour hop not supported by the core: ${chain[i].protocol}',
+      );
+    }
+    hop['tag'] = 'detour-${i + 1}';
+    hops.add(hop);
+  }
+  for (var i = 0; i + 1 < hops.length; i++) {
+    _chainThroughUnderlay(hops[i], hops, 'detour-${i + 2}');
+  }
+  extraOutbounds.addAll(hops);
+  return 'detour-1';
+}
 
 /// The core's quicParams for a stored Hysteria2 congestion
 /// choice (build 2036, queue 2d) plus its client bandwidth
@@ -2536,6 +2582,13 @@ String buildTunnelConfig(
   // the injection's own fallback; no such files ship yet).
   bool smartIranEnabled = false,
   bool smartIranGeoFiles = false,
+  // Build 2245 (feature 13): the profile's resolved detour
+  // chain in dial order (detour.dart resolveDetourChain).
+  // Empty = no detour, byte-identical config. The caller
+  // refuses a broken/ineligible chain before dialing; a
+  // sidecar hop here is ignored like the underlays are
+  // (the loopback hop must never be chained).
+  List<Profile> detourChain = const [],
 }) {
   // Build 2127 (H1): the Zapret desync chain, keyed on
   // the profile copy's runtime marker (see
@@ -2668,6 +2721,17 @@ String buildTunnelConfig(
       ),
   ];
   if (echDialer == echOutboundTag) extraOutbounds.add(_echOutbound());
+  // Build 2245 (feature 13): the detour chain rides
+  // between the fragment hop and any underlay — the
+  // tail-walking _chainThroughUnderlay appends each
+  // underlay after the last detour hop, so the dial order
+  // stays device → underlay → detour hops → server.
+  if (!sidecarHop && detourChain.isNotEmpty) {
+    final firstHop = _addDetourOutbounds(detourChain, s, extraOutbounds);
+    if (firstHop != null) {
+      _chainThroughUnderlay(outbound, extraOutbounds, firstHop);
+    }
+  }
   if (psiphonChain) {
     _chainThroughPsiphon(outbound, extraOutbounds);
     extraOutbounds.add(_psiphonUnderlayOutbound());
@@ -2880,6 +2944,9 @@ String buildTestConfig(
   XraySettings s, {
   int sidecarSocksPort = 0,
   Map<String, List<String>> serverHostPins = const {},
+  // Build 2245 (feature 13): the detour chain, so a delay
+  // test measures the chained path the connect will dial.
+  List<Profile> detourChain = const [],
   // Build 2162 (item 2): the STUN variant only — the SOCKS
   // inbound must accept UDP associations or no STUN binding
   // request can ride it. Default false keeps every existing
@@ -2923,6 +2990,15 @@ String buildTestConfig(
   ];
   if (p.zapretStrategy.isNotEmpty && sidecarSocksPort == 0) {
     _chainThroughUnderlay(outbound, zapretTestOutbounds, zapretUnderlayTag);
+  }
+  // Build 2245 (feature 13): detour hops in the test
+  // config too — appended after the zapret hop by the
+  // tail-walking chain helper.
+  if (sidecarSocksPort == 0 && detourChain.isNotEmpty) {
+    final firstHop = _addDetourOutbounds(detourChain, s, zapretTestOutbounds);
+    if (firstHop != null) {
+      _chainThroughUnderlay(outbound, zapretTestOutbounds, firstHop);
+    }
   }
   return compactJson({
     'log': {'access': 'none', 'loglevel': 'none'},

@@ -243,6 +243,9 @@ void main() {
       String? seenDirective;
       final t = b3.viaTunnelSubTransport(
         tunnelSocksPort: () => 10808,
+        // Build 2245: retry only when the local proxy
+        // answers; fake the greeting for this directive test.
+        proxyProbe: (port, user, pass) async => true,
         fetcher:
             (
               String url, {

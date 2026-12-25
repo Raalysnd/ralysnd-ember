@@ -4643,6 +4643,10 @@ void main() {
       // (a new action reaching it from outside)
       // broke no pin. Every component's filters —
       // actions, categories, data — exact whole.
+      // PIN UPDATED by build 2245: the owner-picked
+      // ember:// subscription/node deep link adds the
+      // ember scheme to the existing VIEW filter; the
+      // preview gates any add/download behind Add.
       final main = _src('android/app/src/main/AndroidManifest.xml')
           .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
       // Round 8: every filter extracted above —
@@ -4696,7 +4700,7 @@ void main() {
       }
 
       expect(components('activity'), [
-        r'activity|.MainActivity|true||<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <data android:scheme="content" android:pathPattern=".*\\.ovpn" /> <data android:scheme="content" android:pathPattern=".*\\.OVPN" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.ovpn" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.OVPN" /> <data android:scheme="file" android:pathPattern=".*\\.ovpn" /> <data android:scheme="file" android:pathPattern=".*\\.OVPN" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.ovpn" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.OVPN" />;|<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <data android:scheme="content" android:pathPattern=".*\\.conf" /> <data android:scheme="content" android:pathPattern=".*\\.CONF" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.conf" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.CONF" /> <data android:scheme="file" android:pathPattern=".*\\.conf" /> <data android:scheme="file" android:pathPattern=".*\\.CONF" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.conf" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.CONF" />;|<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <category android:name="android.intent.category.BROWSABLE" /> <data android:scheme="vless" /> <data android:scheme="vmess" /> <data android:scheme="trojan" /> <data android:scheme="ss" /> <data android:scheme="wireguard" /> <data android:scheme="wg" /> <data android:scheme="ovpn" /> <data android:scheme="openvpn" /> <data android:scheme="qeli" />;|<action android:name="android.intent.action.SEND" /> <category android:name="android.intent.category.DEFAULT" /> <data android:mimeType="application/x-openvpn-profile" /> <data android:mimeType="application/octet-stream" /> <data android:mimeType="text/plain" />',
+        r'activity|.MainActivity|true||<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <data android:scheme="content" android:pathPattern=".*\\.ovpn" /> <data android:scheme="content" android:pathPattern=".*\\.OVPN" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.ovpn" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.OVPN" /> <data android:scheme="file" android:pathPattern=".*\\.ovpn" /> <data android:scheme="file" android:pathPattern=".*\\.OVPN" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.ovpn" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.OVPN" />;|<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <data android:scheme="content" android:pathPattern=".*\\.conf" /> <data android:scheme="content" android:pathPattern=".*\\.CONF" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.conf" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.CONF" /> <data android:scheme="file" android:pathPattern=".*\\.conf" /> <data android:scheme="file" android:pathPattern=".*\\.CONF" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.conf" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.CONF" />;|<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <category android:name="android.intent.category.BROWSABLE" /> <data android:scheme="vless" /> <data android:scheme="vmess" /> <data android:scheme="trojan" /> <data android:scheme="ss" /> <data android:scheme="wireguard" /> <data android:scheme="wg" /> <data android:scheme="ovpn" /> <data android:scheme="openvpn" /> <data android:scheme="qeli" /> <data android:scheme="ember" />;|<action android:name="android.intent.action.SEND" /> <category android:name="android.intent.category.DEFAULT" /> <data android:mimeType="application/x-openvpn-profile" /> <data android:mimeType="application/octet-stream" /> <data android:mimeType="text/plain" />',
       ]);
       expect(components('service'), [
         'service|.BridgeVpnService|false||'
@@ -7919,7 +7923,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2244',
+        'top/version: 2.2.0+2245',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

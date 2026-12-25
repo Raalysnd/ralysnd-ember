@@ -1295,6 +1295,18 @@ class Profile {
 
   String subscriptionId;
 
+  /// Build 2245 (feature 13, Add detour): the profile this
+  /// one dials THROUGH (sing-box `detour` semantics — the
+  /// session's traffic goes device → detour server → this
+  /// server → internet), by profile id. '' = direct dial,
+  /// exactly as before. The detour's own detour chains the
+  /// same way. Applied on the Xray-core path
+  /// (config_builder dialerProxy); a sidecar-served profile
+  /// carrying one refuses to connect in plain words rather
+  /// than silently dialing without it. Local-only: share
+  /// links never carry it (the id means nothing elsewhere).
+  String detourProfileId;
+
   /// The last real delay test result (milliseconds), -1 unknown.
   int delayMs;
 
@@ -1508,6 +1520,7 @@ class Profile {
     this.afMixedSni = false,
     this.afTcpNoise = false,
     this.subscriptionId = '',
+    this.detourProfileId = '',
     this.delayMs = -1,
     this.warmDelayMs = -1,
     this.delayFailed = false,
@@ -1653,6 +1666,7 @@ class Profile {
     'afMixedSni': afMixedSni,
     'afTcpNoise': afTcpNoise,
     'subscriptionId': subscriptionId,
+    'detourProfileId': detourProfileId,
     'delayMs': delayMs,
     'warmDelayMs': warmDelayMs,
     'delayFailed': delayFailed,
@@ -1829,6 +1843,7 @@ class Profile {
       afMixedSni: _storedBool(j, 'afMixedSni', false),
       afTcpNoise: _storedBool(j, 'afTcpNoise', false),
       subscriptionId: _storedStr(j, 'subscriptionId', ''),
+      detourProfileId: _storedStr(j, 'detourProfileId', ''),
       delayMs: _storedInt(j, 'delayMs', -1),
       warmDelayMs: _storedInt(j, 'warmDelayMs', -1),
       delayFailed: _storedBool(j, 'delayFailed', false),

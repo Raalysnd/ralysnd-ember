@@ -1702,7 +1702,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get pasteHint =>
-      'یک یا چند لینک کانفیگ (vless، vmess، trojan، ss، wireguard، hysteria2، tuic)، یک لینک اشتراک (https://…)، یا متن کامل یک اشتراک.';
+      'یک یا چند لینک کانفیگ (vless، vmess، trojan، ss، wireguard، hysteria2، tuic)، یک لینک ember://، یک لینک اشتراک (https://…)، سند JSON از نوع SIP008 یا sing-box، یا متن کامل یک اشتراک.';
 
   @override
   String get perAppProxy => 'مسیریابی به‌ازای هر برنامه';
@@ -2325,7 +2325,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberSettingsAFailedSubscriptionFetch =>
-      'واکشی ناموفق اشتراک روی انتقال دیگر دوباره تلاش می‌کند و شکست را به زبان ساده توضیح می‌دهد';
+      'اگر دانلود اشتراک مستقیم ناموفق باشد، یک بار از راه پروکسی محلی تونل در حال اجرا دوباره تلاش می‌شود (فقط وقتی آن پروکسی پاسخ دهد). در این حالت ارائه‌دهنده به‌جای آی‌پی واقعی شما، آی‌پی خروجی VPN را می‌بیند. پیش‌فرض خاموش است.';
 
   @override
   String emberSettingsAFixedHttpProxy(String browserPort) {
@@ -6236,7 +6236,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberWireguardPagesThatFileIsToo =>
-      'آن فایل برای واردات خیلی بزرگ است (حداکثر 256 KB)';
+      'آن فایل برای واردات خیلی بزرگ است (حداکثر 4 MB)';
 
   @override
   String get emberWireguardPagesThatTextIsNot =>
@@ -15699,4 +15699,95 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get licensesZurvanSource => 'سورس: Zurvan-Core/Zurvan';
+
+  @override
+  String get ember2245LinkSubTitle => 'این اشتراک اضافه شود؟';
+
+  @override
+  String get ember2245LinkNodeTitle => 'این کانفیگ اضافه شود؟';
+
+  @override
+  String ember2245LinkSubBody(String name, String host) {
+    return 'اشتراک $name از $host. هنوز چیزی دانلود نشده است — کانفیگ‌ها فقط وقتی «افزودن» را بزنید گرفته می‌شوند.';
+  }
+
+  @override
+  String ember2245LinkNodeBody(String name, String protocol, String endpoint) {
+    return '$name — $protocol در $endpoint. هنوز چیزی اضافه نشده است.';
+  }
+
+  @override
+  String get ember2245LinkCleartext =>
+      'این اشتراک از http رمزنگاری‌نشده استفاده می‌کند — هرکسی در مسیر می‌تواند آن را بخواند و تغییر دهد. پیش از گرفتن آن دوباره از شما تأیید خواسته می‌شود.';
+
+  @override
+  String get ember2245LinkInsecure =>
+      'این کانفیگ بررسی گواهی TLS را خاموش می‌کند (allowInsecure) — هرکسی در مسیر می‌تواند خودش را جای سرور جا بزند.';
+
+  @override
+  String get ember2245LinkAdd => 'افزودن';
+
+  @override
+  String get ember2245LinkInvalid =>
+      'این لینک ember:// خوانده نشد — باید به شکل ember://sub?url=… یا ember://node?link=… با مقصد معتبر باشد.';
+
+  @override
+  String get ember2245LinkCopy => 'کپی لینک Ember';
+
+  @override
+  String get ember2245DetourButton => 'دیتور';
+
+  @override
+  String get ember2245DetourTitle => 'افزودن دیتور';
+
+  @override
+  String get ember2245DetourPick => 'عبور از';
+
+  @override
+  String get ember2245DetourReplace => 'جایگزینی';
+
+  @override
+  String get ember2245DetourReplaceHint =>
+      'کانفیگ انتخاب‌شده دیتور می‌شود و زنجیرهٔ قبلی کانفیگ‌های انتخاب‌شده را جایگزین می‌کند.';
+
+  @override
+  String get ember2245DetourAddToAll => 'افزودن به همه';
+
+  @override
+  String get ember2245DetourAddToAllHint =>
+      'کانفیگ انتخاب‌شده به ابتدای زنجیرهٔ فعلی هر کانفیگ انتخاب‌شده اضافه می‌شود.';
+
+  @override
+  String get ember2245DetourPath => 'مسیر نهایی';
+
+  @override
+  String get ember2245DetourApply => 'اعمال دیتور';
+
+  @override
+  String get ember2245DetourRemove => 'حذف دیتور';
+
+  @override
+  String ember2245DetourApplied(String count) {
+    return 'دیتور روی $count کانفیگ اعمال شد.';
+  }
+
+  @override
+  String ember2245DetourSkipped(String count) {
+    return '$count مورد رد شد — کانفیگ‌های سایدکار/UDP، چرخه‌ها و زنجیره‌های مشترک این دیتور را نمی‌گیرند.';
+  }
+
+  @override
+  String get ember2245DetourNoneEligible =>
+      'هنوز کانفیگ دیگری نمی‌تواند دیتور باشد — دیتور باید کانفیگ TCP باشد که هستهٔ Xray سرویس می‌دهد و بیرون از انتخاب باشد.';
+
+  @override
+  String get ember2245DetourYou => 'شما';
+
+  @override
+  String get ember2245DetourExit => 'خروجی';
+
+  @override
+  String ember2245DetourMorePaths(String count) {
+    return '…و $count کانفیگ انتخاب‌شدهٔ دیگر با همین شکل.';
+  }
 }

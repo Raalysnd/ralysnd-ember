@@ -4289,6 +4289,12 @@ class MainActivity : FlutterActivity() {
         val scheme = data.scheme?.lowercase() ?: return null
         if (scheme !in setOf(
                 "vless", "vmess", "trojan", "ss", "wireguard", "wg",
+                // Build 2245 (feature 6): ember:// deep
+                // links. ovpn/openvpn/qeli join too — the
+                // manifest has declared them since
+                // 2157/2209 but this allowlist dropped
+                // them, so those links never reached Dart.
+                "ember", "ovpn", "openvpn", "qeli",
             )
         ) {
             return null

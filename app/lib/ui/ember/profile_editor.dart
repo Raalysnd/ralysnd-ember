@@ -1072,7 +1072,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         // wedged native side) reads as unavailable, never
         // as a save that hangs forever on the spinner.
         rejection = await XrayPlatform.validateConfig(
-          buildTestConfig(_p, widget.xray.settings),
+          buildTestConfig(
+            _p,
+            widget.xray.settings,
+            detourChain: widget.xray.detourChainOf(_p),
+          ),
         ).timeout(const Duration(seconds: 10), onTimeout: () => null);
         // Build 2095 fix (full-suite catch): validateConfig
         // reports a missing validator as an 'unavailable'
@@ -1485,7 +1489,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         var dnsServers = const <String>[];
         try {
           dnsServers = dnsServersOfConfigJson(
-            buildTunnelConfig(saved, widget.xray.settings),
+            buildTunnelConfig(
+              saved,
+              widget.xray.settings,
+              detourChain: widget.xray.detourChainOf(saved),
+            ),
           );
         } catch (_) {
           dnsServers = const <String>[];
@@ -1501,7 +1509,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
             : () {
                 try {
                   return decodeEffectiveConfig(
-                    buildTunnelConfig(saved, widget.xray.settings),
+                    buildTunnelConfig(
+                      saved,
+                      widget.xray.settings,
+                      detourChain: widget.xray.detourChainOf(saved),
+                    ),
                   );
                 } catch (_) {
                   return null;

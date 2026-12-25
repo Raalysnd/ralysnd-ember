@@ -291,6 +291,10 @@ void main() {
     test('a fresher sync value written mid-fetch is not clobbered', () async {
       final t = b3.viaTunnelSubTransport(
         tunnelSocksPort: () => 10808,
+        // Build 2245: the retry runs only when the local
+        // proxy answers its greeting; this L-4 test is about
+        // directive restore, so the probe is faked open.
+        proxyProbe: (port, user, pass) async => true,
         fetcher: fakeFetcher(() {
           // The session sync lands while the fetch runs:
           // a new session's port is the fresher truth.
@@ -305,6 +309,7 @@ void main() {
       String? seen;
       final t = b3.viaTunnelSubTransport(
         tunnelSocksPort: () => 10808,
+        proxyProbe: (port, user, pass) async => true,
         fetcher: fakeFetcher(() {
           seen = subFetchProxyDirective;
         }),

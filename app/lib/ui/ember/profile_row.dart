@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../net/tcp_ping.dart';
+import '../../xray/ember_link.dart';
 import '../../xray/shared_link.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
@@ -292,6 +293,12 @@ class DenseProfileRow extends StatelessWidget {
               PopupMenuItem(value: 'resetStats', child: Text(l.resetStats)),
               PopupMenuItem(value: 'qr', child: Text(l.shareQr)),
               PopupMenuItem(value: 'copy', child: Text(l.copyLink)),
+              // Build 2245 (feature 6): the ember:// node
+              // link — the receiver previews before adding.
+              PopupMenuItem(
+                value: 'copyEmber',
+                child: Text(l.ember2245LinkCopy),
+              ),
               PopupMenuItem(
                 value: 'protected',
                 child: Text(
@@ -718,6 +725,14 @@ Future<void> actOnProfile(
     case 'copy':
       // Build 2095 (audit 5-4): secret copies self-clear.
       await copySensitive(profileLinkOf(profile));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l.linkCopied)));
+      }
+    case 'copyEmber':
+      await copySensitive(
+        emberNodeLink(profileLinkOf(profile), name: profile.displayName),
+      );
       if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l.linkCopied)));

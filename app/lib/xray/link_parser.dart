@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'clash_import.dart';
+import 'json_import_2245.dart';
 import 'tls_cert_pin.dart';
 import 'vless_encryption.dart';
 import 'profile_validation.dart';
@@ -338,6 +339,19 @@ List<Profile> parseSubscription(String body, {bool skipClash = false}) {
   // The subscription may be a JSON config array, a raw link list, or
   // either of those base64-encoded.
   for (final variant in [body, if (b64decode(body) != null) b64decode(body)!]) {
+    // Build 2245 (feature 8): SIP008 + sing-box JSON —
+    // beside the Xray-JSON route below. A document of
+    // either shape with no readable node falls through
+    // (empty result), exactly like a Clash document that
+    // yields nothing.
+    final asJson2245 = parseSip008OrSingBox(variant, newProfileId);
+    if (asJson2245 != null && asJson2245.profiles.isNotEmpty) {
+      final out = asJson2245.profiles.map(sanitizeImportedProfile).toList();
+      for (var i = 0; i < out.length; i++) {
+        out[i].name = _fallbackName(out[i], i);
+      }
+      return out;
+    }
     final asConfig = _parseConfigJson(variant);
     if (asConfig != null) {
       // Build 2103 (diagnosis N1; ordering per verification

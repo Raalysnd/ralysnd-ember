@@ -1015,7 +1015,7 @@
   "noUsageInfo": "No usage reported by this subscription",
   "nothingImported": "Nothing could be imported",
   "optimalChip": "Optimal",
-  "pasteHint": "One or more share links (vless, vmess, trojan, ss, wireguard, hysteria2, tuic), a subscription link (https://…), or a whole subscription body.",
+  "pasteHint": "One or more share links (vless, vmess, trojan, ss, wireguard, hysteria2, tuic), an ember:// link, a subscription link (https://…), a SIP008 or sing-box JSON document, or a whole subscription body.",
   "perAppProxy": "Per-app routing",
   "pingLabel": "Ping",
   "manualConfigsGroup": "Manual configs",
@@ -1396,7 +1396,7 @@
   "emberSettingsAConfigThatFails": "A config that fails 3 times on this network is badged and skipped by automatic picks until restored",
   "emberSettingsAConnectStartsFrom": "A connect starts from the fastest tested member of the config's group instead of the tapped one; failover still walks the group if it fails. Off: the tapped config starts, as before.",
   "emberSettingsADifferentBrowserFingerprint": "A different browser fingerprint (Chrome, Firefox, Safari, iOS) on each new connection, for configs that do not set their own",
-  "emberSettingsAFailedSubscriptionFetch": "A failed subscription fetch retries over the other transport and explains the failure in plain words",
+  "emberSettingsAFailedSubscriptionFetch": "If a subscription download fails direct, it is retried once through the local proxy of the running tunnel (only when that proxy answers). The provider then sees your VPN exit address instead of your real one. Off by default.",
   "emberSettingsAFixedHttpProxy": "A fixed HTTP proxy on 127.0.0.1:{browserPort} while connected. Point your browser at it yourself — nothing is configured for you.",
   "@emberSettingsAFixedHttpProxy": {
     "placeholders": {
@@ -10726,5 +10726,74 @@
   "licensesZurvanTitle": "Zurvan core (ZethRise / Zurvan-Core)",
   "licensesZurvanLicense": "GNU AGPL-3.0",
   "licensesZurvanBody": "The optional Zurvan engine is the Rust proxy core by ZethRise (Zurvan-Core/Zurvan), built from source at a pinned commit and driven over its C ABI. It dials existing profiles only while its Settings switch is on (off by default).",
-  "licensesZurvanSource": "Source: Zurvan-Core/Zurvan"
+  "licensesZurvanSource": "Source: Zurvan-Core/Zurvan",
+  "ember2245LinkSubTitle": "Add this subscription?",
+  "ember2245LinkNodeTitle": "Add this config?",
+  "ember2245LinkSubBody": "Subscription {name} from {host}. Nothing has been downloaded yet — the configs are fetched only when you tap Add.",
+  "@ember2245LinkSubBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2245LinkNodeBody": "{name} — {protocol} at {endpoint}. Nothing has been added yet.",
+  "@ember2245LinkNodeBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "protocol": {
+        "type": "String"
+      },
+      "endpoint": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2245LinkCleartext": "This subscription uses unencrypted http — anyone on the path can read and change it. You will be asked to confirm again before it is fetched.",
+  "ember2245LinkInsecure": "This config disables TLS certificate verification (allowInsecure) — anyone on the path could impersonate the server.",
+  "ember2245LinkAdd": "Add",
+  "ember2245LinkInvalid": "That ember:// link could not be read — it needs ember://sub?url=… or ember://node?link=… with a valid target.",
+  "ember2245LinkCopy": "Copy Ember link",
+  "ember2245DetourButton": "Detour",
+  "ember2245DetourTitle": "Add detour",
+  "ember2245DetourPick": "Dial through",
+  "ember2245DetourReplace": "Replace",
+  "ember2245DetourReplaceHint": "The picked config becomes the detour, replacing any chain the selected configs had.",
+  "ember2245DetourAddToAll": "Add to all",
+  "ember2245DetourAddToAllHint": "The picked config is added at the start of each selected config's existing chain.",
+  "ember2245DetourPath": "Resulting path",
+  "ember2245DetourApply": "Apply detour",
+  "ember2245DetourRemove": "Remove detour",
+  "ember2245DetourApplied": "Detour applied to {count} config(s).",
+  "@ember2245DetourApplied": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2245DetourSkipped": "{count} skipped — sidecar/UDP configs, cycles and shared chains cannot take this detour.",
+  "@ember2245DetourSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2245DetourNoneEligible": "No other config can carry a detour yet — the detour must be a TCP config the Xray core serves, outside the selection.",
+  "ember2245DetourYou": "You",
+  "ember2245DetourExit": "exit",
+  "ember2245DetourMorePaths": "…and {count} more selected config(s) with the same shape.",
+  "@ember2245DetourMorePaths": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  }
 }

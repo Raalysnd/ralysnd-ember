@@ -173,6 +173,11 @@
                      importer (qeli_link.dart), confirm-first,
                      never auto-connect. -->
                 <data android:scheme="qeli" />
+                <!-- Build 2245 (feature 6): ember://
+                     subscription/node deep links — the Dart
+                     side previews before anything is added
+                     or downloaded (ember_link.dart). -->
+                <data android:scheme="ember" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

@@ -13,6 +13,7 @@ import '../../core/core_controller.dart';
 import '../../core/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../xray/balancer_pool.dart';
+import '../../xray/ember_link.dart';
 import '../../xray/gateway_profile.dart';
 import '../../xray/sub_fetcher.dart';
 import '../../xray/sub_fetch.dart';
@@ -1135,6 +1136,12 @@ class _V2raySubsState extends State<_V2raySubs> {
     }
     // Build 2161 (per-group export): the group's configs as
     // share links on the self-clearing clipboard.
+    if (v == 'copyEmber') {
+      unawaited(copySensitive(emberSubscriptionLink(sub.url, name: sub.name)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).linkCopied)),
+      );
+    }
     if (v == 'export') {
       final text = xray.subscriptionExportText(sub);
       if (text.isEmpty) {
@@ -1819,6 +1826,13 @@ class _SubBandState extends State<_SubBand> {
                                 .emberAccountsCopySubscriptionUrl),
                           ),
                         ),
+                      ),
+                      // Build 2245 (feature 6): the ember://
+                      // subscription link — preview before
+                      // any download on the receiving side.
+                      PopupMenuItem(
+                        value: 'copyEmber',
+                        child: Text(l.ember2245LinkCopy),
                       ),
                       PopupMenuItem(
                         value: 'export',

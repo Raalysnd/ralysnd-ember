@@ -197,14 +197,19 @@ String emptyBodyMessage(SubBodyFormat format) => switch (format) {
   SubBodyFormat.html =>
     'The server returned a web page, not a subscription — '
         'the link may be expired or need a sign-in. Check the link.',
+  // Build 2245 (feature 8): Clash and sing-box bodies ARE
+  // read now (clash_import.dart / json_import_2245.dart) —
+  // reaching this message means the document held no node
+  // Ember can import, and the words say that instead of
+  // the pre-2245 format refusal.
   SubBodyFormat.clash =>
-    'The server returned a Clash config. Ember reads link '
-        'subscriptions — use the panel\u2019s subscription (/sub/) '
-        'link instead of the Clash one.',
+    'The server returned a Clash config, but it held no '
+        'configs Ember can read. Check the link, or use the '
+        'panel\u2019s subscription (/sub/) link.',
   SubBodyFormat.singBox =>
-    'The server returned a sing-box config. Ember reads link '
-        'subscriptions — use the panel\u2019s subscription (/sub/) '
-        'link instead of the sing-box one.',
+    'The server returned a sing-box config, but it held no '
+        'configs Ember can read. Check the link, or use the '
+        'panel\u2019s subscription (/sub/) link.',
   SubBodyFormat.jsonUnknown =>
     'The server returned JSON Ember cannot read as a '
         'subscription — use the panel\u2019s subscription (/sub/) link.',

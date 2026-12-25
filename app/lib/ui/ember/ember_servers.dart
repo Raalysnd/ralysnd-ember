@@ -16,6 +16,7 @@ import '../../xray/sub_fetch.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'cf_scanner_page.dart';
+import 'detour_sheet.dart';
 import 'ember_accounts.dart';
 import 'ember_dialogs.dart';
 import 'ember_format.dart';
@@ -2340,6 +2341,27 @@ class _V2rayServersState extends State<_V2rayServers> {
                               ),
                             ),
                           ],
+                        ),
+                        // Build 2245 (feature 13): bulk
+                        // Add-detour for the selection.
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed: _multiBusy
+                                ? null
+                                : () => unawaited(
+                                    showBulkDetourSheet(
+                                      context,
+                                      xray,
+                                      _multiProfiles,
+                                    ),
+                                  ),
+                            icon: const Icon(Icons.alt_route_rounded, size: 16),
+                            label: Text(
+                              AppLocalizations.of(context)
+                                  .ember2245DetourButton,
+                            ),
+                          ),
                         ),
                         if (xray.scanRunning) ...[
                           const SizedBox(height: 4),

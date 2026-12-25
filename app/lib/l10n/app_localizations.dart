@@ -3096,7 +3096,7 @@ abstract class AppLocalizations {
   /// No description provided for @pasteHint.
   ///
   /// In en, this message translates to:
-  /// **'One or more share links (vless, vmess, trojan, ss, wireguard, hysteria2, tuic), a subscription link (https://…), or a whole subscription body.'**
+  /// **'One or more share links (vless, vmess, trojan, ss, wireguard, hysteria2, tuic), an ember:// link, a subscription link (https://…), a SIP008 or sing-box JSON document, or a whole subscription body.'**
   String get pasteHint;
 
   /// No description provided for @perAppProxy.
@@ -4150,7 +4150,7 @@ abstract class AppLocalizations {
   /// No description provided for @emberSettingsAFailedSubscriptionFetch.
   ///
   /// In en, this message translates to:
-  /// **'A failed subscription fetch retries over the other transport and explains the failure in plain words'**
+  /// **'If a subscription download fails direct, it is retried once through the local proxy of the running tunnel (only when that proxy answers). The provider then sees your VPN exit address instead of your real one. Off by default.'**
   String get emberSettingsAFailedSubscriptionFetch;
 
   /// No description provided for @emberSettingsAFixedHttpProxy.
@@ -25578,6 +25578,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Source: Zurvan-Core/Zurvan'**
   String get licensesZurvanSource;
+
+  /// No description provided for @ember2245LinkSubTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add this subscription?'**
+  String get ember2245LinkSubTitle;
+
+  /// No description provided for @ember2245LinkNodeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add this config?'**
+  String get ember2245LinkNodeTitle;
+
+  /// No description provided for @ember2245LinkSubBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription {name} from {host}. Nothing has been downloaded yet — the configs are fetched only when you tap Add.'**
+  String ember2245LinkSubBody(String name, String host);
+
+  /// No description provided for @ember2245LinkNodeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} — {protocol} at {endpoint}. Nothing has been added yet.'**
+  String ember2245LinkNodeBody(String name, String protocol, String endpoint);
+
+  /// No description provided for @ember2245LinkCleartext.
+  ///
+  /// In en, this message translates to:
+  /// **'This subscription uses unencrypted http — anyone on the path can read and change it. You will be asked to confirm again before it is fetched.'**
+  String get ember2245LinkCleartext;
+
+  /// No description provided for @ember2245LinkInsecure.
+  ///
+  /// In en, this message translates to:
+  /// **'This config disables TLS certificate verification (allowInsecure) — anyone on the path could impersonate the server.'**
+  String get ember2245LinkInsecure;
+
+  /// No description provided for @ember2245LinkAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get ember2245LinkAdd;
+
+  /// No description provided for @ember2245LinkInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That ember:// link could not be read — it needs ember://sub?url=… or ember://node?link=… with a valid target.'**
+  String get ember2245LinkInvalid;
+
+  /// No description provided for @ember2245LinkCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Ember link'**
+  String get ember2245LinkCopy;
+
+  /// No description provided for @ember2245DetourButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Detour'**
+  String get ember2245DetourButton;
+
+  /// No description provided for @ember2245DetourTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add detour'**
+  String get ember2245DetourTitle;
+
+  /// No description provided for @ember2245DetourPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Dial through'**
+  String get ember2245DetourPick;
+
+  /// No description provided for @ember2245DetourReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get ember2245DetourReplace;
+
+  /// No description provided for @ember2245DetourReplaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The picked config becomes the detour, replacing any chain the selected configs had.'**
+  String get ember2245DetourReplaceHint;
+
+  /// No description provided for @ember2245DetourAddToAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to all'**
+  String get ember2245DetourAddToAll;
+
+  /// No description provided for @ember2245DetourAddToAllHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The picked config is added at the start of each selected config\'s existing chain.'**
+  String get ember2245DetourAddToAllHint;
+
+  /// No description provided for @ember2245DetourPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Resulting path'**
+  String get ember2245DetourPath;
+
+  /// No description provided for @ember2245DetourApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply detour'**
+  String get ember2245DetourApply;
+
+  /// No description provided for @ember2245DetourRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove detour'**
+  String get ember2245DetourRemove;
+
+  /// No description provided for @ember2245DetourApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Detour applied to {count} config(s).'**
+  String ember2245DetourApplied(String count);
+
+  /// No description provided for @ember2245DetourSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} skipped — sidecar/UDP configs, cycles and shared chains cannot take this detour.'**
+  String ember2245DetourSkipped(String count);
+
+  /// No description provided for @ember2245DetourNoneEligible.
+  ///
+  /// In en, this message translates to:
+  /// **'No other config can carry a detour yet — the detour must be a TCP config the Xray core serves, outside the selection.'**
+  String get ember2245DetourNoneEligible;
+
+  /// No description provided for @ember2245DetourYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get ember2245DetourYou;
+
+  /// No description provided for @ember2245DetourExit.
+  ///
+  /// In en, this message translates to:
+  /// **'exit'**
+  String get ember2245DetourExit;
+
+  /// No description provided for @ember2245DetourMorePaths.
+  ///
+  /// In en, this message translates to:
+  /// **'…and {count} more selected config(s) with the same shape.'**
+  String ember2245DetourMorePaths(String count);
 }
 
 class _AppLocalizationsDelegate

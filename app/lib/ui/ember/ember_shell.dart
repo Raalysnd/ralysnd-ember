@@ -31,6 +31,7 @@ import '../../zurvan/zurvan_controller.dart';
 import '../../urnetwork/ur_engine_controller.dart';
 import '../../warp_country/warp_country.dart';
 import '../../xray/bridge_platform.dart';
+import '../../xray/ember_link.dart';
 import '../../xray/link_parser.dart';
 import '../../xray/fallback_groups.dart';
 import '../../xray/wg_conf.dart';
@@ -4275,6 +4276,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // allowInsecure count riding the same dialog. Never
     // auto-connects (the import paths only add).
     if (!mounted) return;
+    // Build 2245 (feature 6): an ember:// sub/node link
+    // goes straight to its preview — the preview IS the
+    // confirm (nothing added/downloaded before Add), so
+    // the generic confirm below would ask twice.
+    if (isEmberLinkLine(link)) {
+      await importScannedCode(context, _xray, link);
+      return;
+    }
     final uri = Uri.tryParse(link.trim());
     final detailed = parseLinksDetailed(link);
     final l = AppLocalizations.of(context);

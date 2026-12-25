@@ -23,6 +23,7 @@ import '../net/tcp_ping.dart';
 import '../psiphon/psiphon_platform.dart';
 import 'config_builder.dart';
 import 'tls_cert_pin.dart';
+import 'detour.dart';
 import 'diagnostics.dart';
 import 'effective_json.dart';
 import 'problem_report.dart';
@@ -8284,6 +8285,11 @@ class XrayController extends ChangeNotifier {
                 : null,
             directFetcher: subscriptionFetcher,
             tunnelFetcher: subscriptionFetcher,
+            // Build 2245 (feature 11): under the strict
+            // fetch policy the direct leg is not offered —
+            // the retry-through-proxy is the only leg, and
+            // no download leaves direct in silence.
+            directAllowed: !settings.strictFetchPolicy,
           ),
           certPin: sub.certPin,
           hwid: sub.hwid,
@@ -8297,6 +8303,11 @@ class XrayController extends ChangeNotifier {
             attempt.succeeded
                 ? 'Resilient download: the ${attempt.transport} '
                       'transport served ${sub.name.isEmpty ? (Uri.tryParse(sub.url)?.host ?? 'a subscription') : sub.name}.'
+                      // Build 2245 (feature 11): the provider
+                      // saw the VPN exit for a via-tunnel
+                      // download — journaled, and the Settings
+                      // toggle warns before it is enabled.
+                      '${attempt.transport == 'via-tunnel' ? ' The provider saw the VPN exit address for this download.' : ''}'
                 : 'Resilient download: the ${attempt.transport} '
                       'transport failed (${attempt.error is SubFetchException ? (attempt.error as SubFetchException).message : attempt.error}).',
             ok: attempt.succeeded,
@@ -8537,6 +8548,12 @@ class XrayController extends ChangeNotifier {
             if (old.localEditsProtected) old,
     ];
     final usedIds = <String>{};
+    // Build 2245 (feature 13): fetched detour ids (a
+    // sing-box body) name fetched profiles by their fresh
+    // ids; the carry below re-ids matched profiles to
+    // their old ids, so detour references remap through
+    // this table after the merge.
+    final fetchedIdRemap2245 = <String, String>{};
     for (final p in storeFetched) {
       p.subscriptionId = sub.id;
       Profile? old;
@@ -8648,7 +8665,14 @@ class XrayController extends ChangeNotifier {
         // stored profiles (WireGuard ones included) vanish
         // from under the selection, which then silently
         // jumped elsewhere.
+        fetchedIdRemap2245[p.id] = old.id;
         p.id = old.id;
+        // Build 2245 (feature 13): the user's detour is
+        // theirs, like the star — carried when the fetched
+        // copy brings none of its own.
+        if (p.detourProfileId.isEmpty) {
+          p.detourProfileId = old.detourProfileId;
+        }
         p.delayMs = old.delayMs;
         p.delayFailed = old.delayFailed;
         // Build 2095 (audit 4c-4): the TCP-ping results
@@ -8684,6 +8708,14 @@ class XrayController extends ChangeNotifier {
         }
       }
       profiles.add(p);
+    }
+    // Build 2245 (feature 13): remap fetched detour
+    // references to the carried ids.
+    if (fetchedIdRemap2245.isNotEmpty) {
+      for (final p in storeFetched) {
+        final remapped = fetchedIdRemap2245[p.detourProfileId];
+        if (remapped != null) p.detourProfileId = remapped;
+      }
     }
     // Build 2196 (#5): protected templates the provider
     // no longer lists survive the refresh untouched.
@@ -10131,6 +10163,64 @@ class XrayController extends ChangeNotifier {
     notifyListeners();
     // Build 2093: the starred set is the shortcut set.
     unawaited(syncLauncherShortcuts());
+  }
+
+  /// Build 2245 (feature 13): [p]'s resolved detour chain
+  /// in dial order (empty when it dials direct).
+  List<Profile> detourChainOf(Profile p) =>
+      resolveDetourChain(p, {for (final q in profiles) q.id: q}).chain;
+
+  /// Build 2245 (feature 13): why [p]'s detour cannot be
+  /// dialed, in plain words, or null when it can (or when
+  /// it has none). The connect and test paths refuse with
+  /// this instead of dialing without the detour.
+  String? detourRefusal(Profile p) {
+    if (p.detourProfileId.isEmpty) return null;
+    final resolved = resolveDetourChain(p, {for (final q in profiles) q.id: q});
+    if (resolved.broken) {
+      return 'The detour chain of ${p.name} is broken (a hop '
+          'was deleted or the chain loops) — clear or re-add '
+          'the detour from the config list.';
+    }
+    if (!detourEligible(p) || resolved.chain.any((h) => !detourEligible(h))) {
+      return 'A detour cannot carry ${p.name} — detours ride '
+          'the Xray core over TCP, and this config or a hop '
+          'is served by another engine. Clear the detour or '
+          'pick TCP configs the Xray core serves.';
+    }
+    return null;
+  }
+
+  /// Build 2245 (feature 13): the bulk Add-detour apply
+  /// (detour.dart) + persist. Returns the per-target
+  /// outcome for the sheet's report.
+  Future<BulkDetourResult> applyBulkDetour2245({
+    required List<String> targetIds,
+    required String detourId,
+    required BulkDetourMode mode,
+  }) async {
+    final result = applyBulkDetour(
+      profiles: profiles,
+      targetIds: targetIds,
+      detourId: detourId,
+      mode: mode,
+    );
+    if (result.applied.isNotEmpty) {
+      await _save();
+      notifyListeners();
+    }
+    return result;
+  }
+
+  /// Build 2245 (feature 13): clear the detour of the
+  /// selected profiles + persist.
+  Future<int> clearBulkDetour2245(List<String> targetIds) async {
+    final cleared = clearBulkDetour(profiles, targetIds);
+    if (cleared > 0) {
+      await _save();
+      notifyListeners();
+    }
+    return cleared;
   }
 
   Future<void> duplicateProfile(Profile p) async {
@@ -13922,6 +14012,7 @@ class XrayController extends ChangeNotifier {
           wgWstunnelPort: _sessionWgWstunnelPort,
           sidecarSocksPort: _sessionSidecarPort,
           wgPeerProfiles: _wgPeersFor(p),
+          detourChain: _sessionSidecarPort == 0 ? detourChainOf(p) : const [],
           // Build 2181 (F4): the rotation rebuilds the live
           // session with the guard it was dialed with.
           sniffGuardFragment: _sessionSniffGuardFor2181(p).tlsFragment,
@@ -13973,6 +14064,7 @@ class XrayController extends ChangeNotifier {
         wgWstunnelPort: _sessionWgWstunnelPort,
         sidecarSocksPort: _sessionSidecarPort,
         wgPeerProfiles: _wgPeersFor(p),
+        detourChain: _sessionSidecarPort == 0 ? detourChainOf(p) : const [],
         // Build 2181 (F4): the rotation rebuilds the live
         // session with the guard it was dialed with.
         sniffGuardFragment: _sessionSniffGuardFor2181(p).tlsFragment,
@@ -16675,6 +16767,7 @@ class XrayController extends ChangeNotifier {
         // keeps the saved switch — read fresh here, so a
         // toggle since the connect lands on the next switch.
         smartIranEnabled: (await _loadSmartIranPrefs()).enabled,
+        detourChain: detourChainOf(dialProfile),
       );
       // Build 2127 (H1): the Zapret proxy's flags are
       // per-candidate — a rotation whose dial needs a
@@ -17467,7 +17560,12 @@ class XrayController extends ChangeNotifier {
       if (_dpiLabCancelRequested) return null;
       final String config;
       try {
-        config = buildTestConfig(shaped, settings, serverHostPins: pins);
+        config = buildTestConfig(
+          shaped,
+          settings,
+          serverHostPins: pins,
+          detourChain: detourChainOf(shaped),
+        );
       } catch (_) {
         return const RealPathOutcome.fail('config');
       }
@@ -19476,6 +19574,10 @@ class XrayController extends ChangeNotifier {
   /// asked for, ahead of Xray/sing-box.
   bool concordServed(Profile p) {
     if (!settings.concordEnabled) return false;
+    // Build 2245 (feature 13): Concord cannot chain a
+    // detour — a profile carrying one stays on the Xray
+    // path that applies it, never silently un-chained.
+    if (p.detourProfileId.isNotEmpty) return false;
     // Build 2209: the one bounded fallback retry dials
     // this profile on its normal engine. Transient and
     // per-attempt only — the setting stays ON.
@@ -20785,9 +20887,7 @@ class XrayController extends ChangeNotifier {
     // the time remaining ([proofAttemptBudgetMs]), so no
     // single fetch can consume the window and no attempt
     // starts past the deadline.
-    final deadline = DateTime.now().add(
-      Duration(milliseconds: windowMs),
-    );
+    final deadline = DateTime.now().add(Duration(milliseconds: windowMs));
     while (DateTime.now().isBefore(deadline)) {
       checkAlive();
       await refreshState();
@@ -20893,8 +20993,12 @@ class XrayController extends ChangeNotifier {
     final pins = await _serverNamePins(p);
     final winner = await raceMethodCandidates(
       candidates,
-      configOf: (c) =>
-          buildTestConfig(c.profile, settings, serverHostPins: pins),
+      configOf: (c) => buildTestConfig(
+        c.profile,
+        settings,
+        serverHostPins: pins,
+        detourChain: detourChainOf(c.profile),
+      ),
       measure: (config) async {
         try {
           return await XrayPlatform.measureDelayEx(
@@ -21354,7 +21458,11 @@ class XrayController extends ChangeNotifier {
     final fresh = _profileById(current.id);
     if (fresh == null) return;
     try {
-      final config = buildTunnelConfig(fresh, settings);
+      final config = buildTunnelConfig(
+        fresh,
+        settings,
+        detourChain: detourChainOf(fresh),
+      );
       // LAN restamp before every rotateConfig site (2192 r6).
       _sessionLanShare = settings.lanShareEnabled;
       _sessionLanStamped = true;
@@ -21538,6 +21646,18 @@ class XrayController extends ChangeNotifier {
     // refuses in plain words — it was cut for failing, and
     // only an explicit restore connects it again.
     if (p.quarantined) throw StateError('quarantined');
+    // Build 2245 (feature 13): a detour that cannot be
+    // dialed refuses in plain words; a dialable one is
+    // journaled as the path this session will take.
+    final detourProblem = detourRefusal(p);
+    if (detourProblem != null) throw StateError(detourProblem);
+    if (p.detourProfileId.isNotEmpty) {
+      diagnostics.add(
+        'connect',
+        'Detour: ${detourPathText(p, {for (final q in profiles) q.id: q})}.',
+        ok: true,
+      );
+    }
     // A Shadowsocks plugin is stored but never applied (build
     // 2057, audit F-M11): the core has no plugin support, so say
     // so in the diagnostics at connect time — the home card
@@ -22361,6 +22481,11 @@ class XrayController extends ChangeNotifier {
           // connect path is Concord — the balancer would
           // silently change engines per member.
           !settings.concordEnabled &&
+          // Build 2245 (feature 13): a detour profile dials
+          // its chain on the single-profile path; balancer
+          // members carrying a detour stay out (below) —
+          // the balancer would dial them un-chained.
+          p.detourProfileId.isEmpty &&
           !sidecarServed &&
           !chained &&
           !warpChained &&
@@ -22383,6 +22508,7 @@ class XrayController extends ChangeNotifier {
               (m) =>
                   m.subscriptionId == p.subscriptionId &&
                   !m.quarantined &&
+                  m.detourProfileId.isEmpty &&
                   !profileUsesGateway(m),
             )
             .toList();
@@ -22499,6 +22625,12 @@ class XrayController extends ChangeNotifier {
             // Build 2183 (Smart Iran wiring): the saved switch,
             // read once above for this attempt.
             smartIranEnabled: smartIranOn,
+            // Build 2245 (feature 13): the detour chain
+            // rides the single-profile config (the balancer
+            // above stands down for a detour profile).
+            detourChain: balancerConfig == null && sidecarPort == 0
+                ? detourChainOf(dialProfile)
+                : const [],
           );
       checkAlive();
       // Build 2181 (F4): journal what the guard actually
@@ -23531,8 +23663,19 @@ class XrayController extends ChangeNotifier {
       // tunnel config does — app-side, pinned, UseIP —
       // or a hostname-form profile would fail its delay
       // test for the same reason it failed to connect.
+      // Build 2245 (feature 13): the test dials the same
+      // detour chain the connect will; an undialable
+      // detour refuses plainly instead of measuring a
+      // direct path the session will never take.
+      final detourProblem = detourRefusal(p);
+      if (detourProblem != null) throw StateError(detourProblem);
       return (
-        buildTestConfig(p, settings, serverHostPins: await _serverNamePins(p)),
+        buildTestConfig(
+          p,
+          settings,
+          serverHostPins: await _serverNamePins(p),
+          detourChain: detourChainOf(p),
+        ),
         false,
       );
     }
@@ -23701,8 +23844,7 @@ class XrayController extends ChangeNotifier {
         // quarantine evidence accrues.
         p.delayMs = -1;
         p.delayFailed = false;
-        p.delayStage =
-            e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
+        p.delayStage = e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
       } else {
         p.delayMs = -1;
         p.delayFailed = true;
@@ -24007,8 +24149,7 @@ class XrayController extends ChangeNotifier {
                       // Concord off it ranked here and
                       // handshook its own live peer).
                       !wgLiveTestRefused(
-                        protocolIsWireguard:
-                            p.protocol == Protocol.wireguard,
+                        protocolIsWireguard: p.protocol == Protocol.wireguard,
                         sessionUp: sessionUp,
                         profileId: p.id,
                         connectedProfileId: _connectedProfileId,
@@ -24030,6 +24171,7 @@ class XrayController extends ChangeNotifier {
                 p,
                 settings,
                 serverHostPins: await _serverNamePins(p),
+                detourChain: detourChainOf(p),
               ),
             );
             scanDone++;
@@ -24137,8 +24279,7 @@ class XrayController extends ChangeNotifier {
       // Build 2243: a wg-live (or sidecar-busy) refusal
       // ran no test — never stamp the profile failed.
       if (e.message == 'wg-live' || e.message == 'sidecar-busy') {
-        p.delayStage =
-            e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
+        p.delayStage = e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
         return SandboxTestResult.failed(
           e.message == 'wg-live'
               ? 'this WireGuard profile is the live session — '
@@ -24257,8 +24398,7 @@ class XrayController extends ChangeNotifier {
       return bps;
     } on StateError catch (e) {
       if (e.message == 'sidecar-busy' || e.message == 'wg-live') {
-        p.delayStage =
-            e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
+        p.delayStage = e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
       }
       return -1;
     } catch (_) {
@@ -24298,7 +24438,7 @@ class XrayController extends ChangeNotifier {
       if (live) {
         // The connected config's own generated shape (the
         // editor's display reads the same builder).
-        config = buildTunnelConfig(p, settings);
+        config = buildTunnelConfig(p, settings, detourChain: detourChainOf(p));
       } else {
         final (testConfig, started) = await _testConfigFor(p);
         config = testConfig;
@@ -24350,8 +24490,7 @@ class XrayController extends ChangeNotifier {
       return results;
     } on StateError catch (e) {
       if (e.message == 'sidecar-busy' || e.message == 'wg-live') {
-        p.delayStage =
-            e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
+        p.delayStage = e.message == 'wg-live' ? 'wg-live' : 'sidecar-busy';
       }
       return const {};
     } catch (_) {
@@ -24439,7 +24578,9 @@ class XrayController extends ChangeNotifier {
     final p = sessionProfile;
     if (p == null) return '(no profile connected or selected)';
     try {
-      return redactedEffectiveConfigText(buildTunnelConfig(p, settings));
+      return redactedEffectiveConfigText(
+        buildTunnelConfig(p, settings, detourChain: detourChainOf(p)),
+      );
     } catch (_) {
       return '(effective config unavailable)';
     }

@@ -10,6 +10,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../xray/ember_link.dart';
 import '../../xray/lantern_import.dart';
 import '../../xray/link_parser.dart';
 import '../../xray/profile_codec.dart';
@@ -212,6 +213,135 @@ Future<void> _importWithFeedback(
   _showImportResult(context, l, result);
 }
 
+/// Build 2245 (feature 6): the ember:// preview. Parsing
+/// is offline — nothing is downloaded and nothing is added
+/// until the user taps Add. A subscription preview names
+/// the host and says the fetch has not happened; a node
+/// preview names the parsed config. Returns true when the
+/// Add completed (the caller may close its sheet).
+Future<bool> showEmberLinkPreview(
+  BuildContext context,
+  XrayController xray,
+  String text,
+) async {
+  final l = AppLocalizations.of(context);
+  final (link, _) = parseEmberLink(text);
+  if (link == null) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l.ember2245LinkInvalid)));
+    return false;
+  }
+  final profile = link.profile;
+  final message = StringBuffer(
+    link.isSubscription
+        ? l.ember2245LinkSubBody(
+            link.name.isEmpty ? link.host : link.name,
+            link.host,
+          )
+        : l.ember2245LinkNodeBody(
+            link.name,
+            profile!.protocol.label,
+            '${profile.address}:${profile.port}',
+          ),
+  );
+  if (link.cleartext) {
+    message.write('\n\n${l.ember2245LinkCleartext}');
+  }
+  if (profile != null && (profile.allowInsecure || profile.tuicAllowInsecure)) {
+    message.write('\n\n${l.ember2245LinkInsecure}');
+  }
+  final confirmed = await showEmberConfirm(
+    context,
+    title: link.isSubscription
+        ? l.ember2245LinkSubTitle
+        : l.ember2245LinkNodeTitle,
+    message: message.toString(),
+    confirmLabel: l.ember2245LinkAdd,
+  );
+  if (!confirmed || !context.mounted) return false;
+  if (!link.isSubscription) {
+    await _importWithFeedback(context, xray, link.target);
+    return true;
+  }
+  // The Add tap is the first moment anything is fetched.
+  try {
+    await xray.addSubscription(link.target, name: link.name);
+  } catch (e) {
+    if (e is StateError &&
+        e.message == 'cleartext-subscription' &&
+        context.mounted) {
+      final ok = await showEmberConfirm(
+        context,
+        title: l.emberAccountsUnencryptedSubscription,
+        message: l.emberQrPagesThisSubscriptionAddressUses,
+        confirmLabel: l.emberAccountsAddAnyway,
+      );
+      if (!ok || !context.mounted) return false;
+      try {
+        await xray.addSubscription(
+          link.target,
+          name: link.name,
+          allowCleartext: true,
+        );
+      } catch (e2) {
+        if (context.mounted) _showSubAddFailure(context, xray, link, e2);
+        return false;
+      }
+    } else {
+      if (context.mounted) _showSubAddFailure(context, xray, link, e);
+      return false;
+    }
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l.subAdded)));
+  }
+  return true;
+}
+
+void _showSubAddFailure(
+  BuildContext context,
+  XrayController xray,
+  EmberLink link,
+  Object error,
+) {
+  final l = AppLocalizations.of(context);
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        localizeEngineMessage(
+          l,
+          subFailureText2159(
+            error,
+            resilient: xray.settings.subResilientDownload,
+            fallback: l.subUpdateFailed,
+            host: link.host,
+          ),
+        ),
+      ),
+      duration: const Duration(seconds: 6),
+    ),
+  );
+}
+
+/// Build 2245 (feature 6): route every ember:// line in
+/// [text] through its preview, in order. Returns the
+/// remaining text for the normal import path, or null
+/// when [text] carried no ember link at all.
+Future<String?> previewEmberLinksIn(
+  BuildContext context,
+  XrayController xray,
+  String text,
+) async {
+  final lines = emberLinkLines(text);
+  if (lines.isEmpty) return null;
+  for (final line in lines) {
+    if (!context.mounted) break;
+    await showEmberLinkPreview(context, xray, line);
+  }
+  return withoutEmberLinkLines(text);
+}
+
 /// The paste-import sheet: a big field for links (or a subscription
 /// body), pre-filled with the clipboard when it looks like one.
 Future<void> showPasteSheet(BuildContext context, XrayController xray) async {
@@ -280,7 +410,27 @@ Future<void> showPasteSheet(BuildContext context, XrayController xray) async {
                           }
                           return;
                         }
-                        final result = await _runGuardedImport(xray, unlocked);
+                        // Build 2245 (feature 6): ember://
+                        // lines preview first — nothing is
+                        // added or downloaded before Add; the
+                        // rest imports normally.
+                        if (!sheetContext.mounted) return;
+                        var importText = unlocked;
+                        final rest2245 = await previewEmberLinksIn(
+                          sheetContext,
+                          xray,
+                          importText,
+                        );
+                        if (rest2245 != null) importText = rest2245;
+                        if (!sheetContext.mounted) return;
+                        if (importText.trim().isEmpty) {
+                          Navigator.of(sheetContext).pop();
+                          return;
+                        }
+                        final result = await _runGuardedImport(
+                          xray,
+                          importText,
+                        );
                         if (!sheetContext.mounted) return;
                         if (result == null) {
                           // Build 2101 (S4/I2): the sheet
@@ -349,7 +499,27 @@ Future<void> showPasteSheet(BuildContext context, XrayController xray) async {
                           }
                           return;
                         }
-                        final result = await _runGuardedImport(xray, unlocked);
+                        // Build 2245 (feature 6): ember://
+                        // lines preview first — nothing is
+                        // added or downloaded before Add; the
+                        // rest imports normally.
+                        if (!sheetContext.mounted) return;
+                        var importText = unlocked;
+                        final rest2245 = await previewEmberLinksIn(
+                          sheetContext,
+                          xray,
+                          importText,
+                        );
+                        if (rest2245 != null) importText = rest2245;
+                        if (!sheetContext.mounted) return;
+                        if (importText.trim().isEmpty) {
+                          Navigator.of(sheetContext).pop();
+                          return;
+                        }
+                        final result = await _runGuardedImport(
+                          xray,
+                          importText,
+                        );
                         if (!sheetContext.mounted) return;
                         if (result == null) {
                           // Build 2101 (S4/I2): as on the paste
@@ -415,6 +585,13 @@ Future<void> importScannedCode(
   String code,
 ) async {
   final l = AppLocalizations.of(context);
+  // Build 2245 (feature 6): an ember:// sub/node code
+  // previews first — a scan or a deep link never adds or
+  // downloads before the Add tap.
+  if (isEmberLinkLine(code)) {
+    await showEmberLinkPreview(context, xray, code);
+    return;
+  }
   // A Lantern private-server link is an https URL too, but it is an
   // invite to resolve, not a subscription: route it to the importer
   // before the subscription branch can claim it.

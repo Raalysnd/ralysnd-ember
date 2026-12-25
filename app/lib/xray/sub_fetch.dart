@@ -232,11 +232,127 @@ class SubFetchTransport {
   final SubscriptionFetcher fetcher;
 }
 
-/// Build 2159 (B3): transport A — the current fetcher,
-/// exactly as build 2050/2147 ships it.
+/// Build 2159 (B3): transport A — the current fetcher.
+/// Build 2245 (feature 11): the direct leg is now REALLY
+/// direct. With fetch-via-tunnel on, the global
+/// [subFetchProxyDirective] pointed this leg at the
+/// session proxy too, so a "direct, then via tunnel"
+/// retry dialed the same proxy twice and the fallback
+/// order was a lie. The directive (and its login) is
+/// cleared for this leg and compare-restored after, the
+/// via-tunnel wrapper's discipline. Under the strict
+/// fetch policy the controller does not offer this leg
+/// at all (directAllowed false in
+/// [defaultResilientTransports]) — strict means no
+/// silent direct fetch, ever.
 SubFetchTransport directSubTransport({
   SubscriptionFetcher fetcher = fetchSubscription,
-}) => SubFetchTransport(name: 'direct', fetcher: fetcher);
+}) => SubFetchTransport(
+  name: 'direct',
+  fetcher:
+      (
+        String url, {
+        bool allowCleartext = false,
+        bool allowCleartextFallback = false,
+        String certPin = '',
+        String hwid = '',
+        Map<String, String> headers = const {},
+        String fallbackUrl = '',
+        Map<String, String> hosts = const {},
+      }) async {
+        final previous = subFetchProxyDirective;
+        final prevUser = subFetchProxyUser;
+        final prevPass = subFetchProxyPass;
+        subFetchProxyDirective = '';
+        subFetchProxyUser = '';
+        subFetchProxyPass = '';
+        try {
+          return await fetcher(
+            url,
+            allowCleartext: allowCleartext,
+            allowCleartextFallback: allowCleartextFallback,
+            certPin: certPin,
+            hwid: hwid,
+            headers: headers,
+            fallbackUrl: fallbackUrl,
+            hosts: hosts,
+          );
+        } finally {
+          // Compare-and-restore, like the via-tunnel leg:
+          // only hand the snapshot back when the directive
+          // still holds this leg's cleared value.
+          if (subFetchProxyDirective.isEmpty) {
+            subFetchProxyDirective = previous;
+            subFetchProxyUser = prevUser;
+            subFetchProxyPass = prevPass;
+          }
+        }
+      },
+);
+
+/// Build 2245 (feature 11): the via-tunnel leg's
+/// fail-fast message when the local proxy does not
+/// answer its SOCKS greeting — a precondition failure
+/// like [noTunnelPreconditionMessage], never masking the
+/// direct leg's real error.
+const localProxyUnreachableMessage =
+    'The local proxy did not answer, so the subscription '
+    'download was not retried through it.';
+
+/// Build 2245 (feature 11): does the session's local
+/// SOCKS proxy actually work? A real SOCKS5 greeting
+/// (plus the username/password sub-negotiation when the
+/// inbound carries a login), bounded by [timeout]. The
+/// retry through the proxy only runs when this answers —
+/// "if direct fails and the local proxy works, retry
+/// once through it" — instead of spending a full fetch
+/// timeout on a dead loopback port.
+Future<bool> probeLocalSocksProxy(
+  int port, {
+  String user = '',
+  String pass = '',
+  Duration timeout = const Duration(seconds: 2),
+}) async {
+  Socket? socket;
+  try {
+    socket = await Socket.connect('127.0.0.1', port, timeout: timeout);
+    final replies = StreamIterator(socket);
+    Future<List<int>?> readN(int n) async {
+      final buf = <int>[];
+      while (buf.length < n) {
+        final has = await replies.moveNext().timeout(timeout);
+        if (!has) return null;
+        buf.addAll(replies.current);
+      }
+      return buf;
+    }
+
+    final methods = user.isEmpty ? [0x00] : [0x00, 0x02];
+    socket.add([0x05, methods.length, ...methods]);
+    await socket.flush();
+    final greeting = await readN(2);
+    if (greeting == null || greeting[0] != 0x05) return false;
+    if (greeting[1] == 0x00) return true;
+    if (greeting[1] != 0x02 || user.isEmpty) return false;
+    final userBytes = user.codeUnits;
+    final passBytes = pass.codeUnits;
+    if (userBytes.length > 255 || passBytes.length > 255) return false;
+    socket.add([
+      0x01,
+      userBytes.length,
+      ...userBytes,
+      passBytes.length,
+      ...passBytes,
+    ]);
+    await socket.flush();
+    final auth = await readN(2);
+    return auth != null && auth[0] == 0x01 && auth[1] == 0x00;
+  } catch (_) {
+    return false;
+  } finally {
+    socket?.destroy();
+  }
+}
 
 /// Build 2169 (mobile analysis L-3): the via-tunnel
 /// transport's fail-fast message when no tunnel is up — a
@@ -270,6 +386,10 @@ SubFetchTransport viaTunnelSubTransport({
   // login (loopback auth default-on).
   ({String user, String pass})? Function()? tunnelSocksCredentials,
   SubscriptionFetcher fetcher = fetchSubscription,
+  // Build 2245 (feature 11): the local-proxy probe seam —
+  // the retry runs only when the proxy answers. Tests
+  // inject a fake; production probes the real greeting.
+  Future<bool> Function(int port, String user, String pass)? proxyProbe,
 }) {
   return SubFetchTransport(
     name: 'via-tunnel',
@@ -289,6 +409,23 @@ SubFetchTransport viaTunnelSubTransport({
             throw const SubFetchException(
               kind: SubFetchErrorKind.network,
               message: noTunnelPreconditionMessage,
+            );
+          }
+          // Build 2245 (feature 11): retry once through
+          // the local proxy only when it actually works.
+          final probeCreds = tunnelSocksCredentials?.call();
+          final probe =
+              proxyProbe ??
+              ((int p, String u, String pw) =>
+                  probeLocalSocksProxy(p, user: u, pass: pw));
+          if (!await probe(
+            port,
+            probeCreds?.user ?? '',
+            probeCreds?.pass ?? '',
+          )) {
+            throw const SubFetchException(
+              kind: SubFetchErrorKind.network,
+              message: localProxyUnreachableMessage,
             );
           }
           final mine = 'SOCKS 127.0.0.1:$port';
@@ -437,7 +574,9 @@ Future<ResilientSubResult> fetchSubscriptionResilient(
 /// via-tunnel transport's no-tunnel precondition failure —
 /// a statement about the device, not about the fetch.
 bool _isNoTunnelPrecondition(Object e) =>
-    e is SubFetchException && e.message == noTunnelPreconditionMessage;
+    e is SubFetchException &&
+    (e.message == noTunnelPreconditionMessage ||
+        e.message == localProxyUnreachableMessage);
 
 /// Build 2159 (B3): the default transport order for the
 /// resilient download — direct first (transport A, the
@@ -449,12 +588,19 @@ List<SubFetchTransport> defaultResilientTransports({
   ({String user, String pass})? Function()? tunnelSocksCredentials,
   SubscriptionFetcher directFetcher = fetchSubscription,
   SubscriptionFetcher tunnelFetcher = fetchSubscription,
+  // Build 2245 (feature 11): false under the strict fetch
+  // policy — the direct leg is not offered at all, so a
+  // subscription download never leaves direct while the
+  // policy says tunnel-only.
+  bool directAllowed = true,
+  Future<bool> Function(int port, String user, String pass)? proxyProbe,
 }) => [
-  directSubTransport(fetcher: directFetcher),
+  if (directAllowed) directSubTransport(fetcher: directFetcher),
   viaTunnelSubTransport(
     tunnelSocksPort: tunnelSocksPort,
     tunnelSocksCredentials: tunnelSocksCredentials,
     fetcher: tunnelFetcher,
+    proxyProbe: proxyProbe,
   ),
 ];
 
