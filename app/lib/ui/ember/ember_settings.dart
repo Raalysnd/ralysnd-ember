@@ -6652,6 +6652,24 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                 ),
               ),
             ],
+            // Build 2244: the delta fallback reason is
+            // shown, not swallowed — until now a failed
+            // delta silently became the whole ~279 MB
+            // download and the owner only saw the size.
+            if (u.lastDeltaFallback.isNotEmpty &&
+                (u.state == EmberUpdateState.downloading ||
+                    u.state == EmberUpdateState.downloaded))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    ('Delta update unavailable: ${u.lastDeltaFallback}. '
+                        'Downloading the full APK instead.'),
+                  ),
+                  style: Ember.caption,
+                ),
+              ),
             if (u.state == EmberUpdateState.downloaded)
               Padding(
                 padding: const EdgeInsets.only(top: 10),

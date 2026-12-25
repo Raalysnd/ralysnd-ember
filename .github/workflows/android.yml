@@ -760,14 +760,24 @@ jobs:
       # stable APK base also FAILS; the only skip is a
       # genuine first Android release (no such tag on any
       # page), reported as a ::warning::, not a notice.
-      - name: Delta package (previous release -> this build)
+      # Build 2244: deltas from the THREE previous stable
+      # Android releases, not only the immediate one — a
+      # phone that skipped a build (2241 -> 2243) had no
+      # applicable delta and always fell back to the whole
+      # APK. The picker already matches by from-build, so
+      # shipping three .delta assets needs no app change.
+      # The nearest delta keeps the old fail-closed rule
+      # (must exist, self-verify, be smaller); an older
+      # delta that is not smaller is skipped with a
+      # warning, never published useless.
+      - name: Delta packages (3 previous releases -> this build)
         env:
           GH_TOKEN: ${{ github.token }}
           APP_BUILD: ${{ steps.version.outputs.app_build }}
         run: |
           set -eu
           echo '[]' > "$RUNNER_TEMP/releases-all.json"
-          PREV=""
+          BASES=""
           KNOWN_PREV=""
           PAGE=1
           while :; do
@@ -786,7 +796,7 @@ jobs:
           page = json.load(open(page_path))
           releases.extend(page)
           json.dump(releases, open(all_path, "w"))
-          best = None   # newest stable base with an APK asset
+          bases = {}    # build -> tag, stable with APK asset
           known = None  # newest previous Android release, any shape
           for r in releases:
               if r.get("draft"):
@@ -806,33 +816,34 @@ jobs:
               if not any(a.get("name") == "RalysndEmber2.apk"
                          for a in r.get("assets", [])):
                   continue
-              if best is None or build > best[0]:
-                  best = (build, tag)
+              bases.setdefault(build, tag)
+          top = sorted(bases.items(), reverse=True)[:3]
           print(len(page),
-                f"{best[0]} {best[1]}" if best else "- -",
+                ",".join(f"{b}:{t}" for b, t in top) or "-",
                 known if known is not None else "-")
           PYEOF
             )
-            # EVAL: <page-count> <best-build|-> <best-tag|-> <known-build|->
+            # EVAL: <page-count> <build:tag,...|-> <known-build|->
             set -- $EVAL
             PAGE_COUNT=$1
-            [ "$2" != "-" ] && PREV="$2 $3"
-            [ "$4" != "-" ] && KNOWN_PREV=$4
-            echo "releases page $PAGE: $PAGE_COUNT entries, best base '${PREV:-none}', known previous '${KNOWN_PREV:-none}'"
-            # Match: app_build - 1 is the newest base that
-            # can exist; no later page can beat it.
-            if [ -n "$PREV" ] && [ "${PREV%% *}" -eq $((APP_BUILD - 1)) ]; then
-              break
-            fi
+            [ "$2" != "-" ] && BASES=$2
+            [ "$3" != "-" ] && KNOWN_PREV=$3
+            echo "releases page $PAGE: $PAGE_COUNT entries, bases '${BASES:-none}', known previous '${KNOWN_PREV:-none}'"
+            # Match: the three newest possible bases
+            # (app_build-1,-2,-3) are all found; no later
+            # page can beat them.
+            case ",$BASES," in
+              *",$((APP_BUILD - 1)):"*",$((APP_BUILD - 2)):"*",$((APP_BUILD - 3)):"*) break ;;
+            esac
             # Exhaustion: a short page is the last page.
             [ "$PAGE_COUNT" -lt 100 ] && break
             PAGE=$((PAGE + 1))
             if [ "$PAGE" -gt 100 ]; then
-              echo "::error::release pagination did not exhaust after 100 pages; refusing to guess the previous release" >&2
+              echo "::error::release pagination did not exhaust after 100 pages; refusing to guess the previous releases" >&2
               exit 1
             fi
           done
-          if [ -z "$PREV" ]; then
+          if [ -z "$BASES" ]; then
             if [ -n "$KNOWN_PREV" ]; then
               echo "::error::previous Android release v$KNOWN_PREV exists below build $APP_BUILD but no stable (non-prerelease) release carries RalysndEmber2.apk; delta cannot publish — failing instead of silently shipping without it" >&2
               exit 1
@@ -840,44 +851,58 @@ jobs:
             echo "::warning::no previous Android release below build $APP_BUILD on any release page; delta skipped (genuine first Android release?)"
             exit 0
           fi
-          PREV_BUILD=${PREV%% *}
-          PREV_TAG=${PREV##* }
-          echo "previous Android release: $PREV_TAG (build $PREV_BUILD)"
-          mkdir -p prev
-          for attempt in 1 2 3; do
-            gh release download "$PREV_TAG" \
-              --pattern RalysndEmber2.apk --dir prev && break
-            [ "$attempt" = 3 ] && { echo "previous APK download failed" >&2; exit 1; }
-            sleep 10
-          done
-          DELTA="pkg/RalysndEmber2-v$PREV_BUILD-to-v$APP_BUILD.delta"
-          python3 scripts/make-ember-delta.py build \
-            prev/RalysndEmber2.apk pkg/RalysndEmber2.apk "$DELTA"
-          # Self-verify: applying the delta to the retained
-          # previous APK must reproduce this build byte-exact.
-          python3 scripts/make-ember-delta.py apply \
-            prev/RalysndEmber2.apk "$DELTA" "$RUNNER_TEMP/patched.apk"
-          WANT=$(sha256sum pkg/RalysndEmber2.apk | cut -d' ' -f1)
-          GOT=$(sha256sum "$RUNNER_TEMP/patched.apk" | cut -d' ' -f1)
-          if [ "$WANT" != "$GOT" ]; then
-            echo "delta self-verify FAILED: patched $GOT != packaged $WANT" >&2
-            exit 1
-          fi
           APK_SIZE=$(stat -c%s pkg/RalysndEmber2.apk)
-          DELTA_SIZE=$(stat -c%s "$DELTA")
-          echo "delta verified: $DELTA_SIZE bytes vs APK $APK_SIZE bytes"
-          if [ "$DELTA_SIZE" -ge "$APK_SIZE" ]; then
-            echo "::error::delta ($DELTA_SIZE bytes) is not smaller than the APK ($APK_SIZE bytes); previous release $PREV_TAG exists but the delta cannot publish — failing instead of silently shipping without it" >&2
-            exit 1
-          fi
+          WANT=$(sha256sum pkg/RalysndEmber2.apk | cut -d' ' -f1)
           {
-            echo "### Delta package"
+            echo "### Delta packages"
             echo ""
-            echo "\`$(basename "$DELTA")\` — $DELTA_SIZE bytes (APK $APK_SIZE),"
-            echo "self-verified: apply to $PREV_TAG reproduces this APK"
-            echo "(SHA-256 \`$WANT\`). Upload it to the release beside"
-            echo "\`RalysndEmber2.apk\`."
           } >> "$GITHUB_STEP_SUMMARY"
+          FIRST=1
+          OLD_IFS=$IFS; IFS=,
+          for ENTRY in $BASES; do
+            IFS=$OLD_IFS
+            PREV_BUILD=${ENTRY%%:*}
+            PREV_TAG=${ENTRY##*:}
+            echo "delta base: $PREV_TAG (build $PREV_BUILD)"
+            rm -rf prev; mkdir -p prev
+            for attempt in 1 2 3; do
+              gh release download "$PREV_TAG" \
+                --pattern RalysndEmber2.apk --dir prev && break
+              [ "$attempt" = 3 ] && { echo "previous APK download failed ($PREV_TAG)" >&2; exit 1; }
+              sleep 10
+            done
+            DELTA="pkg/RalysndEmber2-v$PREV_BUILD-to-v$APP_BUILD.delta"
+            python3 scripts/make-ember-delta.py build \
+              prev/RalysndEmber2.apk pkg/RalysndEmber2.apk "$DELTA"
+            # Self-verify: applying the delta to the base
+            # APK must reproduce this build byte-exact.
+            python3 scripts/make-ember-delta.py apply \
+              prev/RalysndEmber2.apk "$DELTA" "$RUNNER_TEMP/patched.apk"
+            GOT=$(sha256sum "$RUNNER_TEMP/patched.apk" | cut -d' ' -f1)
+            if [ "$WANT" != "$GOT" ]; then
+              echo "delta self-verify FAILED ($PREV_TAG): patched $GOT != packaged $WANT" >&2
+              exit 1
+            fi
+            DELTA_SIZE=$(stat -c%s "$DELTA")
+            echo "delta verified: $DELTA_SIZE bytes vs APK $APK_SIZE bytes (from $PREV_TAG)"
+            if [ "$DELTA_SIZE" -ge "$APK_SIZE" ]; then
+              if [ "$FIRST" = 1 ]; then
+                echo "::error::nearest delta ($DELTA_SIZE bytes) is not smaller than the APK ($APK_SIZE bytes); previous release $PREV_TAG exists but the delta cannot publish — failing instead of silently shipping without it" >&2
+                exit 1
+              fi
+              echo "::warning::delta from $PREV_TAG ($DELTA_SIZE bytes) is not smaller than the APK; skipping that one"
+              rm -f "$DELTA"
+            else
+              {
+                echo "\`$(basename "$DELTA")\` — $DELTA_SIZE bytes (APK $APK_SIZE),"
+                echo "self-verified: apply to $PREV_TAG reproduces this APK"
+                echo "(SHA-256 \`$WANT\`)."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            FIRST=0
+            IFS=,
+          done
+          IFS=$OLD_IFS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

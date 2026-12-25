@@ -878,7 +878,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2243'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2244'));
     });
   });
 

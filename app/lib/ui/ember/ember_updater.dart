@@ -31,6 +31,7 @@ import 'package:flutter/foundation.dart';
 import '../../app_info.dart';
 import '../../app_settings.dart';
 import '../../core/android_core.dart';
+import '../../xray/delta_apply_io.dart';
 import '../../xray/delta_update.dart';
 import '../../xray/sha256.dart';
 import '../../xray/sub_fetcher.dart' show drainDiscardedBodyBounded;
@@ -1265,6 +1266,16 @@ class EmberUpdater extends ChangeNotifier {
         await for (final chunk in resp.timeout(downloadStallTimeout)) {
           if (_downloadCancelled) break;
           builder.add(chunk);
+          // Build 2244: real progress during the delta
+          // leg too — it used to sit at 0% through the
+          // whole delta download + apply, then jump (or
+          // silently become the whole download). The
+          // delta fetch is the first 30%; applying the
+          // patch to disk is the rest.
+          if (r.deltaSize > 0) {
+            progress = (builder.length / r.deltaSize * 0.3).clamp(0, 0.3);
+            notifyListeners();
+          }
           // Build 2185 (Low 2): the actual stream is held
           // to the same bound as the manifest figure — a
           // delta that reaches the whole APK's size has
@@ -1318,36 +1329,17 @@ class EmberUpdater extends ChangeNotifier {
         return false;
       }
     }
-    Uint8List baseBytes;
-    try {
-      baseBytes = await base.readAsBytes();
-    } catch (_) {
-      lastDeltaFallback = 'the kept APK of the current build could not be read';
-      return false;
-    }
-    // Build 2184 (adversarial M-a): the feed's APK size
-    // bounds the delta's declared total BEFORE allocation
-    // (applyEmberDelta refuses a mismatched/huge total
-    // with a clean null); verifyPatchedApk below remains
-    // the size+digest gate on the patched bytes.
-    final patched = applyEmberDelta(
-      baseBytes,
-      deltaBytes,
-      expectedSize: r.apkSize > 0 ? r.apkSize : null,
-    );
-    if (patched == null) {
-      lastDeltaFallback = 'the delta package did not apply to this build';
-      return false;
-    }
-    if (!verifyPatchedApk(
-      patched,
-      expectedSize: r.apkSize,
-      expectedDigest: r.apkDigest,
-    )) {
-      lastDeltaFallback =
-          'the patched file did not match the release (size or checksum)';
-      return false;
-    }
+    // Build 2244 (owner «دلتا هنوزم اررور حجم میده»):
+    // the apply streams base -> part file through a
+    // 1 MiB buffer, hashing as it writes. The old path
+    // read the whole ~279 MB base, allocated the whole
+    // patched APK and copied the largest copy chunk
+    // (~232 MB) in memory at once (~893 MB RSS measured
+    // with the real v2242 -> v2243 files); on the phone
+    // it hit the memory ceiling, failed silently, and
+    // the whole ~279 MB download ran instead. The
+    // streaming apply also folds the feed digest check
+    // into the same pass — no second hash of 279 MB.
     final dir = Directory('$dataDir${Platform.pathSeparator}updates');
     final part = File(
       '${dir.path}${Platform.pathSeparator}RalysndEmber2-${r.tag}.apk.part',
@@ -1355,11 +1347,34 @@ class EmberUpdater extends ChangeNotifier {
     final target = File(
       '${dir.path}${Platform.pathSeparator}RalysndEmber2-${r.tag}.apk',
     );
-    try {
-      await dir.create(recursive: true);
-      await part.writeAsBytes(patched, flush: true);
-    } catch (_) {
-      lastDeltaFallback = 'the patched file could not be written';
+    if (r.apkDigest.isEmpty) {
+      // A patched file with no feed digest to check
+      // against is refused, exactly as verifyPatchedApk
+      // refused it before.
+      lastDeltaFallback =
+          'the patched file did not match the release (size or checksum)';
+      return false;
+    }
+    final patchedHex = await applyEmberDeltaToFile(
+      base: base,
+      delta: deltaBytes,
+      output: part,
+      expectedSize: r.apkSize > 0 ? r.apkSize : null,
+      expectedDigest: r.apkDigest,
+      onProgress: (fraction) {
+        progress = 0.3 + fraction * 0.7;
+        notifyListeners();
+      },
+      shouldContinue: () => !_downloadCancelled,
+    );
+    if (_downloadCancelled) {
+      await part.delete().catchError((_) => part);
+      _set(EmberUpdateState.available);
+      return true;
+    }
+    if (patchedHex == null) {
+      await part.delete().catchError((_) => part);
+      lastDeltaFallback = 'the delta package did not apply to this build';
       return false;
     }
     if (!await _signingCertMatches(part.path)) {

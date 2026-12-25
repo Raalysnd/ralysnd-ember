@@ -7917,7 +7917,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2243',
+        'top/version: 2.2.0+2244',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',
