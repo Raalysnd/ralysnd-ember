@@ -120,6 +120,15 @@ jobs:
           # gate does the same, explicitly. Nothing else is
           # excluded: the glob is every other *_test.dart.
           flutter test --timeout 90s --reporter expanded $(ls test/*_test.dart | grep -vx 'test/batch5_regionhop_test.dart')
+      # Build 2249: golden failure images as an artifact so a
+      # deliberate layout move can re-baseline from CI itself.
+      - name: Upload golden failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: golden-failures
+          path: app/test/failures
+          if-no-files-found: ignore
 
   build:
     needs: test

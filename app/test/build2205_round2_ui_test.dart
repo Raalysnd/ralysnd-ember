@@ -216,7 +216,7 @@ void main() {
 
   group('NEW-2 dead gates get setters (source pins)', () {
     test('all four gates are settable and gate their surfaces', () {
-      final settings = read('lib/ui/ember/v2ray_feature_panels.dart');
+      final settings = read('lib/ui/ember/ember_settings.dart');
       expect(settings, contains('s.rulesetImportEnabled = v'));
       expect(settings, contains('s.effectiveJsonEnabled = v'));
       expect(settings, contains('s.usageRankingEnabled = v'));
