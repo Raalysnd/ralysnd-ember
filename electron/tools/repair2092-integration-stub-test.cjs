@@ -327,10 +327,10 @@ async function main() {
     check('stamps: CURRENT_BUILD + rail/footer/report 2096',
       mainSrc.includes('.emberBuild') &&
       appSrc.includes('WINDOWS &middot; v2096') &&
-      appSrc.includes('BUILD 2095</div>') &&
+      appSrc.includes('BUILD 2096</div>') &&
       appSrc.includes("lines.push('Build: 2096')"));
     check('stamps: templates 2096, no 2093 left',
-      tpl.includes('v2096') && tpl.includes('BUILD 2095') && !tpl.includes('2093'));
+      tpl.includes('v2096') && tpl.includes('BUILD 2096') && !tpl.includes('2093'));
     check('stamps: ps1 default + workflow x3 are 2096',
       readRoot('scripts/build-windows.ps1').includes('$BuildNumber = 2096') &&
       (readRoot('.github/workflows/windows.yml').match(/-BuildNumber 2096/g) || []).length === 3);
