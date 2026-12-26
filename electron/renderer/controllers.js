@@ -121,8 +121,8 @@ async function apiFetch(path, opts) {
 }
 async function apiGet(path, timeoutMs) { return apiFetch(path, { method: 'GET', timeoutMs }); }
 async function apiPost(path, body, timeoutMs, opts) { return apiFetch(path, { method: 'POST', body: body === undefined ? {} : body, timeoutMs, signal: opts && opts.signal }); }
-async function apiPut(path, body) { return apiFetch(path, { method: 'PUT', body: body === undefined ? {} : body }); }
-async function apiDelete(path) { return apiFetch(path, { method: 'DELETE' }); }
+async function apiPut(path, body) { return apiFetch(path, { method: 'PUT', body: body === undefined ? {} : body, timeoutMs: 15000 }); } /* BUILD 2096: a hung main must not hang the click forever */
+async function apiDelete(path) { return apiFetch(path, { method: 'DELETE', timeoutMs: 15000 }); }
 /* POST /api/shell/open (L2): returns the bare bool the old
  * shell:open invoke returned (a refused open is false). */
 async function openExternalUrl(url) {

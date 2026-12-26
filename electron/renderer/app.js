@@ -3218,9 +3218,14 @@ async function paintV2raySubsNow() {
   mount.querySelectorAll('[data-profile]').forEach((el) => {
     el.style.cursor = 'pointer';
     el.onclick = async () => {
+      /* BUILD 2096: selection paints locally in the click
+       * frame; the store write rides behind it instead of
+       * gating a full list repaint. */
       store.selectedProfileId = el.dataset.profile;
-      await storeSet('selectedProfileId', store.selectedProfileId);
+      mount.querySelectorAll('[data-profile]').forEach((r) =>
+        r.classList.toggle('sel', r === el));
       paintEnginePage();
+      storeSet('selectedProfileId', store.selectedProfileId).catch(() => {});
     };
   });
   /* BUILD 2062 (B-4/H-10): NO silent auto-fetch. The first paint
@@ -4029,7 +4034,19 @@ function wireMozillaDonorHooks() {
     if (currentScreen !== 'mozilla') return;
     /* PERF: 2 s poll must not repaint an unchanged card. */
     let sig = null;
-    try { sig = JSON.stringify([status, accounts]); } catch {}
+    /* BUILD 2096: signature only from what the card shows
+     * (account, pass expiry, state) — raw status carries
+     * counters/timestamps, so the old sig changed every
+     * 2 s tick and repainted + re-fetched constantly. */
+    try {
+      const acct = status && status.active_account;
+      sig = JSON.stringify([
+        acct && (acct.email || acct.name || ''),
+        status && status.pass_expires_at,
+        status && (status.state || status.status || ''),
+        accounts && accounts.length,
+      ]);
+    } catch {}
     if (sig !== null && sig === mozPaintSig) return;
     mozPaintSig = sig;
     paintMozillaAccount().catch(() => {});
@@ -5363,8 +5380,12 @@ function wireToggles() {
        * bound to the same key is repainted from the setting, so
        * both always show the same state. */
       const on = !settingGet(b.key);
-      await persistSetting(b.key, on);
+      /* BUILD 2096 (owner: buttons feel dead): paint the
+       * flip in the click frame, persist behind it; a
+       * failed persist repaints the old state. */
       syncTogglesForKey(b.key, on);
+      try { await persistSetting(b.key, on); }
+      catch (e) { syncTogglesForKey(b.key, !on); throw e; }
       // BUILD 2055 (WS3): the kill-switch toggle takes effect at
       // flip time, not just at the next connect — ON arms for a
       // live covered session, OFF disarms (user intent).

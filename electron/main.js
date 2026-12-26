@@ -3750,8 +3750,19 @@ function storeSet(key, value) {
   // are NEVER persisted, so a diagnostic launch cannot write
   // demo profiles into a real store through any code path.
   if (SHOOT && (key === 'profiles' || key === 'selectedProfileId' || key === 'selectedEngine')) return true;
-  const s = loadState(); s[key] = value; saveState();
-  applySettingsSideEffects();   // startOnBoot / closeToTray take effect on save
+  const s = loadState();
+  const prevSettings = key === 'settings' ? (s.settings || {}) : null;
+  s[key] = value; saveState();
+  /* BUILD 2096 (owner lag): side effects (registry Run
+   * write + shortcut re-register) only when the settings
+   * keys they serve actually changed — not on every
+   * store write (profile selection, traffic, ...). */
+  if (key === 'settings' &&
+      (!!prevSettings.startOnBoot !== !!(value || {}).startOnBoot ||
+       String(prevSettings.globalShortcut || '') !==
+         String((value || {}).globalShortcut || ''))) {
+    applySettingsSideEffects();
+  }
   return true;
 }
 function secretHas(key) {
@@ -5000,7 +5011,7 @@ else {
       }));
       await Promise.race([
         converge2095.runStrandedProxyRelease().catch(() => {}),
-        new Promise((r) => setTimeout(r, 6000)),
+        new Promise((r) => setTimeout(r, 800)), /* BUILD 2096: window first; converge continues behind it, connect stays gated */
       ]);
       convergePromise2095 = converge2095.runConverge();
     } else {
