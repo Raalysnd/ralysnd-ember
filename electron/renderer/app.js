@@ -2064,7 +2064,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2096</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2097</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -2075,7 +2075,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2096</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2097</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -3218,7 +3218,7 @@ async function paintV2raySubsNow() {
   mount.querySelectorAll('[data-profile]').forEach((el) => {
     el.style.cursor = 'pointer';
     el.onclick = async () => {
-      /* BUILD 2096: selection paints locally in the click
+      /* BUILD 2097: selection paints locally in the click
        * frame; the store write rides behind it instead of
        * gating a full list repaint. */
       store.selectedProfileId = el.dataset.profile;
@@ -4034,7 +4034,7 @@ function wireMozillaDonorHooks() {
     if (currentScreen !== 'mozilla') return;
     /* PERF: 2 s poll must not repaint an unchanged card. */
     let sig = null;
-    /* BUILD 2096: signature only from what the card shows
+    /* BUILD 2097: signature only from what the card shows
      * (account, pass expiry, state) — raw status carries
      * counters/timestamps, so the old sig changed every
      * 2 s tick and repainted + re-fetched constantly. */
@@ -5380,7 +5380,7 @@ function wireToggles() {
        * bound to the same key is repainted from the setting, so
        * both always show the same state. */
       const on = !settingGet(b.key);
-      /* BUILD 2096 (owner: buttons feel dead): paint the
+      /* BUILD 2097 (owner: buttons feel dead): paint the
        * flip in the click frame, persist behind it; a
        * failed persist repaints the old state. */
       syncTogglesForKey(b.key, on);
@@ -10426,7 +10426,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2096');
+  lines.push('Build: 2097');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the

@@ -3753,7 +3753,7 @@ function storeSet(key, value) {
   const s = loadState();
   const prevSettings = key === 'settings' ? (s.settings || {}) : null;
   s[key] = value; saveState();
-  /* BUILD 2096 (owner lag): side effects (registry Run
+  /* BUILD 2097 (owner lag): side effects (registry Run
    * write + shortcut re-register) only when the settings
    * keys they serve actually changed — not on every
    * store write (profile selection, traffic, ...). */
@@ -5011,7 +5011,7 @@ else {
       }));
       await Promise.race([
         converge2095.runStrandedProxyRelease().catch(() => {}),
-        new Promise((r) => setTimeout(r, 800)), /* BUILD 2096: window first; converge continues behind it, connect stays gated */
+        new Promise((r) => setTimeout(r, 800)), /* BUILD 2097: window first; converge continues behind it, connect stays gated */
       ]);
       convergePromise2095 = converge2095.runConverge();
     } else {

@@ -30,6 +30,7 @@ var (
 	procSetWindowLongPtrW             = user32.NewProc("SetWindowLongPtrW")
 	procSetWindowPos                  = user32.NewProc("SetWindowPos")
 	procGetSystemMetrics              = user32.NewProc("GetSystemMetrics")
+	procSystemParametersInfoW         = user32.NewProc("SystemParametersInfoW")
 	procReleaseCapture                = user32.NewProc("ReleaseCapture")
 	procSendMessageW                  = user32.NewProc("SendMessageW")
 	procPostMessageW                  = user32.NewProc("PostMessageW")
@@ -94,10 +95,28 @@ func makeFrameless(hwnd uintptr, width, height int) {
 	style, _, _ := procGetWindowLongPtrW.Call(hwnd, uintptr(gwlStyle))
 	style &^= uintptr(wsCaption | wsSysMenu | wsThickFrame | wsMinimizeBox | wsMaximizeBox)
 	procSetWindowLongPtrW.Call(hwnd, uintptr(gwlStyle), style)
-	screenW, _, _ := procGetSystemMetrics.Call(smCxScreen)
-	screenH, _, _ := procGetSystemMetrics.Call(smCyScreen)
-	x := (int(screenW) - width) / 2
-	y := (int(screenH) - height) / 2
+	// BUILD 2097 (owner screenshot): fit inside the work area
+	// (screen minus taskbar) in the units the OS reports to
+	// this process, so at 125%/150% on smaller heights the
+	// whole wizard — bottom text and buttons — stays on
+	// screen. Pages scale the 800x560 stage to the viewport.
+	var rect struct{ Left, Top, Right, Bottom int32 }
+	const spiGetWorkArea = 0x0030
+	r, _, _ := procSystemParametersInfoW.Call(spiGetWorkArea, 0,
+		uintptr(unsafe.Pointer(&rect)), 0)
+	workX, workY := 0, 0
+	workW, workH := 0, 0
+	if r != 0 && rect.Right > rect.Left && rect.Bottom > rect.Top {
+		workX, workY = int(rect.Left), int(rect.Top)
+		workW, workH = int(rect.Right-rect.Left), int(rect.Bottom-rect.Top)
+	} else {
+		sw, _, _ := procGetSystemMetrics.Call(smCxScreen)
+		sh, _, _ := procGetSystemMetrics.Call(smCyScreen)
+		workW, workH = int(sw), int(sh)
+	}
+	width, height = fitWindowSize(workW, workH)
+	x := workX + (workW-width)/2
+	y := workY + (workH-height)/2
 	if x < 0 {
 		x = 0
 	}
