@@ -92,7 +92,7 @@ void main() {
     test('the toggle is the samples sliding switch, no state word', () {
       final theme = _src('ui/ember/ember_theme.dart');
       final toggle = theme.substring(
-        theme.indexOf('class EmberToggle extends StatelessWidget'),
+        theme.indexOf('class EmberToggle extends StatefulWidget'),
         theme.indexOf('class EmberChip extends StatelessWidget'),
       );
       expect(toggle, contains('Color(0xFF9A9AA0)'));

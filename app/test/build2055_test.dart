@@ -93,7 +93,7 @@ void main() {
       // cadence instead.
       final kt = _kt('LanternVpnService.kt');
       expect(kt, contains('STATUS_POLL_MS = 3_500L'));
-      expect(kt, contains('if (screenOn) STATUS_POLL_MS'));
+      expect(kt, contains('STATUS_POLL_SETTLED_MS'));
       expect(kt, isNot(contains('fun watchProcesses')));
     });
 
