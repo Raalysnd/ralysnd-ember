@@ -31,6 +31,7 @@ import 'ember_theme.dart';
 import 'stage_labels.dart';
 import 'map_widgets.dart';
 import 'warp_country_page.dart';
+import 'chain_panels_2249.dart';
 import 'warp_settings_page.dart';
 import '../../l10n/engine_message_localizer.dart';
 
@@ -1034,6 +1035,10 @@ class WarpHomePage extends StatelessWidget {
               // renders unconditionally — it must always be here.
               const SizedBox(height: 12),
               _CloudflareCard(xray: xray),
+              if (xray != null) ...[
+                const SizedBox(height: 12),
+                WarpSsChainPanel(xray: xray!),
+              ],
               const SizedBox(height: 12),
               // Batch 4: the flat hairline panel (was MapGlass).
               _HairlinePanel(

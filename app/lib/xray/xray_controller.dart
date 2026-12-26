@@ -10292,7 +10292,8 @@ class XrayController extends ChangeNotifier {
           'was deleted or the chain loops) — clear or re-add '
           'the detour from the config list.';
     }
-    if (!detourEligible(p) || resolved.chain.any((h) => !detourEligible(h))) {
+    if (!detourEligible(p) ||
+        resolved.chain.any((h) => !detourHopEligible(h))) {
       return 'A detour cannot carry ${p.name} — detours ride '
           'the Xray core over TCP, and this config or a hop '
           'is served by another engine. Clear the detour or '
@@ -19803,6 +19804,14 @@ class XrayController extends ChangeNotifier {
     // detour — a profile carrying one stays on the Xray
     // path that applies it, never silently un-chained.
     if (p.detourProfileId.isNotEmpty) return false;
+    // Build 2249: a WARP chain leg (underlay or exit) is
+    // an Xray-config shape Concord cannot express; the
+    // session stays on Xray so the chain the owner armed
+    // is the chain that dials, never silently dropped.
+    if (settings.underlay == 'warp' ||
+        settings.chainOverlay == 'warp') {
+      return false;
+    }
     // Build 2209: the one bounded fallback retry dials
     // this profile on its normal engine. Transient and
     // per-attempt only — the setting stays ON.

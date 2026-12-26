@@ -1,0 +1,283 @@
+/// Build 2249 (owner orders 2026-12-26): exit-chain panels
+/// on their ENGINE pages, not in Settings.
+///
+/// - WireGuard page: change the exit country/IP — WG is
+///   the entry hop, WARP (with its country picker) or a
+///   proxy profile is the second exit. WARP rides the
+///   existing chainOverlay exit leg; a profile exit rides
+///   the existing detour machinery with the WG profile as
+///   the hop (detourHopEligible). Default OFF.
+/// - WARP page: Shadowsocks inside WARP — the SS profile
+///   dials through the WARP underlay, so the exit IP is
+///   the SS server's country; optional Iranian-sites-direct
+///   routing. Default OFF. The plain WARP connect path is
+///   untouched: this panel only arms the existing underlay
+///   for the next V2Ray session.
+///
+/// Mozilla/Lantern as a second exit are NOT offered: they
+/// have no local SOCKS exit leg and own the VPN slot —
+/// a dead option would be a fake button. AmneziaWG entry
+/// is refused in words: the Xray WG outbound has no AWG
+/// fields and the native AWG engine has no outbound to
+/// chain through.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../xray/detour.dart';
+import '../../xray/xray_controller.dart';
+import '../../xray/xray_models.dart';
+import 'ember_theme.dart';
+import 'map_widgets.dart';
+import 'warp_country_page.dart';
+
+Future<Profile?> _pickProfile(
+  BuildContext context,
+  String title,
+  List<Profile> profiles,
+) => showModalBottomSheet<Profile>(
+  context: context,
+  builder: (sheetContext) => SafeArea(
+    child: ListView(
+      shrinkWrap: true,
+      children: [
+        ListTile(title: Text(title)),
+        for (final p in profiles)
+          ListTile(
+            title: Text(p.displayName),
+            subtitle: Text('${p.protocol.name} • ${p.address}'),
+            onTap: () => Navigator.pop(sheetContext, p),
+          ),
+      ],
+    ),
+  ),
+);
+
+String _exitLine(XrayController xray) {
+  final info = xray.exitInfo;
+  if (info == null) return 'Exit IP: not proven yet — connect, then check here.';
+  return 'Exit: ${info.line}';
+}
+
+/// WireGuard exit-change card (WG page).
+class WgExitChainPanel extends StatefulWidget {
+  const WgExitChainPanel({super.key, required this.xray});
+  final XrayController xray;
+  @override
+  State<WgExitChainPanel> createState() => _WgExitChainPanelState();
+}
+
+class _WgExitChainPanelState extends State<WgExitChainPanel> {
+  XrayController get xray => widget.xray;
+
+  Profile? get _wg {
+    final s = xray.selected;
+    return s != null && s.protocol == Protocol.wireguard ? s : null;
+  }
+
+  bool get _warpExit => xray.settings.chainOverlay == 'warp';
+
+  Profile? get _profileExit {
+    final wg = _wg;
+    if (wg == null) return null;
+    for (final p in xray.profiles) {
+      if (p.detourProfileId == wg.id) return p;
+    }
+    return null;
+  }
+
+  Future<void> _setWarp(bool on) async {
+    await xray.setChainOverlay(on ? 'warp' : 'none');
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickExit() async {
+    final wg = _wg;
+    if (wg == null) return;
+    final candidates = xray.profiles
+        .where((p) => p.id != wg.id && detourEligible(p))
+        .toList();
+    final picked = await _pickProfile(
+      context,
+      'Exit profile (You → WireGuard → this profile)',
+      candidates,
+    );
+    if (picked == null) return;
+    picked.detourProfileId = wg.id;
+    xray.select(picked);
+    await xray.save();
+    xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _clearProfileExit() async {
+    final exit = _profileExit;
+    if (exit == null) return;
+    exit.detourProfileId = '';
+    await xray.save();
+    xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wg = _wg;
+    final exit = _profileExit;
+    final awg = wg != null && !detourHopEligible(wg);
+    return MapSettingsPanel(
+      title: 'CHANGE EXIT COUNTRY / IP',
+      children: [
+        MapSettingRow(
+          label: 'Exit through WARP',
+          subtitle: wg == null
+              ? 'Select a WireGuard profile first. You → WireGuard → WARP (exit).'
+              : 'You → ${wg.displayName} → WARP (exit). '
+                    'Applies to the next connection.',
+          trailing: EmberToggle(
+            value: _warpExit,
+            onChanged: wg == null || awg ? null : _setWarp,
+          ),
+        ),
+        MapSettingRow(
+          label: 'WARP country',
+          subtitle: 'Pick the exit country (same picker as the WARP page).',
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => WarpCountryPage(xray: xray),
+            ),
+          ),
+        ),
+        MapSettingRow(
+          label: 'Exit through a profile',
+          subtitle: exit != null
+              ? 'You → ${wg?.displayName} → ${exit.displayName} (exit). '
+                    'Tap to change; the exit profile becomes selected.'
+              : 'Pick a proxy profile as the second exit; '
+                    'WireGuard stays the entry hop.',
+          trailing: const Icon(Icons.chevron_right),
+          onTap: wg == null || awg ? null : _pickExit,
+        ),
+        if (exit != null)
+          MapSettingRow(
+            label: 'Remove profile exit',
+            subtitle: 'Back to WireGuard alone.',
+            trailing: const Icon(Icons.close),
+            onTap: _clearProfileExit,
+          ),
+        MapSettingRow(
+          label: _exitLine(xray),
+          subtitle: awg
+              ? 'This profile carries AmneziaWG parameters — '
+                    'chaining needs plain WireGuard in this build, '
+                    'so the exit options above are off for it.'
+              : 'Shown only from a proven through-tunnel check, '
+                    'never guessed from the picker. Mozilla/Lantern '
+                    'cannot be a second exit yet (no local exit leg).',
+          trailing: const SizedBox.shrink(),
+          divider: false,
+        ),
+      ],
+    );
+  }
+}
+
+/// Shadowsocks-inside-WARP card (WARP page).
+class WarpSsChainPanel extends StatefulWidget {
+  const WarpSsChainPanel({super.key, required this.xray});
+  final XrayController xray;
+  @override
+  State<WarpSsChainPanel> createState() => _WarpSsChainPanelState();
+}
+
+class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
+  XrayController get xray => widget.xray;
+
+  bool get _on => xray.settings.underlay == 'warp';
+  bool get _iranDirect =>
+      xray.settings.routingPreset == RoutingPreset.bypassIran;
+
+  Profile? get _ss {
+    final s = xray.selected;
+    return s != null && s.protocol == Protocol.shadowsocks ? s : null;
+  }
+
+  Future<void> _setOn(bool on) async {
+    await xray.setUnderlay(on ? 'warp' : 'none');
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickSs() async {
+    final candidates = xray.profiles
+        .where((p) => p.protocol == Protocol.shadowsocks)
+        .toList();
+    final picked = await _pickProfile(
+      context,
+      'Shadowsocks profile (exit = its country)',
+      candidates,
+    );
+    if (picked == null) return;
+    xray.select(picked);
+    await xray.save();
+    xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _setIranDirect(bool on) async {
+    xray.settings.routingPreset = on
+        ? RoutingPreset.bypassIran
+        : RoutingPreset.global;
+    xray.notifySettingsChanged();
+    await xray.save();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ss = _ss;
+    return MapSettingsPanel(
+      title: 'SHADOWSOCKS INSIDE WARP',
+      children: [
+        MapSettingRow(
+          label: 'SS inside WARP',
+          subtitle:
+              'You → WARP → Shadowsocks (exit IP = SS country). '
+              'Arms the next V2Ray connection; plain WARP '
+              'connect above is unchanged.',
+          trailing: EmberToggle(value: _on, onChanged: _setOn),
+        ),
+        MapSettingRow(
+          label: 'Shadowsocks profile',
+          subtitle: ss?.displayName ?? 'None selected — tap to pick.',
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _pickSs,
+        ),
+        MapSettingRow(
+          label: 'WARP country',
+          subtitle: 'Entry country for the WARP hop.',
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => WarpCountryPage(xray: xray),
+            ),
+          ),
+        ),
+        MapSettingRow(
+          label: 'Iranian sites direct',
+          subtitle: 'Iranian domains/IPs bypass the chain.',
+          trailing: EmberToggle(value: _iranDirect, onChanged: _setIranDirect),
+        ),
+        MapSettingRow(
+          label: _exitLine(xray),
+          subtitle:
+              'Connect from the V2Ray page with the SS profile '
+              'selected; the exit shown is the proven one.',
+          trailing: const SizedBox.shrink(),
+          divider: false,
+        ),
+      ],
+    );
+  }
+}

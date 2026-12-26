@@ -37,6 +37,7 @@ import 'qeli_pages.dart';
 import 'urnetwork_engine_pages.dart';
 import 'warp_settings_page.dart';
 import 'wireguard_pages.dart';
+import 'v2ray_feature_panels.dart';
 import '../../l10n/engine_message_localizer.dart';
 
 class EmberHome extends StatefulWidget {
@@ -1204,6 +1205,24 @@ class _V2rayHome extends StatelessWidget {
             QuickPresetsCard(xray: xray, stopOtherEngine: stopOtherEngine),
             const SizedBox(height: 12),
             _UnderlayCard(xray: xray),
+            // Build 2249: engine feature panels live on the
+            // V2Ray page now, not in Settings.
+            const SizedBox(height: 14),
+            IranFeatures2147Panel(xray: xray),
+            const SizedBox(height: 14),
+            Features2196Panel(xray: xray),
+            const SizedBox(height: 14),
+            Features2230Panel(xray: xray),
+            const SizedBox(height: 14),
+            Features2233Panel(xray: xray),
+            const SizedBox(height: 14),
+            Features2234Panel(xray: xray),
+            const SizedBox(height: 14),
+            Features2235Panel(xray: xray),
+            const SizedBox(height: 14),
+            Features2246Panel(xray: xray),
+            const SizedBox(height: 14),
+            Features2247Panel(xray: xray),
             const SizedBox(height: 12),
             _WarpCard(xray: xray, cfwarp: cfwarp, masque: masque),
             const SizedBox(height: 12),

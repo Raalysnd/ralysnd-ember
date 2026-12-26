@@ -27,6 +27,7 @@ import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import 'chain_panels_2249.dart';
 import 'profile_editor.dart';
 import 'qr_pages.dart';
 import 'wg_scan_page.dart';
@@ -1067,6 +1068,8 @@ class WireGuardHomePage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _WgWstunnelCard(xray: xray),
+          const SizedBox(height: 12),
+          WgExitChainPanel(xray: xray),
         ],
       ),
     );

@@ -102,6 +102,27 @@ bool detourEligible(Profile p) =>
     p.protocol != Protocol.wireguard &&
     p.protocol != Protocol.hysteria2;
 
+/// Build 2249 (owner: WG exit change): a plain WireGuard
+/// profile CAN be the entry hop — the exit profile's TCP
+/// dial rides through the WG outbound (the sing-box
+/// detour-to-endpoint shape). It still cannot be the
+/// TARGET (its own UDP peer dial cannot ride a TCP
+/// dialerProxy), and AmneziaWG parameters refuse: the
+/// Xray WG outbound has no AWG fields, so chaining an
+/// AWG profile would silently dial plain WG.
+bool detourHopEligible(Profile p) =>
+    detourEligible(p) ||
+    (p.protocol == Protocol.wireguard &&
+        p.awgJc.isEmpty &&
+        p.awgJmin.isEmpty &&
+        p.awgJmax.isEmpty &&
+        p.awgS1.isEmpty &&
+        p.awgS2.isEmpty &&
+        p.awgH1.isEmpty &&
+        p.awgH2.isEmpty &&
+        p.awgH3.isEmpty &&
+        p.awgH4.isEmpty);
+
 /// The resulting traffic path for [p] as one line:
 /// "You → hop → … → P (exit)". With [extraHop] the path
 /// shows the would-be chain after appending that hop at
@@ -176,8 +197,8 @@ BulkDetourResult applyBulkDetour({
     }
     final detourChain = resolveDetourChain(detour, byId);
     if (!detourEligible(target) ||
-        !detourEligible(detour) ||
-        detourChain.chain.any((h) => !detourEligible(h))) {
+        !detourHopEligible(detour) ||
+        detourChain.chain.any((h) => !detourHopEligible(h))) {
       skipped[id] = DetourSkip.sidecarServed;
       continue;
     }
