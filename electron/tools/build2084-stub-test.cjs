@@ -138,11 +138,11 @@ function extractFn(src, marker) {
 }
 /* stamps + registration parity */
 {
-  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2095'),
-    'stamps: rail/footer 2095');
+  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2096'),
+    'stamps: rail/footer 2096');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('v2093') && tpl.includes('v2095') && tpl.includes('BUILD 2095'),
-    'stamps: templates 2095');
+  ok(!tpl.includes('v2093') && tpl.includes('v2096') && tpl.includes('BUILD 2096'),
+    'stamps: templates 2096');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const runner = fs.readFileSync(path.join(__dirname, 'run-stub-suites.cjs'), 'utf8');
   ok(ps1.includes("'build2084-stub-test.cjs'") &&
