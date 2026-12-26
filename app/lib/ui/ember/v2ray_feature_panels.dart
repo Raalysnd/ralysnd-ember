@@ -89,6 +89,13 @@ import 'wireguard_pages.dart';
 import 'xray_logs_page.dart';
 import '../../l10n/engine_message_localizer.dart';
 
+const _navChevron = Icon(
+  // Build 2056 (audit Batch 9): the app is English LTR — the
+  // forward chevron points right, not left.
+  Icons.chevron_right_rounded,
+  color: MapUi.faint,
+  size: 20,
+
 /// Build 2207 (rescan 2206 D4): lazy first build +
 /// hidden cache for the Settings tab; see
 /// [EmberSettings.build]. While hidden after a first
