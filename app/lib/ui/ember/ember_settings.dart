@@ -175,6 +175,20 @@ class EmberSettings extends StatelessWidget {
   }
 
   Widget _buildGuarded(BuildContext context) {
+    final v2ray = settings.emberMode == 1;
+    // Build 2248: rebuild on settings edits only (see
+    // XrayController.settingsVersion) — before this the
+    // page listened to nothing and toggles looked dead.
+    if (v2ray) {
+      return ValueListenableBuilder<int>(
+        valueListenable: xray.settingsVersion,
+        builder: (context, _, _) => _settingsList(context),
+      );
+    }
+    return _settingsList(context);
+  }
+
+  Widget _settingsList(BuildContext context) {
     final l = AppLocalizations.of(context);
     final v2ray = settings.emberMode == 1;
     final psiphonMode = settings.emberMode == 2;
@@ -186,6 +200,9 @@ class EmberSettings extends StatelessWidget {
     final urMode = settings.emberMode == 8;
     final qeliMode = settings.emberMode == 9;
     return ListView(
+      // Build 2248 (lag): a smaller cache window builds
+      // fewer heavy panels ahead of the viewport.
+      scrollCacheExtent: const ScrollCacheExtent.pixels(120),
       // Build 2074 (audit item 26): the bottom padding was
       // 8 dp — the last rows and the credit sat flush against
       // the shell's bottom bar. 32 dp clears it.
@@ -1061,8 +1078,11 @@ class _WarpSection extends StatelessWidget {
             value: xray.settings.killSwitch,
             onChanged: (v) async {
               xray.settings.killSwitch = v;
-              await xray.save();
+              // Build 2248: notify BEFORE the whole-store write so the
+              // tapped control rebuilds in the tap frame, not after
+              // vault+encode+fsync. The value is already mutated.
               xray.notifySettingsChanged();
+              await xray.save();
             },
           ),
           divider: false,
@@ -2180,8 +2200,11 @@ class _XraySection extends StatelessWidget {
   /// through here, and the notify lands the new value on
   /// screen at once.
   Future<void> _saveSection() async {
-    await xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     xray.notifySettingsChanged();
+    await xray.save();
   }
 
   Future<void> _save(BuildContext context) async {
@@ -6736,8 +6759,11 @@ class _IranFeatures2147PanelState extends State<_IranFeatures2147Panel> {
   XraySettings get s => widget.xray.settings;
 
   Future<void> _save() async {
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    await widget.xray.save();
     if (mounted) setState(() {});
   }
 
@@ -7133,8 +7159,11 @@ class _Features2196PanelState extends State<_Features2196Panel> {
   XraySettings get s => widget.xray.settings;
 
   Future<void> _save() async {
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    await widget.xray.save();
     if (mounted) setState(() {});
   }
 
@@ -7274,8 +7303,11 @@ class _Features2230PanelState extends State<_Features2230Panel> {
   XraySettings get s => widget.xray.settings;
 
   Future<void> _save() async {
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    await widget.xray.save();
     if (mounted) setState(() {});
   }
 
@@ -7354,8 +7386,11 @@ class _Features2233PanelState extends State<_Features2233Panel> {
   XraySettings get s => widget.xray.settings;
 
   Future<void> _save() async {
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    await widget.xray.save();
     if (mounted) setState(() {});
   }
 
@@ -7426,8 +7461,11 @@ class _Features2234PanelState extends State<_Features2234Panel> {
   XraySettings get s => widget.xray.settings;
 
   Future<void> _save() async {
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    await widget.xray.save();
     if (mounted) setState(() {});
   }
 
@@ -7498,8 +7536,11 @@ class _Features2235PanelState extends State<_Features2235Panel> {
   XraySettings get s => widget.xray.settings;
 
   Future<void> _save() async {
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    await widget.xray.save();
     if (mounted) setState(() {});
   }
 
@@ -7559,8 +7600,11 @@ class _Features2246PanelState extends State<_Features2246Panel> {
   XraySettings get s => widget.xray.settings;
 
   Future<void> _save() async {
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    await widget.xray.save();
     if (mounted) setState(() {});
   }
 
@@ -7633,8 +7677,11 @@ class _Features2247PanelState extends State<_Features2247Panel> {
   XraySettings get s => widget.xray.settings;
 
   Future<void> _save() async {
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    await widget.xray.save();
     if (mounted) setState(() {});
   }
 

@@ -2,6 +2,7 @@
 /// surfaces, glass cards, the ember-orange gradient, one radius and
 /// spacing scale everywhere — Mozilla screens and V2Ray screens alike.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../../l10n/app_localizations.dart';
@@ -791,7 +792,7 @@ class UsageBar extends StatelessWidget {
 /// gradient capsule with a soft glow and the dark ON micro-text
 /// when on, a mid-grey capsule with dark OFF text when off (the
 /// mobile samples' switch).
-class EmberToggle extends StatelessWidget {
+class EmberToggle extends StatefulWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
 
@@ -816,6 +817,55 @@ class EmberToggle extends StatelessWidget {
   });
 
   @override
+  State<EmberToggle> createState() => _EmberToggleState();
+}
+
+class _EmberToggleState extends State<EmberToggle> {
+  // Build 2248 (owner 2026-12-26: delayed tick): the knob
+  // flips in the tap frame. Settings callbacks persist the
+  // whole store (vault + encode + fsync) before the parent
+  // rebuilds, so a purely controlled toggle sat in its old
+  // state for that whole write. Optimistic local state
+  // shows the tapped value at once; the parent's value
+  // takes over as soon as it rebuilds, and if it never
+  // confirms (save failed / callback refused) the knob
+  // reverts to the parent's truth after a short window.
+  bool? _optimistic;
+  Timer? _revert;
+
+  bool get value => _optimistic ?? widget.value;
+  ValueChanged<bool>? get onChanged => widget.onChanged;
+  String? get label => widget.label;
+  bool get dimWhenDisabled => widget.dimWhenDisabled;
+
+  @override
+  void didUpdateWidget(EmberToggle old) {
+    super.didUpdateWidget(old);
+    if (_optimistic != null && widget.value == _optimistic) {
+      _optimistic = null;
+      _revert?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _revert?.cancel();
+    super.dispose();
+  }
+
+  void _tap() {
+    final next = !value;
+    setState(() => _optimistic = next);
+    _revert?.cancel();
+    _revert = Timer(const Duration(seconds: 3), () {
+      if (mounted && _optimistic != null && widget.value != _optimistic) {
+        setState(() => _optimistic = null);
+      }
+    });
+    onChanged!(next);
+  }
+
+  @override
   Widget build(BuildContext context) => Semantics(
     // Build 2116 (B9-5): switch semantics — the bare
     // GestureDetector was invisible to TalkBack, so no
@@ -826,7 +876,7 @@ class EmberToggle extends StatelessWidget {
     label: label,
     toggled: value,
     enabled: onChanged != null,
-    onTap: onChanged == null ? null : () => onChanged!(!value),
+    onTap: onChanged == null ? null : _tap,
     child: ExcludeSemantics(
       // Build 2225 (Low B3): a disabled toggle dims
       // centrally — Mozilla/HTTPS toggles rendered
@@ -834,7 +884,7 @@ class EmberToggle extends StatelessWidget {
       child: Opacity(
         opacity: onChanged == null && dimWhenDisabled ? 0.45 : 1,
         child: GestureDetector(
-          onTap: onChanged == null ? null : () => onChanged!(!value),
+          onTap: onChanged == null ? null : _tap,
           // Build 2058 (audit §5 shared widgets): the visible knob
           // stays 50×26, but the tap target carries transparent
           // padding above/below the track as part of the

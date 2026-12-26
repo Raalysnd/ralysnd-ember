@@ -168,6 +168,10 @@ const int helperSustainedReadyMs = 2 * 60 * 1000;
 const int helperReadErrorJournalMaxInWindow = 2;
 
 /// One helper's read-failure journal budget state (H2).
+
+/// Build 2248: worker-isolate store encoder (see _writeStore).
+String _encodeStoreDoc(Map<String, Object?> doc) => jsonEncode(doc);
+
 class _HelperReadErrorJournal {
   _HelperReadErrorJournal(this.epoch, this.windowStartMs);
   final int epoch;
@@ -5643,11 +5647,39 @@ class XrayController extends ChangeNotifier {
   /// "sometimes nothing loads on the next start" failure.
   Future<void> _saveChain = Future<void>.value();
 
+  /// Build 2248 (owner lag/battery): saves coalesce. A tap
+  /// burst (or a stats save landing on a settings tap) used
+  /// to queue one WHOLE-store write per call — vault rewrite
+  /// of every profile secret, full JSON encode, fsync —
+  /// serially, so the last toggle waited behind all of
+  /// them. One running + one queued write is enough: the
+  /// queued write builds its document when it runs, so it
+  /// carries every mutation made while it waited.
+  int _savesPending = 0;
+
+  /// Build 2248: vault values this process already wrote
+  /// successfully, by vault key. Unchanged secrets are not
+  /// re-encrypted/re-written on every save (hundreds of
+  /// Keystore platform calls per settings tap before).
+  /// Empty string marks a confirmed delete. The first save
+  /// after launch writes everything (migration safety);
+  /// a failed write never enters the cache, so the next
+  /// save retries it (fail-closed unchanged).
+  final Map<String, String> _vaultWritten = {};
+
   Future<void> _save() {
     // Build 2218 (Medium C): every save is a store
     // mutation a running orphan sweep must not race.
     _storeGeneration++;
-    _saveChain = _saveChain.then((_) => _writeStore());
+    if (_savesPending >= 2) return _saveChain;
+    _savesPending++;
+    _saveChain = _saveChain.then((_) async {
+      try {
+        await _writeStore();
+      } finally {
+        _savesPending--;
+      }
+    });
     return _saveChain;
   }
 
@@ -5821,10 +5853,18 @@ class XrayController extends ChangeNotifier {
       }
       await file.parent.create(recursive: true);
       final tmp = File('${file.path}.tmp');
-      await tmp.writeAsString(
-        jsonEncode(_buildStoreDoc(scrubSecrets: scrubbed)),
-        flush: true,
-      );
+      // Build 2248 (lag/battery): encoding the whole store
+      // (every profile) ran on the UI isolate per save.
+      // The document is plain JSON values, so encode it in
+      // a worker isolate; fall back inline if it refuses.
+      final doc = _buildStoreDoc(scrubSecrets: scrubbed);
+      String encoded;
+      try {
+        encoded = await compute(_encodeStoreDoc, doc);
+      } catch (_) {
+        encoded = jsonEncode(doc);
+      }
+      await tmp.writeAsString(encoded, flush: true);
       await tmp.rename(file.path);
       // Build 2071 (review §5.4): a save that lands clears
       // a save-failure complaint. A damaged-at-load
@@ -5866,11 +5906,17 @@ class XrayController extends ChangeNotifier {
     var ok = true;
     Future<void> put(String settingsKey, String value) async {
       final vaultKey = vaultKeyForSettingsSecret(settingsKey);
+      if (_vaultWritten[vaultKey] == value) return;
       if (value.isEmpty) {
         await SecretStore.delete(vaultKey);
+        _vaultWritten[vaultKey] = value;
         return;
       }
-      if (!await SecretStore.store(vaultKey, value)) ok = false;
+      if (!await SecretStore.store(vaultKey, value)) {
+        ok = false;
+      } else {
+        _vaultWritten[vaultKey] = value;
+      }
     }
 
     // Build 2195 (M5): iterate the ONE key list — the
@@ -5967,20 +6013,26 @@ class XrayController extends ChangeNotifier {
       Map<String, Object?> blob, {
       String? legacyKey,
     }) async {
+      final encoded = blob.isEmpty ? '' : jsonEncode(blob);
+      if (_vaultWritten[vaultKey] == encoded) return;
       if (blob.isEmpty) {
         await SecretStore.delete(vaultKey);
+        _vaultWritten[vaultKey] = encoded;
         if (legacyKey != null && legacyKey != vaultKey) {
           await SecretStore.delete(legacyKey);
         }
         return;
       }
-      if (!await SecretStore.store(vaultKey, jsonEncode(blob))) {
+      if (!await SecretStore.store(vaultKey, encoded)) {
         ok = false;
       } else if (legacyKey != null && legacyKey != vaultKey) {
+        _vaultWritten[vaultKey] = encoded;
         // Build 2221 (Low C6): the exotic-id blob now
         // lives under its hash-suffixed key; the legacy
         // collision-shared copy goes.
         await SecretStore.delete(legacyKey);
+      } else {
+        _vaultWritten[vaultKey] = encoded;
       }
     }
 
@@ -6833,7 +6885,11 @@ class XrayController extends ChangeNotifier {
               profileSecretsVaultKey(id),
               jsonEncode(blob),
             );
-      if (ok) _dirtyExitIdentityIds.remove(id);
+      if (ok) {
+        _dirtyExitIdentityIds.remove(id);
+        // Build 2248: this write bypassed the vault cache.
+        _vaultWritten.remove(profileSecretsVaultKey(id));
+      }
     }
   }
 
@@ -7130,7 +7186,17 @@ class XrayController extends ChangeNotifier {
   /// needs the rebuild at once. Deliberately separate from
   /// save() — the 2 s stats poll also saves, and notifying on
   /// every one of those would rebuild listeners constantly.
+  /// Build 2248 (owner: Settings toggles dead/delayed):
+  /// the Settings page never listened to this controller,
+  /// so notifyListeners rebuilt only the shell header/bar
+  /// and a tapped toggle showed its old state until
+  /// navigation. This version bumps ONLY on a settings
+  /// edit (never on the 2 s poll), and the Settings page
+  /// rebuilds its V2Ray panels from it.
+  final ValueNotifier<int> settingsVersion = ValueNotifier<int>(0);
+
   void notifySettingsChanged() {
+    settingsVersion.value++;
     _syncHousekeepingTimers();
     // Build 2230 (#13): the strict-fetch latch follows the
     // toggle at once, not at the next poll tick.

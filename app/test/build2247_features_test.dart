@@ -35,8 +35,8 @@ Profile prof(
 
 void main() {
   test('version pin 2247', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2247'));
-    expect(src('lib/app_info.dart'), contains("defaultValue: '2247'"));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2248'));
+    expect(src('lib/app_info.dart'), contains("defaultValue: '2248'"));
   });
 
   test('all 2247 gates default OFF + round-trip', () {

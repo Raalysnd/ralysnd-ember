@@ -39,9 +39,14 @@ class _BlindRelayPageState extends State<BlindRelayPage> {
   XraySettings get s => widget.xray.settings;
 
   Future<void> _save() async {
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    // Build 2248: this page has no settings listener, so
+    // repaint in the tap frame, not after the store write.
     if (mounted) setState(() {});
+    await widget.xray.save();
   }
 
   @override
@@ -390,8 +395,11 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
   Future<void> _saveSettings() async {
     s.byokModel = _modelField.text.trim();
     s.byokBaseUrl = _baseField.text.trim();
-    await widget.xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     widget.xray.notifySettingsChanged();
+    await widget.xray.save();
   }
 
   Future<void> _send() async {
@@ -571,8 +579,11 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
           ByokUndoEntry(action.title, () async {
             if (!xray.profiles.any((p) => p.id == snapshot.id)) {
               xray.profiles = [...xray.profiles, snapshot];
-              await xray.save();
+              // Build 2248: notify BEFORE the whole-store write so the
+              // tapped control rebuilds in the tap frame, not after
+              // vault+encode+fsync. The value is already mutated.
               xray.notifySettingsChanged();
+              await xray.save();
             }
           }),
         );

@@ -194,6 +194,6 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(pubspec, contains('version: 2.2.0+2247')); // 2209 battery lane
+    expect(pubspec, contains('version: 2.2.0+2248')); // 2209 battery lane
   });
 }

@@ -175,9 +175,14 @@ class AtomicJsonStore {
     // Build 2205 (scan 45): owner-only (0600) — session
     // configs and stores carry credentials. Best-effort:
     // a platform without chmod keeps the app-private dir.
-    try {
-      await Process.run('chmod', ['600', tmp.path]);
-    } catch (_) {}
+    // Build 2248 (lag/battery): no chmod spawn on Android —
+    // the store lives in the app-private directory, and a
+    // process spawn per atomic write was pure overhead.
+    if (!Platform.isAndroid) {
+      try {
+        await Process.run('chmod', ['600', tmp.path]);
+      } catch (_) {}
+    }
     await tmp.rename(file.path);
   }
 }

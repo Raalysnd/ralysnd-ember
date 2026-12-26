@@ -19,7 +19,7 @@ const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '2.2.0');
 /// as [appVersion] above.
 const appBuildNumber = String.fromEnvironment(
   'APP_BUILD',
-  defaultValue: '2247',
+  defaultValue: '2248',
 );
 
 /// The GitHub repository, "owner/name", for the source link and the update

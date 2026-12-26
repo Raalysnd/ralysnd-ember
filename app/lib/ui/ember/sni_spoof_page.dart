@@ -29,8 +29,11 @@ class _SniSpoofPageState extends State<SniSpoofPage> {
   XrayController get xray => widget.xray;
 
   Future<void> _persist() async {
-    await xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     xray.notifySettingsChanged();
+    await xray.save();
     if (mounted) setState(() {});
   }
 

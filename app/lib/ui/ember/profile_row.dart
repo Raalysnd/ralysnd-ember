@@ -659,8 +659,11 @@ Future<void> actOnProfile(
       final ms = await probeProfileTcp(profile);
       profile.tcpPingMs = ms;
       profile.tcpPingFailed = ms < 0;
-      await xray.save();
+      // Build 2248: notify BEFORE the whole-store write so the
+      // tapped control rebuilds in the tap frame, not after
+      // vault+encode+fsync. The value is already mutated.
       xray.notifySettingsChanged();
+      await xray.save();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

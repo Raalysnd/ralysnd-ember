@@ -1101,8 +1101,11 @@ class _V2raySubsState extends State<_V2raySubs> {
     } else {
       ids.add(sub.id);
     }
-    await xray.save();
+    // Build 2248: notify BEFORE the whole-store write so the
+    // tapped control rebuilds in the tap frame, not after
+    // vault+encode+fsync. The value is already mutated.
     xray.notifySettingsChanged();
+    await xray.save();
     if (mounted) setState(() {});
   }
 
@@ -1658,8 +1661,11 @@ class _SubBandState extends State<_SubBand> {
                                           profileId: p.id,
                                           eligibleProfileIds: eligibleIds,
                                         );
-                                    await xray.save();
+                                    // Build 2248: notify BEFORE the whole-store write so the
+                                    // tapped control rebuilds in the tap frame, not after
+                                    // vault+encode+fsync. The value is already mutated.
                                     xray.notifySettingsChanged();
+                                    await xray.save();
                                     // Build 2219 (rescan 2218
                                     // Low B1): the sheet is
                                     // dismissible and save is

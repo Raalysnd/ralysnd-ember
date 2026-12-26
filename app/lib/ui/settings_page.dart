@@ -188,7 +188,25 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Saves [values] (path → value) through the core and reads the config
   /// again; true when the core accepted it.
   Future<bool> _save(Map<List<String>, Object?> values) async {
-    setState(() => _saving = true);
+    // Build 2248 (owner lag): apply optimistically in the
+    // tap frame; the core round-trips no longer gate the
+    // tick. On failure _load below restores the truth.
+    setState(() {
+      _saving = true;
+      final config = _config;
+      if (config != null) {
+        values.forEach((path, value) {
+          var node = config;
+          for (final key in path.take(path.length - 1)) {
+            node = switch (node[key]) {
+              final Map<String, Object?> m => m,
+              _ => node[key] = <String, Object?>{},
+            };
+          }
+          node[path.last] = value;
+        });
+      }
+    });
     final ok = await runShowingErrors(
       context,
       () => _core.editSettings((config) {
@@ -207,8 +225,12 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return ok;
     setState(() => _saving = false);
     if (ok) {
-      await _load();
+      // Build 2248: local config already carries the
+      // accepted values; the extra GET was a round-trip
+      // per tap for no new information.
       if (mounted) _toast(AppLocalizations.of(context).saved);
+    } else {
+      await _load();
     }
     return ok;
   }

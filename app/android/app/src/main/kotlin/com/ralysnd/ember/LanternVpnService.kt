@@ -1434,9 +1434,24 @@ class LanternVpnService : VpnService() {
                     val screenOn =
                         getSystemService(PowerManager::class.java)
                             ?.isInteractive ?: true
+                    // Build 2248 (battery, Lantern 28.5%/h):
+                    // once proven and settled for a minute,
+                    // the screen-on status poll stretches
+                    // 3.5 s -> 10 s. Death detection (2
+                    // misses) then takes up to ~20 s instead
+                    // of ~7 s on a settled session — the
+                    // stated tradeoff; connecting/unproven
+                    // keeps 3.5 s exactly.
+                    val settled = LanternStateStore.connected &&
+                        LanternStateStore.proven &&
+                        connectedSinceMs > 0 &&
+                        System.currentTimeMillis() - connectedSinceMs >= 60_000
                     Thread.sleep(
-                        if (screenOn) STATUS_POLL_MS
-                        else STATUS_POLL_SCREEN_OFF_MS
+                        when {
+                            !screenOn -> STATUS_POLL_SCREEN_OFF_MS
+                            settled -> STATUS_POLL_SETTLED_MS
+                            else -> STATUS_POLL_MS
+                        }
                     )
                 } catch (e: InterruptedException) {
                     return@execute
@@ -1772,6 +1787,7 @@ class LanternVpnService : VpnService() {
         private const val TAG = "LanternVpnService"
         private const val MTU = 1500
         private const val STATUS_POLL_MS = 3_500L
+        private const val STATUS_POLL_SETTLED_MS = 10_000L
         // Build 2236 (battery): 30 s -> 60 s screen-off; death
         // detection (2 misses) can take up to ~120 s screen-off.
         private const val STATUS_POLL_SCREEN_OFF_MS = 60_000L
