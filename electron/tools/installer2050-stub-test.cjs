@@ -1128,7 +1128,7 @@ function sectionPins() {
        flat.includes('is EMPTY (or unreadable)'),
       'U: 2091 CI fix 4 — RemoveSecureTree logs the surviving path AND its contents (named file vs empty/ACL-stranded folder)');
   }
-  ok(/\[int\]\$BuildNumber = 2095/.test(build), 'I: BuildNumber default is 2094 (re-pinned per build, BUILD 2089)');
+  ok(/\[int\]\$BuildNumber = 2096/.test(build), 'I: BuildNumber default is 2094 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');
   ok(build.includes("'foundation2050-stub-test.cjs'") && build.includes("'installer2050-stub-test.cjs'"),
