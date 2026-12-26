@@ -33,7 +33,7 @@
   {
    "name": "libzurvan.so",
    "path": "app/android/app/src/main/jniLibs/arm64-v8a/libzurvan.so",
-   "sha256": "50cddae1d1e2e47bac0bcf4207e2ac9f6513d95c1612b131a258d0950fa16772",
+   "sha256": "af60acc3af03361b9267e9def30b8545f146669a8b48f46ec03b8d8d0d988c97",
    "source": "Zurvan-Core/Zurvan @ 44a95026384c6056b4799bba3542c1cc136dc688 (libzurvan_ffi.so renamed; no upstream Cargo.lock, deps float)",
    "toolchain": "rust 1.100.0, NDK 30.0.16248370, aarch64-linux-android26, cmake/ninja (aws-lc-sys)"
   },
