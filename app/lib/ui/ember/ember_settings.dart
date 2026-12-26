@@ -202,7 +202,7 @@ class EmberSettings extends StatelessWidget {
     return ListView(
       // Build 2248 (lag): a smaller cache window builds
       // fewer heavy panels ahead of the viewport.
-      scrollCacheExtent: const ScrollCacheExtent.pixels(120),
+      cacheExtent: 120,
       // Build 2074 (audit item 26): the bottom padding was
       // 8 dp — the last rows and the credit sat flush against
       // the shell's bottom bar. 32 dp clears it.
