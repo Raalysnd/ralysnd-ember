@@ -252,7 +252,7 @@ void main() {
     });
 
     test('the settings UI carries one priority toggle per group', () {
-      final settings = _read('lib/ui/ember/ember_settings.dart');
+      final settings = _read('lib/ui/ember/v2ray_feature_panels.dart');
       // PIN UPDATED by build 2167 (WS4): the toggle label is
       // localized — ARB key emberSettingsPriorityFailover
       // (en 'Priority failover: {name}'), fed sub.name at its
@@ -360,7 +360,7 @@ void main() {
       expect(c.contains('dpiLabMemory.record('), isTrue);
       // Sidecar-served profiles never race.
       expect(c.contains('!servedViaSidecar(p))'), isTrue);
-      final settings = _read('lib/ui/ember/ember_settings.dart');
+      final settings = _read('lib/ui/ember/v2ray_feature_panels.dart');
       // PIN UPDATED by build 2167 (WS4): localized — ARB key
       // emberSettingsParallelMethodRacing (en 'Parallel
       // method racing'), used in ember_settings.dart.

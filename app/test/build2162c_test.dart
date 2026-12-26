@@ -486,7 +486,7 @@ void main() {
 
   group('2162 workstream C — settings toggles', () {
     test('all three gates have a Settings toggle in the 2161 style', () {
-      final settings = _read('lib/ui/ember/ember_settings.dart');
+      final settings = _read('lib/ui/ember/v2ray_feature_panels.dart');
       expect(settings.contains('s.stunNatTest'), isTrue);
       expect(settings.contains('s.warpQuickStart'), isTrue);
       expect(settings.contains('s.diagnosticsQrPull'), isTrue);

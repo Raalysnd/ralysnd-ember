@@ -308,7 +308,7 @@ void main() {
   });
 
   test('settings panel wires all four toggles', () {
-    final s = src('lib/ui/ember/ember_settings.dart');
+    final s = src('lib/ui/ember/v2ray_feature_panels.dart');
     expect(s, contains('_Features2246Panel'));
     expect(s, contains('s.exitServerBadge'));
     expect(s, contains('s.quietDeadWgPeer'));

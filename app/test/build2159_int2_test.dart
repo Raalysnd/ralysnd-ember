@@ -15,7 +15,7 @@ import 'package:firefox_vpn/psiphon/psiphon_controller.dart';
 String _src(String rel) => File('lib/$rel').readAsStringSync();
 
 void main() {
-  final settings = _src('ui/ember/ember_settings.dart');
+  final settings = _src('ui/ember/v2ray_feature_panels.dart');
 
   group('Build 2159 (INT-2): ember_settings subscription toggles', () {
     test('resilient download + pre-resolve bind the locked fields', () {

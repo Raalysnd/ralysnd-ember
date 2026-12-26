@@ -76,7 +76,7 @@ void main() {
     });
 
     test('gate-enable captures a baseline; the Home card shows the note', () {
-      final settings = dartSrc('ui/ember/ember_settings.dart');
+      final settings = dartSrc('ui/ember/v2ray_feature_panels.dart');
       expect(settings.contains('captureLeakBaselineNow'), isTrue);
       final home = dartSrc('ui/ember/ember_home.dart');
       expect(home.contains('leakBaselineNote'), isTrue);

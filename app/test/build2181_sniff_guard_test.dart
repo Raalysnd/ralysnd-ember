@@ -385,7 +385,7 @@ void main() {
   group('F4 FIX (review M3): masked-SNI-only is a visible toggle', () {
     test('the Iran-features panel wires it beside the guard', () {
       final panel = File(
-        'lib/ui/ember/ember_settings.dart',
+        'lib/ui/ember/v2ray_feature_panels.dart',
       ).readAsStringSync();
       final section = panel.substring(
         panel.indexOf('emberSettingsSniffGuardRememberRelays'),
