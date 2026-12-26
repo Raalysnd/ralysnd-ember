@@ -9,84 +9,18 @@
 /// page, reached from the «اینفو» row in the general section.
 
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' hide appBuildNumber;
 
-import '../../aether/aether_controller.dart';
-import '../../app_info.dart';
-import '../../app_settings.dart';
-import '../../core/android_core.dart';
-import '../../core/core_controller.dart';
-import '../../core/models.dart';
-import '../../lantern/lantern_controller.dart';
 import '../../l10n/app_localizations.dart';
-import '../../openvpn/openvpn_controller.dart';
-import 'automation_pages.dart';
-import 'daily_report_page.dart';
-import 'dns_presets_page.dart';
 import 'features_2196_pages.dart';
 import 'iran_pages_2147.dart';
-import 'smart_iran_page.dart';
-import '../../platform.dart';
-import '../../psiphon/psiphon_controller.dart';
-import '../../qeli/qeli_controller.dart';
-import '../../zurvan/zurvan_controller.dart';
-import '../../xray/config_builder.dart'
-    show primaryResolver, dnsGroupMembers, resolverUnderTransport;
-import '../../xray/config_mixins.dart';
-import '../../xray/dns_hosts.dart';
-import '../../xray/hwid.dart';
-import '../../xray/rule_builder_model.dart';
-import '../../xray/ruleset_import.dart';
-import '../../xray/service_exceptions.dart';
-import '../../xray/sub_fetcher.dart'
-    show CheckedRedirectRefusal, applySubFetchProxy, openRedirectCheckedGet;
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
-import '../../xray/xray_platform.dart';
-import '../../xray/zapret_args.dart';
-import '../bypass_apps_page.dart';
-import '../logs_page.dart';
-import '../settings_page.dart';
-import '../widgets.dart' show languageNames;
-import 'battery_report.dart';
-import 'ember_format.dart';
-import 'ember_info.dart';
-import 'app_lock.dart';
-import 'ember_sync.dart';
-import 'mozilla_bootstrap.dart';
-import 'ember_updater.dart';
-import 'ember_logs_page.dart';
-import 'chain_builder_page.dart';
-import 'pairing.dart';
-import 'leak_test_page.dart';
 import 'ember_theme.dart';
-import 'lantern_pages.dart';
-import 'ember_dialogs.dart';
 import 'map_widgets.dart';
-import 'openvpn_pages.dart';
-import 'psiphon_pages.dart';
-import 'qeli_pages.dart';
-import 'zurvan_pages.dart';
-import 'dpi_lab_page.dart';
-import 'assistant_page.dart';
 import 'features_2247_pages.dart';
-import 'regionhop_page.dart';
-import 'rule_builder_page.dart';
-import 'urnetwork_page.dart';
-import '../../urnetwork/ur_engine_controller.dart';
-import 'urnetwork_engine_pages.dart';
-import 'senpai_page.dart';
-import 'smart_groups_page.dart';
-import 'sni_spoof_page.dart';
-import 'traffic_history_page.dart';
-import 'warp_settings_page.dart';
-import 'aether_pages.dart';
-import 'wireguard_pages.dart';
-import 'xray_logs_page.dart';
 import '../../l10n/engine_message_localizer.dart';
 
 const _navChevron = Icon(
