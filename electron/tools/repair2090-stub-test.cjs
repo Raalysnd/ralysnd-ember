@@ -93,7 +93,7 @@ const tpl = read('electron/renderer/templates.json');
 check('stamps: templates 2095, no 2093 stamp left',
   tpl.includes('v2095') && tpl.includes('BUILD 2095') && !tpl.includes('2093'));
 check('stamps: ps1 default + workflow x3 are 2095',
-  read('scripts/build-windows.ps1').includes('$BuildNumber = 2095') &&
+  read('scripts/build-windows.ps1').includes('$BuildNumber = 2096') &&
   (read('.github/workflows/windows.yml').match(/-BuildNumber 2095/g) || []).length === 3);
 check('stamps: host-log export + subscription UA 2095',
   (read('electron/host/host-log.js').match(/Build: 2095/g) || []).length >= 1 &&

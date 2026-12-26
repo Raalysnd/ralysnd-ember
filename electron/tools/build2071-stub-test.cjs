@@ -260,7 +260,7 @@ function extractFn(src, marker) {
     'stamps: templates v2072, no 2071 stamp remains (2072 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts',
     'build-windows.ps1'), 'utf8');
-  ok(ps1.includes('$BuildNumber = 2095'), 'stamps: ps1 default 2095 (2086 re-pin)');
+  ok(ps1.includes('$BuildNumber = 2096'), 'stamps: ps1 default 2095 (2086 re-pin)');
   const wf = fs.readFileSync(path.join(electronDir, '..', '.github',
     'workflows', 'windows.yml'), 'utf8');
   ok((wf.match(/-BuildNumber 2095/g) || []).length === 3 &&

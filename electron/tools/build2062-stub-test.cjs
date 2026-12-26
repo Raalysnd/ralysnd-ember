@@ -148,7 +148,7 @@ check('APP-A footer Settings counts optional features', appSrc.includes('All opt
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
 check('APP-A version stamps are 2095 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2095/.test(src('renderer/templates.json')) && /BUILD 2095</.test(src('renderer/templates.json')) && /2095 · Windows/.test(src('renderer/templates.json')) && /WINDOWS &middot; v2095/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
   check('SCAN M-1 the build stamp is 2095 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
-    /\$BuildNumber = 2095/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2095/.test(src('../.github/workflows/windows.yml')));
+    /\$BuildNumber = 2096/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2095/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',

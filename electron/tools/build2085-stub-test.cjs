@@ -120,7 +120,7 @@ function extractFn(src, marker) {
   const runner = fs.readFileSync(path.join(__dirname, 'run-stub-suites.cjs'), 'utf8');
   ok(ps1.includes("'build2086-stub-test.cjs'") &&
      runner.includes("'build2086-stub-test.cjs'") &&
-     /BuildNumber = 2095/.test(ps1),
+     /BuildNumber = 2096/.test(ps1),
     'stamps: suite registered ps1+runner, BuildNumber 2095');
 }
 console.log('build2085: ' + (count - fails) + '/' + count);

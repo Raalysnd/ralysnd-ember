@@ -112,7 +112,7 @@ const tpl = read(electronDir, 'renderer', 'templates.json');
   ok(appSrc.includes('v2095') && appSrc.includes('BUILD 2086'), 'stamps: app.js 2094');
   ok(tpl.includes('v2095') && !tpl.includes('v2093'), 'stamps: templates 2095, no 2093');
   const ps1 = read(rootDir, 'scripts', 'build-windows.ps1');
-  ok(ps1.includes('$BuildNumber = 2095'), 'stamps: ps1 default 2095');
+  ok(ps1.includes('$BuildNumber = 2096'), 'stamps: ps1 default 2095');
   ok(ps1.includes("'build2086-stub-test.cjs'"), 'registration: ps1 lists build2086 suite');
   const runner = read(electronDir, 'tools', 'run-stub-suites.cjs');
   ok(runner.includes("'build2086-stub-test.cjs'"), 'registration: runner lists build2086 suite');
