@@ -86,18 +86,18 @@ check('perf: 1 s clock writes textContent only on change',
   /if \(t\.textContent !== clockTxt\) t\.textContent = clockTxt;/.test(appSrc));
 
 /* Stamps 2094 everywhere pinned [re-pinned REPAIR 2094]. */
-check('stamps: app rail/footer/report 2095',
-  appSrc.includes('v2095') && appSrc.includes('BUILD 2095</div>') &&
-  appSrc.includes("lines.push('Build: 2095')"));
+check('stamps: app rail/footer/report 2096',
+  appSrc.includes('v2096') && appSrc.includes('BUILD 2096</div>') &&
+  appSrc.includes("lines.push('Build: 2096')"));
 const tpl = read('electron/renderer/templates.json');
-check('stamps: templates 2095, no 2093 stamp left',
-  tpl.includes('v2095') && tpl.includes('BUILD 2095') && !tpl.includes('2093'));
-check('stamps: ps1 default + workflow x3 are 2095',
+check('stamps: templates 2096, no 2093 stamp left',
+  tpl.includes('v2096') && tpl.includes('BUILD 2096') && !tpl.includes('2093'));
+check('stamps: ps1 default + workflow x3 are 2096',
   read('scripts/build-windows.ps1').includes('$BuildNumber = 2096') &&
-  (read('.github/workflows/windows.yml').match(/-BuildNumber 2095/g) || []).length === 3);
-check('stamps: host-log export + subscription UA 2095',
-  (read('electron/host/host-log.js').match(/Build: 2095/g) || []).length >= 1 &&
-  read('electron/host/v2ray-manager.js').includes('Ralysnd-Ember/2095'));
+  (read('.github/workflows/windows.yml').match(/-BuildNumber 2096/g) || []).length === 3);
+check('stamps: host-log export + subscription UA 2096',
+  (read('electron/host/host-log.js').match(/Build: 2096/g) || []).length >= 1 &&
+  read('electron/host/v2ray-manager.js').includes('Ralysnd-Ember/2096'));
 check('suite registered in ps1 + runner',
   read('scripts/build-windows.ps1').includes("'repair2090-stub-test.cjs'") &&
   read('electron/tools/run-stub-suites.cjs').includes("'repair2090-stub-test.cjs'"));
