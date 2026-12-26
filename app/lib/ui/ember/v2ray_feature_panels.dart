@@ -95,6 +95,7 @@ const _navChevron = Icon(
   Icons.chevron_right_rounded,
   color: MapUi.faint,
   size: 20,
+);
 
 /// Build 2207 (rescan 2206 D4): lazy first build +
 /// hidden cache for the Settings tab; see
