@@ -826,6 +826,57 @@ class _WarpCountryCardState extends State<_WarpCountryCard> {
   /// Null until the store answers (or proves unreadable).
   String? _selection;
 
+  /// Build 2250 (owner order): a country toggle is in
+  /// flight — the switch locks so OFF/ON cannot race.
+  bool _toggling = false;
+
+  /// Build 2250: country feature ON = a country/fastest
+  /// selection is live; OFF = direct/Auto. Default
+  /// preserves current behaviour exactly: a live country
+  /// pick shows ON, Auto shows OFF. OFF saves the pick;
+  /// ON restores it (Fastest when none was saved), so the
+  /// owner can A/B test country vs direct without losing
+  /// his country. Applies through the same
+  /// applyCountryToWarp path as the picker page.
+  Future<void> _toggleCountry(bool on) async {
+    if (_toggling || _selection == null) return;
+    setState(() => _toggling = true);
+    final masque = widget.masque ?? AetherController('masque');
+    try {
+      if (widget.masque == null) {
+        try { await masque.load(); } catch (_) {}
+      }
+      final String target;
+      if (on) {
+        final saved = widget.xray.settings.warpCountrySavedSelection;
+        target = saved.isEmpty ? kWarpCountryFastest : saved;
+      } else {
+        if (_selection!.isNotEmpty) {
+          widget.xray.settings.warpCountrySavedSelection = _selection!;
+          await widget.xray.save();
+        }
+        target = kWarpCountryDirect;
+      }
+      await applyCountryToWarp(
+        cfwarp: widget.warp,
+        masque: masque,
+        xray: widget.xray,
+        selection: target,
+      );
+      if (mounted) setState(() => _selection = target);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+        unawaited(_loadSelection());
+      }
+    } finally {
+      if (widget.masque == null) masque.dispose();
+      if (mounted) setState(() => _toggling = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -898,6 +949,19 @@ class _WarpCountryCardState extends State<_WarpCountryCard> {
                 ],
               ),
             ),
+            // Build 2250 (owner order): ON/OFF for the
+            // country feature itself, right on the WARP
+            // page card — OFF is direct/Auto, ON restores
+            // the saved country. Semantics name it; the
+            // card tap still opens the picker.
+            EmberToggle(
+              label: 'Warp country on or off',
+              value: (_selection ?? '').isNotEmpty,
+              onChanged: _selection == null || _toggling
+                  ? null
+                  : (v) => unawaited(_toggleCountry(v)),
+            ),
+            const SizedBox(width: 4),
             const Icon(Icons.chevron_right_rounded, color: Ember.dim),
           ],
         ),

@@ -1156,6 +1156,13 @@ class Profile {
         (method.isEmpty || method.toLowerCase() == 'none')) {
       return 'Shadowsocks with the "none" method — no encryption';
     }
+    // Build 2250 (security audit): allowInsecure arriving
+    // silently on subscription refresh was invisible on
+    // the row for most protocols. The Not-secure mark
+    // now covers it; the flag itself is unchanged.
+    if (allowInsecure) {
+      return 'certificate verification is off (allowInsecure)';
+    }
     return null;
   }
 
@@ -3213,6 +3220,14 @@ class XraySettings {
   /// setters refuse the combination).
   String chainOverlay = 'none';
 
+  /// Build 2250 (owner order): the WARP-country selection
+  /// saved when the WARP-page country toggle is switched
+  /// OFF, so switching it back ON restores the exact
+  /// country/fastest pick instead of losing it. '' = none
+  /// saved (toggle ON then applies Fastest). The live
+  /// selection itself stays plugin-side as before.
+  String warpCountrySavedSelection = '';
+
   /// The ByeDPI desync hop (build 2157, feature pick 4):
   /// '' = OFF (the default, the features law). Otherwise a
   /// zapret candidate id (zapret_args.dart): every V2Ray
@@ -4466,6 +4481,7 @@ class XraySettings {
     'adaptiveFailover': adaptiveFailover,
     'underlay': underlay,
     'chainOverlay': chainOverlay,
+    'warpCountrySavedSelection': warpCountrySavedSelection,
     'byedpiHop': byedpiHop,
     'dnsttResolverType': dnsttResolverType,
     'dnsttResolver': dnsttResolver,
@@ -4816,6 +4832,16 @@ class XraySettings {
       'warp' when s.underlay != 'warp' => 'warp',
       _ => 'none',
     };
+    // Build 2250: saved WARP-country pick (toggle OFF/ON
+    // restore). Only a short code/'fastest' survives a
+    // store read; anything else reads as none saved.
+    final savedCountry = j['warpCountrySavedSelection'];
+    s.warpCountrySavedSelection =
+        savedCountry is String &&
+            savedCountry.length <= 16 &&
+            RegExp(r'^[A-Za-z]+$').hasMatch(savedCountry)
+        ? savedCountry
+        : '';
     // Build 2157 (feature pick 4): only a real zapret
     // candidate survives a store read — anything else
     // reads as OFF rather than stamping a phantom desync

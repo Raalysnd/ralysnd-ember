@@ -273,7 +273,11 @@ Future<bool> showEmberLinkPreview(
       final ok = await showEmberConfirm(
         context,
         title: l.emberAccountsUnencryptedSubscription,
-        message: l.emberQrPagesThisSubscriptionAddressUses,
+        // Build 2250 (security): name the host (never
+        // the full bearer URL) — QR user never typed it.
+        message:
+            '${l.emberQrPagesThisSubscriptionAddressUses}\n\n'
+            'Host: ${Uri.tryParse(link.target)?.host ?? ''}',
         confirmLabel: l.emberAccountsAddAnyway,
       );
       if (!ok || !context.mounted) return false;
@@ -641,8 +645,9 @@ Future<void> importScannedCode(
           context,
           title: AppLocalizations.of(context)
               .emberAccountsUnencryptedSubscription,
-          message: AppLocalizations.of(context)
-              .emberQrPagesThisSubscriptionAddressUses,
+          message:
+              '${AppLocalizations.of(context).emberQrPagesThisSubscriptionAddressUses}\n\n'
+              'Host: ${Uri.tryParse(code)?.host ?? ''}',
           confirmLabel: AppLocalizations.of(context).emberAccountsAddAnyway,
         );
         if (ok == true && context.mounted) {

@@ -2126,6 +2126,11 @@ class _ConnectedHero extends StatelessWidget {
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
+                          // Build 2250 (overflow): hero cap
+                          // like page titles — identical at
+                          // normal scale, no mid-number clip
+                          // at large font scale.
+                          textScaler: Ember.heroScaler(context),
                         ),
                       ),
                       const SizedBox(width: 6),

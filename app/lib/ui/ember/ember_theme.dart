@@ -1374,6 +1374,12 @@ String localizedCountryName(
 /// pre-2116 documented rule (green ≤150, amber to 400, red
 /// beyond — the _PingPill doc carried it throughout); red
 /// itself stays Ember.red, the Failed word's colour.
+/// Build 2250 (a11y audit): the ping band word for
+/// TalkBack — the green/yellow/red band was colour-alone
+/// on every surface. Visual plain number+ms unchanged.
+String pingBandWord(int ms) =>
+    ms < 0 ? 'no ping' : (ms <= 120 ? 'good' : (ms < 400 ? 'fair' : 'poor'));
+
 Color pingColor(int ms) {
   if (ms < 0) return Ember.faint;
   // TrustTunnel build (2026-12-13, owner spec): green at

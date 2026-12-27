@@ -495,7 +495,18 @@ class DenseProfileRow extends StatelessWidget {
               segment,
               if (activeHere)
                 AppLocalizations.of(context).emberProfileRowActive,
-              if (profile.delayMs >= 0) '${latDigits(profile.delayMs)} ms',
+              if (profile.delayMs >= 0)
+                '${latDigits(profile.delayMs)} ms, '
+                    '${pingBandWord(profile.delayMs)}',
+              // Build 2250 (a11y): failure states were
+              // visible but excluded from semantics — a
+              // failed profile sounded untested.
+              if (profile.delayFailed)
+                AppLocalizations.of(context).emberServersFailed,
+              if (profile.delayStage == 'no-network')
+                AppLocalizations.of(context).emberProfileRowUnknown,
+              if (profile.delayStage == 'wg-live')
+                AppLocalizations.of(context).emberProfileRowActive,
               if (profile.isInsecureProxy)
                 AppLocalizations.of(context).emberProfileRowNotSecure,
               if (metaText.isNotEmpty) metaText,

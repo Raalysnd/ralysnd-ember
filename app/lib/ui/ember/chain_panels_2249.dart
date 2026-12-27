@@ -53,6 +53,172 @@ Future<Profile?> _pickProfile(
   ),
 );
 
+
+/// Build 2250 (owner order): SS profiles for the
+/// SS-inside-WARP selector, alive first sorted by ping
+/// (delayMs ascending), then untested, then failed —
+/// the owner asked for ping-bearing SS configs in the
+/// list, so the working ones must be on top.
+List<Profile> sortSsByPing(List<Profile> profiles) {
+  int rank(Profile p) => p.delayMs >= 0 ? 0 : (p.delayFailed ? 2 : 1);
+  final out = [...profiles];
+  out.sort((a, b) {
+    final r = rank(a).compareTo(rank(b));
+    if (r != 0) return r;
+    if (a.delayMs >= 0 && b.delayMs >= 0) {
+      return a.delayMs.compareTo(b.delayMs);
+    }
+    return a.displayName.compareTo(b.displayName);
+  });
+  return out;
+}
+
+/// Build 2250: the SS selector sheet — every SS profile
+/// with its ping as the plain coloured number+ms (the
+/// owner's unchanged ping style, pingColor bands),
+/// Failed in red, untested marked, an "only alive"
+/// filter, and a per-row ping button. Ping rides the
+/// existing testDelay throwaway-core path: SS is not
+/// WireGuard, and the existing sidecar-busy guard keeps
+/// a live session's slot untouched, so pinging here
+/// cannot steal a live WG/WARP session.
+Future<Profile?> _pickSsProfile(
+  BuildContext context,
+  XrayController xray,
+) => showModalBottomSheet<Profile>(
+  context: context,
+  isScrollControlled: true,
+  builder: (sheetContext) => _SsPickerSheet(xray: xray),
+);
+
+class _SsPickerSheet extends StatefulWidget {
+  const _SsPickerSheet({required this.xray});
+  final XrayController xray;
+  @override
+  State<_SsPickerSheet> createState() => _SsPickerSheetState();
+}
+
+class _SsPickerSheetState extends State<_SsPickerSheet> {
+  bool _onlyAlive = false;
+  final Set<String> _pinging = {};
+
+  Future<void> _ping(Profile p) async {
+    if (_pinging.contains(p.id)) return;
+    setState(() => _pinging.add(p.id));
+    try {
+      await widget.xray.testDelay(p);
+    } catch (_) {
+      // testDelay records its own outcome on the profile;
+      // the row re-renders with Failed/Unknown below.
+    } finally {
+      if (mounted) setState(() => _pinging.remove(p.id));
+    }
+  }
+
+  Widget _pingText(Profile p) {
+    if (_pinging.contains(p.id)) {
+      return const SizedBox(
+        width: 16,
+        height: 16,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: Ember.orange,
+        ),
+      );
+    }
+    if (p.delayMs >= 0) {
+      // Plain coloured number + ms — style unchanged.
+      return Semantics(
+        label: 'ping ${p.delayMs} milliseconds, ${pingBandWord(p.delayMs)}',
+        excludeSemantics: true,
+        child: Text(
+          '${p.delayMs} ms',
+          style: TextStyle(color: pingColor(p.delayMs)),
+        ),
+      );
+    }
+    if (p.delayFailed) {
+      return const Text('Failed', style: TextStyle(color: Ember.red));
+    }
+    return const Text('No ping', style: TextStyle(color: Ember.faint));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var profiles = sortSsByPing(
+      widget.xray.profiles
+          .where((p) => p.protocol == Protocol.shadowsocks)
+          .toList(),
+    );
+    if (_onlyAlive) {
+      profiles = profiles.where((p) => p.delayMs >= 0).toList();
+    }
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.8,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text('Shadowsocks profile (exit = its country)'),
+              subtitle: Text('Alive first, sorted by ping.'),
+            ),
+            SwitchListTile(
+              title: const Text('Only alive (has ping)'),
+              value: _onlyAlive,
+              onChanged: (v) => setState(() => _onlyAlive = v),
+            ),
+            if (profiles.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'No Shadowsocks profile with a ping yet — '
+                  'turn the filter off and ping one.',
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: profiles.length,
+                  itemBuilder: (context, i) {
+                    final p = profiles[i];
+                    return ListTile(
+                      title: Text(
+                        p.displayName,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '${p.protocol.name} \u2022 ${p.address}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _pingText(p),
+                          IconButton(
+                            icon: const Icon(Icons.speed_rounded),
+                            tooltip: 'Ping ${p.displayName}',
+                            onPressed: _pinging.contains(p.id)
+                                ? null
+                                : () => _ping(p),
+                          ),
+                        ],
+                      ),
+                      onTap: () => Navigator.pop(context, p),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 String _exitLine(XrayController xray) {
   final info = xray.exitInfo;
   if (info == null) return 'Exit IP: not proven yet — connect, then check here.';
@@ -209,14 +375,8 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
   }
 
   Future<void> _pickSs() async {
-    final candidates = xray.profiles
-        .where((p) => p.protocol == Protocol.shadowsocks)
-        .toList();
-    final picked = await _pickProfile(
-      context,
-      'Shadowsocks profile (exit = its country)',
-      candidates,
-    );
+    // Build 2250: ping-sorted SS selector (alive first).
+    final picked = await _pickSsProfile(context, xray);
     if (picked == null) return;
     xray.select(picked);
     await xray.save();

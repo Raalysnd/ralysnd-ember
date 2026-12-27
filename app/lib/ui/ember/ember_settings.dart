@@ -2554,9 +2554,13 @@ class _XraySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return EmberPollBuilder(
-      listenable: xray,
-      builder: (context, _) => Column(
+    // Build 2250 (hang audit): no EmberPollBuilder on the
+    // whole controller here — traffic notifies rebuilt
+    // this ~3,000-line column every 2 s while Settings
+    // was open (owner: app hangs, Settings lag). Settings
+    // edits already rebuild via settingsVersion above;
+    // no row in this section reads live session state.
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MapSettingsPanel(
@@ -5042,7 +5046,6 @@ class _XraySection extends StatelessWidget {
             ],
           ),
         ],
-      ),
     );
   }
 

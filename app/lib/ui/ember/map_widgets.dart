@@ -1109,10 +1109,18 @@ class MapSettingRow extends StatelessWidget {
         if (onTap == null)
           MergeSemantics(child: row)
         else
-          InkWell(
+          // Build 2250 (a11y): tappable rows announce as
+          // one named button; trailing controls keep
+          // their own nodes (excludeSemantics off).
+          Semantics(
+            button: true,
+            label: subtitle == null ? label : '$label, $subtitle',
             onTap: onTap,
-            borderRadius: BorderRadius.circular(10),
-            child: row,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(10),
+              child: row,
+            ),
           ),
         if (divider) const Divider(color: MapUi.line, height: 1, thickness: 1),
       ],

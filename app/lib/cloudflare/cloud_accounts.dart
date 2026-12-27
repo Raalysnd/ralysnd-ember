@@ -61,8 +61,18 @@ class CloudAccounts {
             .map(CloudAccount.fromJson)
             .toList();
       }
-    } catch (_) {}
-    return [];
+    } catch (_) {
+      // fall through to the unreadable guard below
+    }
+    // Build 2250 (security audit): a blob exists but
+    // cannot be read — that is NOT "no accounts".
+    // Returning [] let the next add/remove save over
+    // every stored credential. Refuse loudly instead;
+    // save paths all go through load() first.
+    throw StateError(
+      'Stored Cloudflare accounts could not be read. '
+      'Nothing was changed, so no account is lost.',
+    );
   }
 
   Future<bool> save(List<CloudAccount> accounts) async {

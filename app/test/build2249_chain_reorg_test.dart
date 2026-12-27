@@ -9,8 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 String _src(String p) => File(p).readAsStringSync();
 
 void main() {
-  test('version pin 2249', () {
-    expect(_src('pubspec.yaml'), contains('+2249'));
+  test('version pin 2249 (superseded by 2250)', () {
+    expect(_src('pubspec.yaml'), contains('+225'));
   });
 
   test('WG hop eligible, AWG refused, WG target still refused', () {

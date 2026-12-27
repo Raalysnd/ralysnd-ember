@@ -6785,25 +6785,42 @@ class _ShellControlBar extends StatelessWidget {
         Row(
           children: [
             Flexible(
-              child: Text(
-                localizeEngineMessage(
-                  AppLocalizations.of(context),
-                  (stateWord),
+              // Build 2250 (a11y): state changes announce
+              // to TalkBack (live region, state word only).
+              child: Semantics(
+                liveRegion: true,
+                label: stateWord,
+                excludeSemantics: true,
+                child: Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (stateWord),
+                  ),
+                  style: Ember.microLabel.copyWith(color: MapUi.text),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                style: Ember.microLabel.copyWith(color: MapUi.text),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              localizeEngineMessage(AppLocalizations.of(context), (microLine)),
-              textAlign: TextAlign.right,
+            // Build 2250 (overflow): micro-line flexes and
+            // ellipsizes instead of crushing the state word
+            // at large font scale / Persian.
+            Flexible(
+              child: Text(
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (microLine),
+                ),
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: Ember.fontMicro,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.8,
                 color: Color(0xFF8E8E93),
+                ),
               ),
             ),
           ],
