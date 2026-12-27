@@ -289,8 +289,13 @@ class Converge {
     const steps = [
       ['system-proxy', async (rec) => {
         /* BUILD 2098: join the single-flight release instead
-         * of racing a second copy of the step. */
-        Object.assign(rec, await this.runStrandedProxyRelease());
+         * of racing a second copy of the step. A LATER
+         * runConverge reports zero changes for the already-run
+         * step (idempotence), never the first run's count. */
+        const done = await this.runStrandedProxyRelease();
+        Object.assign(rec, this._proxyStepConsumed
+          ? Object.assign({}, done, { changed: 0 }) : done);
+        this._proxyStepConsumed = true;
       }],
       ['orphans', (rec) => this._stepOrphans(rec, summary)],
       ['tun-residue', (rec) => this._stepTunResidue(rec)],
