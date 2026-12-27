@@ -2061,6 +2061,16 @@ public static class EmberSmokeProfile {
                 try { & taskkill /F /T /PID $smokeWizard.Id 2>$null | Out-Null } catch {}
                 throw "SMOKE 2093: the wizard exe did not show its 'Ralysnd Ember Setup' welcome window within 90 s (exited=$($smokeWizard.HasExited), WebView2 $smokeWebView2) — wizard log: $smokeWizardLogText (L5)"
             }
+            # BUILD 2099: extraction is BACKGROUND (window first),
+            # so wait for its log line instead of demanding it the
+            # instant the window appears.
+            $smokeExtractDeadline = (Get-Date).AddSeconds(90)
+            while ($smokeWizardLogText -notmatch 'embedded setup payload extracted' -and (Get-Date) -lt $smokeExtractDeadline) {
+                Start-Sleep -Seconds 2
+                $smokeWizard.Refresh()
+                if ($smokeWizard.HasExited) { break }
+                $smokeWizardLogText = if (Test-Path $smokeWizardLog) { Get-Content $smokeWizardLog -Raw } else { '' }
+            }
             if ($smokeWizardLogText -notmatch 'wizard start' -or $smokeWizardLogText -notmatch 'embedded setup payload extracted') { throw "SMOKE 2093: the wizard window is up but its log does not prove payload extraction: $smokeWizardLogText (L5)" }
             if (Test-Path $smokeHklm) { throw 'SMOKE 2093: the wizard installed something without a click (HKLM registration present) (L5)' }
             Write-Host "SMOKE 2093: wizard exe driven to its welcome window (PID $($smokeWizard.Id), WebView2 $smokeWebView2, payload extracted + verified, nothing installed without a click)"
