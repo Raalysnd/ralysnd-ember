@@ -2358,7 +2358,7 @@ function exportHeader(all, truncatedFrom) {
   /* BUILD 2086: stamp the build in the export header — an
    * owner report must say which build produced it. */
   return 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2098\n' +
+    'Build: 2099\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     (truncatedFrom
       ? 'Truncated: newest ' + all.length + ' of ' + truncatedFrom +

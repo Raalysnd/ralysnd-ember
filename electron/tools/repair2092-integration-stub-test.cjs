@@ -324,19 +324,19 @@ async function main() {
     const mainSrc = read('main.js');
     const appSrc = read('renderer/app.js');
     const tpl = read('renderer/templates.json');
-    check('stamps: CURRENT_BUILD + rail/footer/report 2098',
+    check('stamps: CURRENT_BUILD + rail/footer/report 2099',
       mainSrc.includes('.emberBuild') &&
-      appSrc.includes('WINDOWS &middot; v2098') &&
-      appSrc.includes('BUILD 2098</div>') &&
-      appSrc.includes("lines.push('Build: 2098')"));
-    check('stamps: templates 2098, no 2093 left',
-      tpl.includes('v2098') && tpl.includes('BUILD 2098') && !tpl.includes('2093'));
-    check('stamps: ps1 default + workflow x3 are 2098',
-      readRoot('scripts/build-windows.ps1').includes('$BuildNumber = 2098') &&
-      (readRoot('.github/workflows/windows.yml').match(/-BuildNumber 2098/g) || []).length === 3);
-    check('stamps: host-log export + subscription UA 2098',
-      read('host/host-log.js').includes("'Build: 2098\\n'") &&
-      read('host/v2ray-manager.js').includes('Ralysnd-Ember/2098'));
+      appSrc.includes('WINDOWS &middot; v2099') &&
+      appSrc.includes('BUILD 2099</div>') &&
+      appSrc.includes("lines.push('Build: 2099')"));
+    check('stamps: templates 2099, no 2093 left',
+      tpl.includes('v2099') && tpl.includes('BUILD 2099') && !tpl.includes('2093'));
+    check('stamps: ps1 default + workflow x3 are 2099',
+      readRoot('scripts/build-windows.ps1').includes('$BuildNumber = 2099') &&
+      (readRoot('.github/workflows/windows.yml').match(/-BuildNumber 2099/g) || []).length === 3);
+    check('stamps: host-log export + subscription UA 2099',
+      read('host/host-log.js').includes("'Build: 2099\\n'") &&
+      read('host/v2ray-manager.js').includes('Ralysnd-Ember/2099'));
     check('suite registered in ps1 + runner (with lane A/C 2092 suites)',
       readRoot('scripts/build-windows.ps1').includes("'repair2092-integration-stub-test.cjs'") &&
       readRoot('scripts/build-windows.ps1').includes("'repair2092-laneA-stub-test.cjs'") &&
