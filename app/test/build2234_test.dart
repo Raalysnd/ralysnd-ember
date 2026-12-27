@@ -23,8 +23,8 @@ Profile prof(Protocol p) => Profile(
 
 void main() {
   test('version pin 2234', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2249'));
-    expect(src('lib/app_info.dart'), contains("defaultValue: '2249'"));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2250'));
+    expect(src('lib/app_info.dart'), contains("defaultValue: '2250'"));
   });
 
   test('all four gates default OFF + round-trip', () {

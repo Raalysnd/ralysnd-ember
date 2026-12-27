@@ -6803,24 +6803,14 @@ class _ShellControlBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            // Build 2250 (overflow): micro-line flexes and
-            // ellipsizes instead of crushing the state word
-            // at large font scale / Persian.
-            Flexible(
-              child: Text(
-                localizeEngineMessage(
-                  AppLocalizations.of(context),
-                  (microLine),
-                ),
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            Text(
+              localizeEngineMessage(AppLocalizations.of(context), (microLine)),
+              textAlign: TextAlign.right,
               style: const TextStyle(
                 fontSize: Ember.fontMicro,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.8,
                 color: Color(0xFF8E8E93),
-                ),
               ),
             ),
           ],

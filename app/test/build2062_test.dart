@@ -430,7 +430,7 @@ void main() {
     ) async {
       final xray = await pumpSettings(tester);
       xray.settings.lanShareEnabled = true;
-      xray.notifyListeners();
+      xray.notifySettingsChanged(); // 2250: settings rebuild via settingsVersion
       await tester.pump(); // mounts the address row, starts lanAddress()
       // lanAddress() is real host I/O, not a fake-async timer,
       // so give it real time, then pump the resolved state in.
@@ -468,7 +468,7 @@ void main() {
       xray.settings
         ..lanShareEnabled = true
         ..lanShareAuth = true;
-      xray.notifyListeners();
+      xray.notifySettingsChanged(); // 2250: settings rebuild via settingsVersion
       await tester.pump();
       // LAN pair + local-proxy pair (scan 47 default-on).
       expect(find.text('Username'), findsNWidgets(2));
@@ -494,7 +494,7 @@ void main() {
         ..lanShareAuth = true
         ..lanShareUser = 'rayan'
         ..lanSharePass = 's3cret';
-      xray.notifyListeners();
+      xray.notifySettingsChanged(); // 2250: settings rebuild via settingsVersion
       await tester.pump();
       expect(
         find.text(

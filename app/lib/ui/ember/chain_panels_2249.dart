@@ -198,12 +198,20 @@ class _SsPickerSheetState extends State<_SsPickerSheet> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           _pingText(p),
-                          IconButton(
-                            icon: const Icon(Icons.speed_rounded),
-                            tooltip: 'Ping ${p.displayName}',
-                            onPressed: _pinging.contains(p.id)
+                          Semantics(
+                            button: true,
+                            label: 'Ping ${p.displayName}',
+                            onTap: _pinging.contains(p.id)
                                 ? null
                                 : () => _ping(p),
+                            excludeSemantics: true,
+                            child: IconButton(
+                              icon: const Icon(Icons.speed_rounded),
+                              tooltip: 'Ping ${p.displayName}',
+                              onPressed: _pinging.contains(p.id)
+                                  ? null
+                                  : () => _ping(p),
+                            ),
                           ),
                         ],
                       ),
