@@ -1936,7 +1936,7 @@ function showMenu(anchor, items) {
     const d = document.createElement('div');
     d.className = 'ember-menu-item'; d.textContent = it.label;
     /* BUILD 2098 (a11y): menu items are keyboard-reachable. */
-    d.setAttribute('tabindex', '0'); d.setAttribute('role', 'menuitem');
+    if (typeof d.setAttribute === 'function') { d.setAttribute('tabindex', '0'); d.setAttribute('role', 'menuitem'); }
     d.onclick = ev => { ev.stopPropagation(); closeMenu(); it.fn(); };
     d.onkeydown = ev => {
       if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); d.click(); }
@@ -1944,7 +1944,7 @@ function showMenu(anchor, items) {
     };
     m.appendChild(d);
   }
-  m.setAttribute('role', 'menu');
+  if (typeof m.setAttribute === 'function') m.setAttribute('role', 'menu');
   document.body.appendChild(m);
   const r = anchor.getBoundingClientRect();
   /* BUILD 2098 (scan Low): flip/clamp inside the viewport —
@@ -2326,6 +2326,7 @@ function decorateA11y2095() {
     '.ember-menu-item,.winbtn,.brand';
   document.querySelectorAll(sel).forEach(el => {
     if (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'A') return;
+    if (typeof el.setAttribute !== 'function' || typeof el.hasAttribute !== 'function') return;
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
     const isSwitch = el.classList.contains('tgl');
     if (!el.hasAttribute('role')) el.setAttribute('role', isSwitch ? 'switch' : 'button');
