@@ -538,9 +538,17 @@ object EmberWarpCore {
                         // after it would be declared "not ready
                         // in time" by a caller that has already
                         // given up (adversarial W-3).
+                        // Build 2253: a chained greeting that
+                        // lands near the 150 s deadline left the
+                        // data proof no window at all, latching
+                        // error on a core that was actually up
+                        // (owner: chained underlay never became
+                        // ready). Chained runs get a 30 s proof
+                        // grace past the greeting deadline; the
+                        // Dart chain wait is sized to match.
                         val proofDeadline =
                             if (chainedRun) {
-                                deadline
+                                maxOf(deadline, greetingSuccessMs + 30_000L)
                             } else {
                                 maxOf(
                                     deadline,
@@ -598,24 +606,34 @@ object EmberWarpCore {
         port: Int,
         proofDeadlineMs: Long,
     ): Boolean {
-        if (attemptGenerate204(
-                port, "www.gstatic.com", 80, false, proofDeadlineMs,
-            )
-        ) {
-            return true
-        }
-        if (attemptGenerate204(
-                port, "connectivitycheck.gstatic.com", 80, false,
-                proofDeadlineMs,
-            )
-        ) {
-            return true
-        }
-        if (attemptGenerate204(
-                port, "www.gstatic.com", 443, true, proofDeadlineMs,
-            )
-        ) {
-            return true
+        // Build 2253: retry rounds until the deadline — one
+        // pass of three endpoints (each <=8 s) latched error
+        // on a slow-but-healthy chained gateway.
+        while (System.currentTimeMillis() < proofDeadlineMs) {
+            if (attemptGenerate204(
+                    port, "www.gstatic.com", 80, false, proofDeadlineMs,
+                )
+            ) {
+                return true
+            }
+            if (attemptGenerate204(
+                    port, "connectivitycheck.gstatic.com", 80, false,
+                    proofDeadlineMs,
+                )
+            ) {
+                return true
+            }
+            if (attemptGenerate204(
+                    port, "www.gstatic.com", 443, true, proofDeadlineMs,
+                )
+            ) {
+                return true
+            }
+            try {
+                Thread.sleep(1_000)
+            } catch (_: InterruptedException) {
+                return false
+            }
         }
         return false
     }

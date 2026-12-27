@@ -14512,6 +14512,8 @@ class XrayController extends ChangeNotifier {
   /// honour this instead of starting a WARP-only session
   /// whose exit is the WARP country (Germany) while the
   /// owner believes the SS exit is in force.
+  bool _chainRetryJournaled2253 = false;
+
   bool get ssInWarpArmed =>
       settings.underlay == 'warp' &&
       selected?.protocol == Protocol.shadowsocks;
@@ -14872,7 +14874,9 @@ class XrayController extends ChangeNotifier {
     int port = 20850,
     Duration wait = const Duration(seconds: 90),
     Duration? nativeWait,
+    bool chainRetry = false,
   }) async {
+    if (chainRetry) _chainRetryJournaled2253 = false;
     final before = await WarpPlatform.state();
     if (!before.running) {
       diagnostics.add('warp', 'Starting the EmberWarp core…');
@@ -14918,7 +14922,29 @@ class XrayController extends ChangeNotifier {
         );
         return false;
       }
-      if (!s.running || s.stage == 'error') break;
+      // Build 2253 (owner report: SS tcp+none, chained
+      // underlay never became ready): a chained core that
+      // latches stage=error on its first data-proof pass is
+      // revived by the native ChainSupervisor with the same
+      // args. Breaking here tore the whole SS session down
+      // before that revival could prove itself. In chain
+      // mode keep waiting to the deadline; refused identity
+      // above still fails fast, and the deadline still
+      // bounds a genuinely dead underlay.
+      if (!s.running || s.stage == 'error') {
+        if (!chainRetry) break;
+        if (!_chainRetryJournaled2253) {
+          _chainRetryJournaled2253 = true;
+          diagnostics.add(
+            'warp',
+            'The chained WARP core reported an error '
+                '(${s.error.isEmpty ? s.stage : s.error}); '
+                'waiting for the supervisor revival instead '
+                'of tearing the chain down.',
+            ok: false,
+          );
+        }
+      }
     }
     // Build 2095 (audit 3-2): the last state error rides
     // along instead of the bare timeout sentence.
@@ -23613,7 +23639,11 @@ class XrayController extends ChangeNotifier {
       if ((warpChained || warpOverlayOn) &&
           !await _awaitWarpReady(
             warpArgs,
-            wait: const Duration(seconds: 150),
+            // Build 2253: native chained budget is 150 s
+            // greeting + 30 s data-proof grace; Dart must
+            // not give up before the native proof window.
+            wait: const Duration(seconds: 185),
+            chainRetry: true,
           )) {
         // Build 2098 (post-2097 audit M1): aliveness FIRST.
         // A disconnect landing in the (up to 150 s) underlay
@@ -23628,7 +23658,15 @@ class XrayController extends ChangeNotifier {
         // tear the whole session down rather than showing a
         // chained "Connected" over a dead warp core.
         await _stopTunnel();
-        throw StateError('underlay-failed');
+        // Build 2253: carry the core's own reason — the bare
+        // code gave the owner 'never became ready' with no
+        // cause to act on.
+        throw StateError(
+          'underlay-failed: WARP underlay not ready'
+          '${warpState.error.isEmpty ? '' : ' — ${warpState.error}'}'
+          ' (stage ${warpState.stage}). SS inside WARP was '
+          'not connected; no WARP-only exit was left standing.',
+        );
       }
       // Build 2097 (post-2096 audit C2): the underlay wait
       // can take over two minutes — a disconnect landing in
@@ -23893,7 +23931,9 @@ class XrayController extends ChangeNotifier {
             type: ProblemTypes.connectFailure,
             profile: p,
             stage: 'underlay',
-            reason: 'the chained underlay never became ready',
+            reason:
+                'the chained underlay never became ready'
+                '${warpState.error.isEmpty ? '' : ': ${warpState.error}'}',
           );
         } else {
           recordProblem(

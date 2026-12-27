@@ -1,4 +1,4 @@
-/// Build 2252 — owner verdict on 2251: Shadowsocks is
+/// Build 2253 — owner verdict on 2251: Shadowsocks is
 /// Netherlands, exit still Germany. Locks: every plain
 /// WARP connect surface routes to the proof-gated chain
 /// connect while SS-in-WARP is armed, and a proven exit
@@ -19,8 +19,8 @@ import 'package:firefox_vpn/xray/xray_models.dart';
 String _src(String p) => File(p).readAsStringSync();
 
 void main() {
-  test('version pin 2252', () {
-    expect(_src('pubspec.yaml'), contains('+2252'));
+  test('version pin 2253', () {
+    expect(_src('pubspec.yaml'), contains('+2253'));
   });
 
   test('generated config: SS exit, WARP first hop, no overlay', () {
