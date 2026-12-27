@@ -304,7 +304,7 @@ void main() {
         lessThan(connect.indexOf('XrayPlatform.setOn(')),
       );
       // The chained readiness wait carries the chain budget.
-      expect(connect, contains('wait: const Duration(seconds: 150)'));
+      expect(connect, contains('wait: const Duration(seconds: 185)'));
     });
   });
 

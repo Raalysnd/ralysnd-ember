@@ -356,7 +356,8 @@ void main() {
       // The Dart wait still breaks on a latched error — now
       // correct, because the native side latches it only on
       // process death or deadline expiry.
-      expect(wait, contains("if (!s.running || s.stage == 'error') break;"));
+      // Build 2253: chain mode waits for supervisor revival.
+      expect(wait, contains('if (!chainRetry) break;'));
     });
   });
 
