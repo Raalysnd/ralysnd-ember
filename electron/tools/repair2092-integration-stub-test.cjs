@@ -327,7 +327,7 @@ async function main() {
     check('stamps: CURRENT_BUILD + rail/footer/report 2099',
       mainSrc.includes('.emberBuild') &&
       appSrc.includes('WINDOWS &middot; v2100') &&
-      appSrc.includes('BUILD 2099</div>') &&
+      appSrc.includes('BUILD 2100</div>') &&
       appSrc.includes("lines.push('Build: 2099')"));
     check('stamps: templates 2099, no 2093 left',
       tpl.includes('v2100') && tpl.includes('BUILD 2100') && !tpl.includes('2093'));

@@ -87,7 +87,7 @@ check('perf: 1 s clock writes textContent only on change',
 
 /* Stamps 2094 everywhere pinned [re-pinned REPAIR 2094]. */
 check('stamps: app rail/footer/report 2099',
-  appSrc.includes('v2100') && appSrc.includes('BUILD 2099</div>') &&
+  appSrc.includes('v2100') && appSrc.includes('BUILD 2100</div>') &&
   appSrc.includes("lines.push('Build: 2099')"));
 const tpl = read('electron/renderer/templates.json');
 check('stamps: templates 2099, no 2093 stamp left',
