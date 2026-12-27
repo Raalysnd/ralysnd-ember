@@ -2098,10 +2098,7 @@ function railHTML(active) {
    * JS-rendered account/logs pages). Nav groups ENGINES + APP;
    * the active item is baked by the caller. The rail footer carries
    * the live status ids refreshRailStates paints. */
-  const shield = '<svg width="34" height="34" viewBox="0 0 34 34" fill="none">' +
-    '<path d="M17 2 L29 6 V16 C29 24.5 23.5 30 17 32 C10.5 30 5 24.5 5 16 V6 Z" stroke="#FF7A29" stroke-width="2.2" fill="rgba(255,122,41,.08)"/>' +
-    '<path d="M17 11 C19.5 14 21 15.8 21 18.5 C21 21 19.2 22.8 17 22.8 C14.8 22.8 13 21 13 18.5 C13 15.8 14.5 14 17 11 Z" fill="#FF7A29"/>' +
-    '<path d="M17 18.2 C17.9 19.2 18.6 20 18.6 21.1 C18.6 22.2 17.9 22.9 17 22.9 C16.1 22.9 15.4 22.2 15.4 21.1 C15.4 20 16.1 19.2 17 18.2 Z" fill="#FFB347"/></svg>';
+  const shield = '<img class="brandshield" src="assets/logo.png" alt="">';
   const ic = (eng) => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + DOCK_ICONS[eng] + '</svg>';
   const homeIc = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>';
   const tabIc = {
@@ -2113,7 +2110,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2100</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2101</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -2124,7 +2121,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2100</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2101</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +

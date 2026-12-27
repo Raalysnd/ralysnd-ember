@@ -481,3 +481,42 @@ input.fieldbox:focus{border-color:var(--orange)}
  * Mozilla location list scroll without laying out every row per
  * frame. Intrinsic size keeps the scrollbar honest. */
 .srvrow,.mozilla-location-row{content-visibility:auto;contain-intrinsic-size:auto 52px}
+
+/* ===== BUILD 2101 Poster (owner-approved ember-win-poster6) =====
+   Fixed control-map background identical on every page, mobile
+   elements, giant poster type, top numbered nav. Appearance only:
+   no engine/host code touched. Perf: no blur filters, map
+   decoded once as stage background, content-visibility on rows. */
+.stage{background:#050506 url("assets/map_backdrop_home.webp") center/cover no-repeat}
+.stage::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,5,6,.88),rgba(5,5,6,.55) 55%,rgba(5,5,6,.72));pointer-events:none}
+.app{flex-direction:column;position:relative;z-index:1}
+.rail{width:1440px;height:118px;flex:none;flex-direction:row;align-items:center;padding:14px 36px 0;background:transparent;border-right:none;border-bottom:1px solid rgba(255,255,255,.14)}
+.brand{border-bottom:none;padding:0 36px 10px 0}
+.brandshield{width:38px;height:38px;object-fit:contain}
+.brand .name{font-size:21px;letter-spacing:8px}
+.nav{display:flex;flex-direction:row;gap:34px;padding:0;align-items:flex-end}
+.nav .sec{display:none}
+.nitem{flex-direction:column;align-items:flex-start;gap:2px;padding:6px 2px 10px;border-left:none;border-bottom:3px solid transparent;border-radius:0}
+.nitem .ic{display:none}
+.nitem .lb{font-size:19px;font-weight:600;color:#B9BDC7}
+.nitem.on{background:transparent;border-bottom-color:var(--orange)}
+.nitem.on .lb{color:#fff}
+.railfoot{display:none}
+.main{height:auto;flex:1;padding:26px 48px 30px;min-height:0}
+h1{font-size:64px;font-weight:800;letter-spacing:-.5px;text-transform:uppercase;line-height:.98}
+.eyebrow{letter-spacing:5px}
+.panel,.gcard,.setcard{background:rgba(12,12,14,.72);border-color:rgba(255,255,255,.13);border-radius:16px;contain:layout style}
+.mapcard{background:transparent;border:none}
+.heroword{font-size:64px;font-weight:800;letter-spacing:2px}
+.big{font-size:64px}
+.srow,.srvrow,.mozilla-location-row{content-visibility:auto;contain-intrinsic-size:auto 52px}
+.chip,.chipbtn{border-radius:999px}
+.btn{border-radius:999px}
+#route-connect{border-radius:999px}
+*{transition:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* Shield is logo only; connect is orange pill like mobile */
+#route-connect{background:var(--orange)!important;border-color:var(--orange)!important;color:#14100C!important;padding:16px 42px!important;font-size:14px!important;letter-spacing:2px;text-transform:uppercase}
+#route-connect.lit{background:rgba(255,107,94,.07)!important;color:var(--red)!important;border-color:rgba(255,107,94,.6)!important}
+.brandshield{pointer-events:none}
