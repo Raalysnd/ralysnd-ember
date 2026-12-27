@@ -486,7 +486,7 @@ function createGeoAssets(deps) {
     return new Promise((resolve, reject) => {
       const req = httpsImpl.get(url, {
         timeout: FETCH_TIMEOUT_MS,
-        headers: { 'User-Agent': 'Ralysnd-Ember/2098', Accept: 'application/vnd.github+json' },
+        headers: { 'User-Agent': 'Ralysnd-Ember/2099', Accept: 'application/vnd.github+json' },
       }, (res) => {
         if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
         const chunks = []; let size = 0;
