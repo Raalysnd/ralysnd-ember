@@ -1986,6 +1986,15 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     try {
       if (controller.tunRunning || controller.state.running) {
         await controller.disconnect();
+      } else if (_xray.ssInWarpArmed) {
+        // Build 2252 (owner verdict: NL SS, DE exit):
+        // SS-in-WARP armed + the plain WARP power tap used
+        // to start a WARP-only Aether session exiting in
+        // Germany. The tap now runs the proof-gated chain
+        // connect; the session is Xray's, so the mode
+        // follows it honestly.
+        await _xray.connectSsInWarp();
+        if (mounted) setState(() => mode = 1);
       } else {
         await controller.connect();
       }
@@ -3625,24 +3634,31 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           if (!_openvpn.state.running) return false;
           break;
         case 6:
-          if (!await _connectWithBudget(
-            m,
-            _warp.connect(),
-            const Duration(seconds: 60),
-          )) {
-            return false;
-          }
-          if (!_warp.connected) return false;
-          break;
         case 7:
+          // Build 2252: SS-in-WARP armed — a chain step
+          // landing on WARP/MASQUE must run the SS chain
+          // with exit proof, never a WARP-only session
+          // exiting in the WARP country.
+          if (_xray.ssInWarpArmed) {
+            if (!await _connectWithBudget(
+              m,
+              _xray.connectSsInWarp(),
+              const Duration(seconds: 150),
+            )) {
+              return false;
+            }
+            if (!_xray.state.running) return false;
+            break;
+          }
+          final aether = m == 6 ? _warp : _masque;
           if (!await _connectWithBudget(
             m,
-            _masque.connect(),
+            aether.connect(),
             const Duration(seconds: 60),
           )) {
             return false;
           }
-          if (!_masque.connected) return false;
+          if (!aether.connected) return false;
           break;
         case 9:
           // Build 2209: reachable only when the owner put

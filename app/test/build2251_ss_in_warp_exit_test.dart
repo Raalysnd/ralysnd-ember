@@ -19,7 +19,7 @@ String _src(String p) => File(p).readAsStringSync();
 
 void main() {
   test('version pin 2251', () {
-    expect(_src('pubspec.yaml'), contains('+2251'));
+    expect(_src('pubspec.yaml'), contains('+2252'));
   });
 
   test('generated SS-in-WARP config: SS exit, WARP first hop', () {
@@ -104,8 +104,9 @@ void main() {
   test('SS panel has its own connect, not plain WARP', () {
     final panel = _src('lib/ui/ember/chain_panels_2249.dart');
     expect(panel, contains('Connect SS inside WARP'));
-    expect(panel, contains("await xray.setUnderlay('warp');"));
-    expect(panel, contains('await xray.connect();'));
+    // Build 2252: the panel rides the proof-gated chain
+    // connect (which arms the underlay itself).
+    expect(panel, contains('await xray.connectSsInWarp();'));
     expect(panel, contains('ssChainExitWarning'));
   });
 }

@@ -411,8 +411,9 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
           label: 'SS inside WARP',
           subtitle:
               'You → WARP → Shadowsocks (exit IP = SS country). '
-              'Arms the next V2Ray connection; plain WARP '
-              'connect above is unchanged.',
+              'While this is on, the WARP connect runs this '
+              'chain and proves the SS exit — a WARP-country '
+              'exit disconnects with an error.',
           trailing: EmberToggle(value: _on, onChanged: _setOn),
         ),
         MapSettingRow(
@@ -452,8 +453,19 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
           onTap: ss == null || xray.connecting
               ? null
               : () async {
-                  await xray.setUnderlay('warp');
-                  await xray.connect();
+                  // Build 2252: the proof-gated chain
+                  // connect — a WARP-country exit now
+                  // disconnects with this error instead
+                  // of standing as connected.
+                  try {
+                    await xray.connectSsInWarp();
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('$e')),
+                      );
+                    }
+                  }
                   if (mounted) setState(() {});
                 },
         ),

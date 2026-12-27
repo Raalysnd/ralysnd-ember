@@ -11799,6 +11799,20 @@ class XrayController extends ChangeNotifier {
               ssChainExitWarning,
               ok: false,
             );
+            // Build 2252 (owner verdict: NL SS, DE exit
+            // again): a warning alone left Germany
+            // standing as "connected". An SS-over-WARP
+            // session whose proven exit is the WARP
+            // country is torn down, whichever connect
+            // surface started it; the warning is
+            // re-stamped after disconnect clears it.
+            final warning = ssChainExitWarning;
+            unawaited(() async {
+              await disconnect();
+              ssChainExitWarning = warning;
+              lastError = warning;
+              notifyListeners();
+            }());
           }
           _exitFailures = 0;
           _exitNextTryAt = null;
@@ -14491,6 +14505,114 @@ class XrayController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Build 2252 (owner verdict on 2251: SS is Netherlands,
+  /// exit still Germany): SS-in-WARP is ARMED when the WARP
+  /// underlay is set and the selected profile is
+  /// Shadowsocks. Every plain-WARP connect surface must
+  /// honour this instead of starting a WARP-only session
+  /// whose exit is the WARP country (Germany) while the
+  /// owner believes the SS exit is in force.
+  bool get ssInWarpArmed =>
+      settings.underlay == 'warp' &&
+      selected?.protocol == Protocol.shadowsocks;
+
+  /// Build 2252: the ONLY SS-in-WARP connect. Arms the
+  /// underlay (clearing any WARP exit leg), dials the
+  /// selected SS profile, then PROVES the SS leg before
+  /// returning success: the live session must be this SS
+  /// profile over the warp underlay with no overlay, and
+  /// an exit lookup through the Xray SOCKS inbound (never
+  /// the warp core's own port) must answer with an exit
+  /// outside the selected WARP country. Any failure —
+  /// wrong profile substituted by the fallback walk,
+  /// overlay/plain-WARP shape, exit in the WARP country,
+  /// or no exit answer inside the window — disconnects
+  /// and throws. Germany is never left standing as a
+  /// connected SS exit. (Config shape itself is core-
+  /// proven: SS outbound final, dialerProxy warp-underlay;
+  /// killing either hop kills the flow, no fallback.)
+  Future<void> connectSsInWarp() async {
+    final ss = selected;
+    if (ss == null || ss.protocol != Protocol.shadowsocks) {
+      throw StateError(
+        'Pick a Shadowsocks profile first — SS inside WARP '
+        'needs one as the exit.',
+      );
+    }
+    await setUnderlay('warp');
+    await connect();
+    Future<Never> fail(String reason) async {
+      diagnostics.add('chain', reason, ok: false);
+      await disconnect();
+      // disconnect clears the warning via the exit-identity
+      // invalidation; stamp it after, so the panel shows
+      // why the chain was torn down.
+      ssChainExitWarning = reason;
+      lastError = reason;
+      notifyListeners();
+      throw StateError(reason);
+    }
+
+    if (!state.running ||
+        warpSession ||
+        _connectedProfileId != ss.id ||
+        _sessionUnderlay != 'warp' ||
+        _sessionChainOverlay.isNotEmpty) {
+      await fail(
+        'SS inside WARP did not land as ${ss.name} over '
+        'the WARP underlay — disconnected instead of '
+        'leaving a WARP-only exit standing.',
+      );
+    }
+    final deadline = DateTime.now().add(const Duration(seconds: 45));
+    while (DateTime.now().isBefore(deadline)) {
+      if (!state.running || _connectedProfileId != ss.id) {
+        await fail(
+          'SS inside WARP dropped during exit proof — '
+          'disconnected, no unproven exit claimed.',
+        );
+      }
+      final m = await XrayPlatform.exitInfo(
+        settings.socksPort,
+        socksUser: _socksUser,
+        socksPass: _socksPass,
+      );
+      if (m != null) {
+        final resolved = await exitInfoWithOfflineCountry(
+          ExitInfo.fromMap(m),
+        );
+        if (ssChainExitIsWarpCountry(
+          sessionUnderlay: _sessionUnderlay,
+          shadowsocks: true,
+          exitCountryCode: resolved.countryCode,
+          warpCountrySelection: settings.warpCountrySavedSelection,
+        )) {
+          await fail(
+            'Exit proved in the WARP country '
+            '(${resolved.countryCode}), not the Shadowsocks '
+            'exit — disconnected. The SS leg is NOT proven; '
+            'check the SS profile actually exits elsewhere.',
+          );
+        }
+        exitInfo = resolved;
+        ssChainExitWarning = '';
+        diagnostics.add(
+          'chain',
+          'SS inside WARP proven: exit ${resolved.line} '
+              'through ${ss.name} over the WARP underlay.',
+          ok: true,
+        );
+        notifyListeners();
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    await fail(
+      'SS inside WARP exit could not be proven in 45 s — '
+      'disconnected instead of claiming an unproven exit.',
+    );
+  }
+
   /// Sets the ByeDPI desync hop (build 2157, feature pick
   /// 4): '' = OFF, otherwise one of the zapret candidate
   /// ids — anything else reads as OFF, so a phantom
@@ -14814,6 +14936,15 @@ class XrayController extends ChangeNotifier {
   /// the core first, readiness-proven, then the TUN service
   /// in warp mode — no Xray process anywhere in the path.
   Future<void> connectWarp({bool automatic = false}) async {
+    // Build 2252: SS-in-WARP armed means the owner wants
+    // the SS exit, not a standalone WARP session exiting
+    // in the WARP country. Route to the chain connect
+    // with its exit proof instead of silently serving
+    // Germany. Automatic retries keep their own shape.
+    if (!automatic && ssInWarpArmed) {
+      await connectSsInWarp();
+      return;
+    }
     // Build 2190: a user WARP connect during a Lab run
     // cancels the run cleanly (the auto-reconnect's WARP
     // retry defers in _attemptReconnect, never here).
