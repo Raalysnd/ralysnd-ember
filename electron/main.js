@@ -2543,16 +2543,16 @@ function installPermissionGuards2095(ses, label) {
       if (!grant) hostLog.log('ember-host: permission DENIED (' + label + '): ' + permission);
       callback(grant);
     });
-  } catch {}
+  } catch (e) { hostLog.log('ember-host: permission guard FAILED (' + label + '): request handler: ' + (e && e.message)); }
   try {
     ses.setPermissionCheckHandler((wc, permission, requestingOrigin) =>
       localOnly(permission, requestingOrigin));
-  } catch {}
+  } catch (e) { hostLog.log('ember-host: permission guard FAILED (' + label + '): check handler: ' + (e && e.message)); }
   try {
     if (typeof ses.setDevicePermissionHandler === 'function') {
       ses.setDevicePermissionHandler(() => false);
     }
-  } catch {}
+  } catch (e) { hostLog.log('ember-host: permission guard FAILED (' + label + '): device handler: ' + (e && e.message)); }
   try {
     ses.on('will-download', (e) => {
       e.preventDefault();
@@ -4742,6 +4742,8 @@ function startMozillaSignInView(url) {
   } catch { /* headless — default size */ }
   const w = new BrowserWindow({
     ...signInBounds2098, title: 'Sign in with Mozilla',
+    minWidth: Math.min(360, signInBounds2098.width),
+    minHeight: Math.min(480, signInBounds2098.height),
     autoHideMenuBar: true, parent: win || undefined, modal: false,
     /* BUILD 2059 Phase 5 (icon): the mobile shield mark, as on
      * the main window. */
@@ -4955,6 +4957,10 @@ else {
   let quitSettled = false;
   app.on('before-quit', async (e) => {
     quitting = true;
+    /* BUILD 2100 (audit M-2): hide the window first — the quit
+     * settle can hold ~15 s on a slow helper and a visible frozen
+     * window reads as Not Responding. Settle semantics unchanged. */
+    try { if (win && !win.isDestroyed()) win.hide(); } catch {}
     try { globalShortcut.unregisterAll(); } catch {}
     /* BUILD 2059 Phase 2 scan-to-zero F3: the HTTP API server is
      * never otherwise stopped in main (process exit closes its

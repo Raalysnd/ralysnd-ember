@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- BUILD 2100 (security audit M-1): CSP defense-in-depth for the
+     elevated renderer. Scripts/styles only from self (inline style
+     attributes are used by templates); connect only to the loopback
+     API; images self/data/blob (map + QR). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Ralysnd Ember</title>
 <link rel="stylesheet" href="app.css">
 </head>
@@ -9,7 +14,7 @@
 <div id="app"></div>
 <div class="svcbar" id="svcbar">
   <span id="svcword">Ember</span>
-  <button class="svcdismiss" id="svcdismiss" title="Dismiss">✕</button>
+  <button class="svcdismiss" id="svcdismiss" title="Dismiss" aria-label="Dismiss">✕</button>
 </div>
 <!-- BUILD 2044 (F3): the window controls live OUTSIDE the
      fitStage-scaled stage, in this unscaled fixed overlay, so

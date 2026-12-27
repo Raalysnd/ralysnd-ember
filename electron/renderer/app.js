@@ -2344,7 +2344,7 @@ function decorateA11y2095(roots2099) {
     '[data-code],[data-per-app-mode],[data-pool-strategy],[data-donor],' +
     '.btn,.nitem,.srow,.tgl,.seg span,.chipbtn,.icobtn,.krow,.pingone,' +
     '.chip,.pill,.pchip,.kebab,.ember-dialog-btn,.mozilla-location-row,' +
-    '.ember-menu-item,.winbtn,.brand';
+    '.ember-menu-item,.winbtn,.brand,.avatar';
   /* BUILD 2099 (UI smoothness): async paints decorate ONLY the
    * subtrees they added. The 2098 observer re-scanned the whole
    * document on every paint — with a 200-row server list that is
