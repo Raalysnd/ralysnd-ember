@@ -25,6 +25,8 @@ async function storeGet(key) {
     : apiGet('/api/store/' + encodeURIComponent(key));
 }
 async function secretsGet(key) { return apiGet('/api/secrets/' + encodeURIComponent(key)); }
+/* BUILD 2099 (hang fix): one bulk vault read for boot rehydration. */
+async function secretsGetMany(keys) { return apiPost('/api/secrets/bulk-get', { keys }); }
 async function secretsHas(key) {
   const r = await apiGet('/api/secrets/' + encodeURIComponent(key) + '/exists');
   return typeof r === 'boolean' ? r : !!(r && r.exists);
@@ -500,14 +502,33 @@ async function removeOneProfile(p) {
 async function rehydrateProfileCredentials() {
   const list = store.profiles || [];
   let migrated = false;
+  /* BUILD 2099 (hang fix): ONE bulk vault read for every credRef.
+   * The old loop awaited a separate HTTP round-trip per profile
+   * BEFORE first paint — thousands of serialized requests with a
+   * big subscription, the app sitting Not Responding. Main
+   * decrypts in yielding slices; the merge loop below yields too.
+   * A bulk failure falls back to the old per-key reads (slower,
+   * never lossy). */
+  let bulkValues = null;
+  const credRefs = [];
+  for (const p of list) if (p.credRef) credRefs.push(String(p.credRef));
+  if (credRefs.length) {
+    try {
+      const r = await secretsGetMany(credRefs);
+      if (r && r.values && typeof r.values === 'object') bulkValues = r.values;
+    } catch { bulkValues = null; }
+  }
+  let merged2099 = 0;
   for (const p of list) {
     let secrets = null;
     if (p.credRef) {
       try {
-        const raw = await secretsGet(String(p.credRef));
+        const raw = bulkValues ? bulkValues[String(p.credRef)]
+          : await secretsGet(String(p.credRef));
         if (typeof raw === 'string' && raw) { secrets = JSON.parse(raw); vaultedValues.set(String(p.credRef), raw); }
       } catch { secrets = null; }
     }
+    if (++merged2099 % 512 === 0) await new Promise(r => setTimeout(r, 0));
     const inline = EP.profileSecretsOf(p);
     if (Object.keys(inline).length) { secrets = Object.assign({}, secrets || {}, inline); migrated = true; }
     if (secrets && Object.keys(secrets).length) {
@@ -2312,7 +2333,7 @@ function render() {
  * and Enter/Space activates the focused control exactly like
  * a click. Switches expose role=switch + aria-checked from
  * their .on class. Native buttons/inputs are left alone. */
-function decorateA11y2095() {
+function decorateA11y2095(roots2099) {
   /* BUILD 2098 (scan Medium): the 2095 selector missed profile
    * rows, single-Ping chips, filter/subscription chips, kebabs
    * and Mozilla location rows. Async paints are covered by the
@@ -2324,7 +2345,25 @@ function decorateA11y2095() {
     '.btn,.nitem,.srow,.tgl,.seg span,.chipbtn,.icobtn,.krow,.pingone,' +
     '.chip,.pill,.pchip,.kebab,.ember-dialog-btn,.mozilla-location-row,' +
     '.ember-menu-item,.winbtn,.brand';
-  document.querySelectorAll(sel).forEach(el => {
+  /* BUILD 2099 (UI smoothness): async paints decorate ONLY the
+   * subtrees they added. The 2098 observer re-scanned the whole
+   * document on every paint — with a 200-row server list that is
+   * thousands of selector matches per repaint, paid on the frame
+   * the user is trying to scroll. render() still passes no roots
+   * and decorates everything (new page). */
+  const targets2099 = [];
+  if (Array.isArray(roots2099) && roots2099.length) {
+    for (const root of roots2099) {
+      if (!root || root.nodeType !== 1) continue;
+      if (typeof root.matches === 'function' && root.matches(sel)) targets2099.push(root);
+      if (typeof root.querySelectorAll === 'function') {
+        root.querySelectorAll(sel).forEach(el => targets2099.push(el));
+      }
+    }
+  } else {
+    document.querySelectorAll(sel).forEach(el => targets2099.push(el));
+  }
+  targets2099.forEach(el => {
     if (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'A') return;
     if (typeof el.setAttribute !== 'function' || typeof el.hasAttribute !== 'function') return;
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
@@ -2354,13 +2393,22 @@ function decorateA11y2095() {
  * childList is observed, so decoration itself never retriggers. */
 if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && document.body) {
   let a11yQueued2098 = false;
+  const a11yRoots2099 = [];
   const a11yObserver2098 = new MutationObserver((muts) => {
-    /* Only when a paint added elements — text ticks never pay. */
-    const added = muts.some(m => Array.from(m.addedNodes || [])
-      .some(n => n && n.nodeType === 1));
-    if (!added || a11yQueued2098) return;
+    /* Only when a paint added elements — text ticks never pay.
+     * BUILD 2099: remember WHICH subtrees were added and decorate
+     * only those (see decorateA11y2095). */
+    for (const m of muts) {
+      for (const n of Array.from(m.addedNodes || [])) {
+        if (n && n.nodeType === 1) a11yRoots2099.push(n);
+      }
+    }
+    if (!a11yRoots2099.length || a11yQueued2098) return;
     a11yQueued2098 = true;
-    requestAnimationFrame(() => { a11yQueued2098 = false; decorateA11y2095(); });
+    requestAnimationFrame(() => {
+      a11yQueued2098 = false;
+      decorateA11y2095(a11yRoots2099.splice(0, a11yRoots2099.length));
+    });
   });
   a11yObserver2098.observe(document.body, { childList: true, subtree: true });
 }

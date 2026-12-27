@@ -475,3 +475,9 @@ input.fieldbox:focus{border-color:var(--orange)}
 .svcdismiss{min-width:24px;min-height:24px}
 .pchip{min-height:24px;align-items:center}
 .ember-menu-item{min-height:24px;display:flex;align-items:center}
+
+/* BUILD 2099 (UI smoothness): off-screen list rows skip layout/
+ * paint until scrolled near — the 200-row server list and the
+ * Mozilla location list scroll without laying out every row per
+ * frame. Intrinsic size keeps the scrollbar honest. */
+.srvrow,.mozilla-location-row{content-visibility:auto;contain-intrinsic-size:auto 52px}

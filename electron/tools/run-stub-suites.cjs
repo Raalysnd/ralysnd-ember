@@ -179,6 +179,7 @@ const SUITES = [
   'repair2096-stub-test.cjs', // BUILD 2096 smoothness locks
   'repair2097-stub-test.cjs', // BUILD 2097 installer wizard fit locks
   'repair2098-stub-test.cjs', // BUILD 2098 scan 2097 fix locks
+  'repair2099-stub-test.cjs', // BUILD 2099 hang/UI/install locks
 
   // HTTP contract suites (the ps1 runs http-api-contract
   // separately, deliberately outside the stub count; the matrix

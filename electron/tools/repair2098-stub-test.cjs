@@ -67,7 +67,7 @@ ok(rsrc('licenses/THIRD-PARTY-NOTICES.txt').includes('olcrtc'),
 ok(src('package.json').includes('!assets/map_backdrop_home.webp'),
   'low: map backdrop not duplicated in bundle');
 const pkg = JSON.parse(src('package.json'));
-ok(pkg.emberBuild === 2098, 'stamp: emberBuild 2098');
+ok(pkg.emberBuild === 2099, 'stamp: emberBuild 2099 (superseded stamp pin)');
 
 /* Behavioural: converge release is single-flight even when
  * runConverge starts while the release is still running. */

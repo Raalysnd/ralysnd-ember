@@ -107,6 +107,7 @@ type wizard struct {
 	maxPct     int
 
 	mapURI    string
+	mapWritten bool // BUILD 2099: map.png staged beside the pages
 	shieldURI string
 	iconURI   string
 
@@ -123,6 +124,10 @@ type wizard struct {
 	payloadPath   string
 	payloadDir    string
 	payloadSHA256 [32]byte
+	// BUILD 2099: background extraction handshake (see main).
+	payloadReady chan error
+	payloadDone  chan struct{}
+	payloadState *payloadState2099
 	// REPAIR 2091 (Low, Temp logs): Inno's /LOG path and whether
 	// the install finished exit-0 — the wizard + setup logs are
 	// deleted on success and kept (named in the failure state)
@@ -173,6 +178,18 @@ func (wz *wizard) showPage(name string, html []byte) {
 	wz.armReadyWatchdog(name)
 	if wz.pageDir == "" {
 		wz.pageDir = filepath.Join(os.TempDir(), fmt.Sprintf("ember-wizard-pages-%d", os.Getpid()))
+	}
+	// BUILD 2099 (install speed): the map backdrop rides as a
+	// sibling file written ONCE; inlining it as base64 made every
+	// wizard page ~2.87 MB to write, parse and decode per
+	// navigation. A failed map write degrades to no backdrop,
+	// never a failed page.
+	if !wz.mapWritten {
+		if err := os.MkdirAll(wz.pageDir, 0o700); err == nil {
+			if err := os.WriteFile(filepath.Join(wz.pageDir, "map.png"), assetMap, 0o600); err == nil {
+				wz.mapWritten = true
+			}
+		}
 	}
 	path, err := writePageFile(wz.pageDir, name, rendered)
 	if err != nil {
@@ -501,7 +518,32 @@ func removeAllRetry(path string) {
 // owns. dataDir/pageDir fall back to their deterministic
 // per-pid names when the close happened before main() recorded
 // them on wz (a close during newWebView startup).
+// payloadState2099 shares the background extraction result with
+// cleanup: the goroutine writes dir/path/sum under mu before
+// signalling payloadReady; cleanup reads dir under the same mu
+// after payloadDone, so an instant close still removes the
+// extracted setup.exe (no leaves-behind).
+type payloadState2099 struct {
+	mu   *sync.Mutex
+	dir  *string
+	path *string
+	sum  *[32]byte
+}
+
 func cleanupTempDirs(wz *wizard, payloadDir string) {
+	if wz.payloadDone != nil {
+		select {
+		case <-wz.payloadDone:
+		case <-time.After(30 * time.Second):
+		}
+		if wz.payloadState != nil {
+			wz.payloadState.mu.Lock()
+			if *wz.payloadState.dir != "" {
+				payloadDir = *wz.payloadState.dir
+			}
+			wz.payloadState.mu.Unlock()
+		}
+	}
 	dataDir := wz.dataDir
 	if dataDir == "" {
 		dataDir = filepath.Join(os.TempDir(), fmt.Sprintf("ember-wizard-%d", os.Getpid()))
@@ -524,6 +566,27 @@ func (wz *wizard) startInstall() {
 	wz.installing = true
 	wz.mu.Unlock()
 
+	// BUILD 2099: wait for the background payload extraction
+	// (usually long finished while the user read the welcome
+	// page). A failure is named on the installing page, never a
+	// silent no-op.
+	if wz.payloadReady != nil {
+		if err := <-wz.payloadReady; err != nil {
+			wz.failInstall("Setup could not prepare its setup file: " + err.Error())
+			return
+		}
+		wz.payloadReady = nil
+		if wz.payloadState != nil {
+			wz.payloadState.mu.Lock()
+			if *wz.payloadState.path != "" {
+				wz.payloadPath = *wz.payloadState.path
+				wz.payloadDir = *wz.payloadState.dir
+				wz.payloadSHA256 = *wz.payloadState.sum
+				wz.setupExe = wz.payloadPath
+			}
+			wz.payloadState.mu.Unlock()
+		}
+	}
 	lang := wz.lang
 	dir := wz.dir
 	shortcut := wz.shortcut
@@ -723,61 +786,69 @@ func main() {
 	// file is removed in the post-Run cleanup below. Without
 	// a payload, the version-matched setup exe beside the
 	// wizard exe is used (the zip bundle).
+	// BUILD 2099 (install speed): extraction runs in the
+	// BACKGROUND while the wizard window opens. It used to run
+	// synchronously before any window existed — write ~190 MB,
+	// hash it, AV-scan it — so double-clicking Setup showed
+	// nothing for many seconds and read as a hang. startInstall
+	// waits for payloadReady; cleanup waits for payloadDone so
+	// no extracted setup.exe is ever left behind. The REPAIR
+	// 2091 High-3 shape is unchanged: crypto-random ACL-locked
+	// dir, O_EXCL create, hash-verify after write, re-verify
+	// immediately before exec.
 	payloadPath := ""
 	payloadDir := ""
 	var payloadSHA256 [32]byte
-	if payload := embeddedSetupPayload(); len(payload) > 0 {
-		// BUILD 2060 (GLM second opinion): a ~180 MB payload
-		// needs room — refuse with an explicit error instead of
-		// a half-written file. The 256 MB margin covers the
-		// payload plus Inno's own temp use. A free-space query
-		// failure is NOT fatal here: the write below then fails
-		// loudly instead.
-		if free, ferr := freeDiskBytes(os.TempDir()); ferr == nil && free < uint64(len(payload))+256<<20 {
-			msgBox("There is not enough free disk space to run Setup (the installer needs room for its setup file in the Temp folder). Free some space and run Setup again.", "Ralysnd Ember Setup")
-			os.Exit(1)
-		}
-		// REPAIR 2091 (High 3): extract into a crypto-random,
-		// exclusively-created, ACL-locked temp directory (never
-		// the old predictable ember-setup-payload-<pid>.exe in
-		// Temp root), create the file O_EXCL, and verify the
-		// written bytes hash to the embedded payload before
-		// anything can execute it. startInstall re-verifies
-		// immediately before exec. See securetemp_windows.go.
-		dir, err := secureTempDir("ember-setup-")
-		if err != nil {
-			msgBox("The installer wizard could not prepare its setup file: "+err.Error(), "Ralysnd Ember Setup")
-			os.Exit(1)
-		}
-		payloadDir = dir
-		payloadPath = filepath.Join(dir, "setup.exe")
-		payloadSHA256 = sha256.Sum256(payload)
-		if err := writeFileExclusive(payloadPath, payload); err != nil {
-			_ = os.RemoveAll(payloadDir)
-			msgBox("The installer wizard could not prepare its setup file: "+err.Error(), "Ralysnd Ember Setup")
-			os.Exit(1)
-		}
-		if err := verifyFileHash(payloadPath, payloadSHA256); err != nil {
-			_ = os.RemoveAll(payloadDir)
-			msgBox("The installer wizard could not verify its setup file: "+err.Error(), "Ralysnd Ember Setup")
-			os.Exit(1)
-		}
-		log.Printf("embedded setup payload extracted: %s (%d bytes, SHA-256 verified)", payloadPath, len(payload))
+	var payloadMu sync.Mutex
+	payloadReady := make(chan error, 1)
+	payloadDone := make(chan struct{})
+	hasPayload := len(embeddedSetupPayload()) > 0
+	if hasPayload {
+		go func() {
+			defer close(payloadDone)
+			payload := embeddedSetupPayload()
+			if free, ferr := freeDiskBytes(os.TempDir()); ferr == nil && free < uint64(len(payload))+256<<20 {
+				payloadReady <- fmt.Errorf("there is not enough free disk space to run Setup (the installer needs room for its setup file in the Temp folder). Free some space and run Setup again")
+				return
+			}
+			dir, err := secureTempDir("ember-setup-")
+			if err != nil {
+				payloadReady <- fmt.Errorf("the installer wizard could not prepare its setup file: %w", err)
+				return
+			}
+			path := filepath.Join(dir, "setup.exe")
+			sum := sha256.Sum256(payload)
+			if err := writeFileExclusive(path, payload); err != nil {
+				_ = os.RemoveAll(dir)
+				payloadReady <- fmt.Errorf("the installer wizard could not prepare its setup file: %w", err)
+				return
+			}
+			if err := verifyFileHash(path, sum); err != nil {
+				_ = os.RemoveAll(dir)
+				payloadReady <- fmt.Errorf("the installer wizard could not verify its setup file: %w", err)
+				return
+			}
+			payloadMu.Lock()
+			payloadDir = dir
+			payloadPath = path
+			payloadSHA256 = sum
+			payloadMu.Unlock()
+			log.Printf("embedded setup payload extracted: %s (%d bytes, SHA-256 verified)", path, len(payload))
+			payloadReady <- nil
+		}()
+	} else {
+		close(payloadDone)
+		payloadReady <- nil
 	}
 
 	exeDir := exeDir()
 	var setupExe string
-	if payloadPath != "" {
-		setupExe = payloadPath
-	} else {
+	if !hasPayload {
 		setupExe, err = findSetupExe(exeDir, manifest.Version)
-	}
-	if err != nil {
-		if payloadDir != "" {
-			_ = os.RemoveAll(payloadDir)
+		if err != nil {
+			msgBox("The installer wizard cannot find its setup file:\n"+err.Error(), "Ralysnd Ember Setup")
+			os.Exit(1)
 		}
-		msgBox("The installer wizard cannot find its setup file:\n"+err.Error(), "Ralysnd Ember Setup")
-		os.Exit(1)
 	}
 	lang := osUILanguage()
 	dir := previousInstallDir()
@@ -794,11 +865,11 @@ func main() {
 		lang:          lang,
 		dir:           dir,
 		shortcut:      false, // unchecked by default, in the wizard and in the .iss
-		payloadPath:   payloadPath,
-		payloadDir:    payloadDir,
-		payloadSHA256: payloadSHA256,
+		payloadReady:  payloadReady,
+		payloadDone:   payloadDone,
+		payloadState:  &payloadState2099{mu: &payloadMu, dir: &payloadDir, path: &payloadPath, sum: &payloadSHA256},
 	}
-	wz.mapURI = dataURI(assetMap)
+	wz.mapURI = "map.png" // BUILD 2099: sibling file, not 2.8 MB of base64 in every page
 	wz.shieldURI = dataURI(assetShield)
 	wz.iconURI = dataURI(assetIcon16)
 
@@ -1017,7 +1088,17 @@ func main() {
 	// The embedded setup payload (primary Setup exe only) is
 	// removed best-effort now that no setup.exe is running: it
 	// is a ~180 MB temp file and must not linger in Temp.
-	removeAllRetry(payloadDir)
+	// BUILD 2099: extraction is background — wait for it (bounded)
+	// and read the dir under its mutex, or an instant close could
+	// leave the extracted setup.exe behind.
+	select {
+	case <-payloadDone:
+	case <-time.After(30 * time.Second):
+	}
+	payloadMu.Lock()
+	finalPayloadDir := payloadDir
+	payloadMu.Unlock()
+	removeAllRetry(finalPayloadDir)
 	// REPAIR 2091 (Low, Temp logs): a successful install deletes
 	// its wizard + Inno setup logs; a failed/cancelled one keeps
 	// them for diagnosis (the failure state names the setup log)

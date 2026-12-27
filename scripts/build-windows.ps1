@@ -571,7 +571,9 @@ $stubSuites = @(
     # BUILD 2097: installer wizard fit locks.
     'repair2097-stub-test.cjs',
     # BUILD 2098: scan 2097 fix locks.
-    'repair2098-stub-test.cjs'
+    'repair2098-stub-test.cjs',
+    # BUILD 2099: hang / UI smoothness / install speed locks.
+    'repair2099-stub-test.cjs'
 )
 $stubSuitesRun = 0
 foreach ($suite in $stubSuites) {

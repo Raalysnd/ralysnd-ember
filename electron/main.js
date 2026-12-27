@@ -971,7 +971,7 @@ const httpApi = createHttpApi({
   speedTest: speedTestNet, fetchTextViaSocks: fetchTextViaSocksNet, dnsProbe: dnsProbeNet,
   saveTextFile, saveDailyReport,
   applyShortcutRoute, storeGet, storeSet,
-  secretGet, secretSet, secretHas, secretDelete, secretSetMany, secretDeleteMany, secretKeys,
+  secretGet, secretGetMany, secretSet, secretHas, secretDelete, secretSetMany, secretDeleteMany, secretKeys,
   checkUpdates, downloadUpdate, cancelUpdateDownload, shellOpen, meta: appMeta, setProtection, // BUILD 2095 M-1
   connectGate: connectGate2098, // BUILD 2098 scan Medium
   backupExport, backupImport, writeEngineConfig, deleteEngineConfig, clearServiceLog,
@@ -1970,6 +1970,41 @@ function secretGet(key) {
       ' exists but cannot be decrypted on this machine (' +
       String((e && e.message) || e) + ')');
   }
+}
+/* BUILD 2099 (hang fix): bulk vault read. Boot rehydration used to
+ * issue ONE sequential HTTP round-trip + one synchronous DPAPI
+ * decrypt per profile credential — with a several-thousand-config
+ * subscription that is thousands of serialized requests before
+ * first paint, and every decrypt blocked the main thread that also
+ * serves the UI. One bulk call, decrypted in slices with an event-
+ * loop yield between slices, keeps main responsive throughout.
+ * Per-key failures are reported by key (never silently dropped):
+ * values[key] is the plaintext or null; errors[key] names why. */
+async function secretGetMany(keys) {
+  if (!Array.isArray(keys)) throw new Error('secretGetMany needs {keys}');
+  if (keys.length > 20000) throw new Error('secretGetMany: too many keys');
+  const all = readSecrets();
+  const values = {}, errors = {};
+  let sinceYield = 0;
+  let sliceStart = Date.now();
+  for (const key of keys) {
+    const k = String(key);
+    if (!all[k]) { values[k] = null; continue; }
+    try { values[k] = safeStorage.decryptString(Buffer.from(all[k], 'base64')); }
+    catch (e) { values[k] = null; errors[k] = 'vault entry exists but cannot be decrypted on this machine'; }
+    /* Time-sliced, not count-sliced: DPAPI cost varies by
+     * machine, so yield whenever this slice has held the main
+     * thread ~8 ms (checked every 32 entries to keep the clock
+     * reads themselves off the hot path). */
+    if (++sinceYield >= 32) {
+      sinceYield = 0;
+      if (Date.now() - sliceStart >= 8) {
+        await new Promise(r => setImmediate(r));
+        sliceStart = Date.now();
+      }
+    }
+  }
+  return { values, errors };
 }
 function secretSet(key, value) {
   refreshVaultCorruptFlag();

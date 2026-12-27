@@ -925,6 +925,13 @@ function createHttpApi(deps) {
     /* BUILD 2062 FIX (C-3/C-2): bulk vault writes — one
      * read/modify/write per persist, not one full-vault rewrite
      * per key; bulk delete for dropped profiles' entries. */
+    /* BUILD 2099 (hang fix): bulk vault READ for boot rehydration
+     * — one call instead of thousands of sequential per-profile
+     * GETs; main decrypts in yielding slices. */
+    { method: 'POST', pattern: ['api', 'secrets', 'bulk-get'], run: (c) => {
+      if (!c.body || typeof c.body !== 'object' || !Array.isArray(c.body.keys)) throw new Error('POST /api/secrets/bulk-get needs {keys}');
+      return needFn('secretGetMany')(c.body.keys);
+    } },
     { method: 'POST', pattern: ['api', 'secrets', 'bulk'], run: (c) => {
       if (!c.body || typeof c.body !== 'object' || !c.body.entries || typeof c.body.entries !== 'object') throw new Error('POST /api/secrets/bulk needs {entries}');
       return needFn('secretSetMany')(c.body.entries);

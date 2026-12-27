@@ -88,7 +88,12 @@ OutputBaseFilename={#OutputName}
 SetupIconFile=app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
-Compression=lzma2/ultra64
+Compression=lzma2/normal
+; BUILD 2099 (install speed): ultra64's 64 MB dictionary made
+; decompression single-threaded-slow and memory-heavy on the
+; owner's PC (install "takes very long"); normal decompresses
+; several times faster for a modest size increase. Solid stays:
+; it costs nothing at decompress time beyond the stream itself.
 SolidCompression=yes
 WizardStyle=modern dark hidebevels includetitlebar
 ; Fallback wizard art (Phase 5): the unique wizard front-end runs the
