@@ -403,9 +403,9 @@ void main() {
     test('version 2228', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 2.2.0+2251'),
+        contains('version: 2.2.0+2252'),
       );
-      expect(_src('app_info.dart'), contains("defaultValue: '2251'"));
+      expect(_src('app_info.dart'), contains("defaultValue: '2252'"));
     });
   });
 }

@@ -13,8 +13,8 @@ String src(String rel) => File(rel).readAsStringSync();
 
 void main() {
   test('version pin 2235', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2251'));
-    expect(src('lib/app_info.dart'), contains("defaultValue: '2251'"));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2252'));
+    expect(src('lib/app_info.dart'), contains("defaultValue: '2252'"));
   });
 
   test('gates default OFF + round-trip', () {
