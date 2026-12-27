@@ -803,6 +803,24 @@ bool coreStartTerminal({
 /// carried nothing could still be stamped verified.
 bool bridgeFetchProves(RealPathFetchResult? r) => r != null && r.ok;
 
+/// Build 2251: SS-in-WARP exit proof. True when the
+/// proven exit country equals the selected WARP country
+/// on a Shadowsocks-over-WARP-underlay session — the SS
+/// leg is unproven then and must be said out loud, never
+/// presented as the SS exit. A two-letter code only;
+/// Auto/Fastest selections prove nothing either way.
+bool ssChainExitIsWarpCountry({
+  required String sessionUnderlay,
+  required bool shadowsocks,
+  required String exitCountryCode,
+  required String warpCountrySelection,
+}) {
+  final warp = warpCountrySelection.trim().toUpperCase();
+  if (sessionUnderlay != 'warp' || !shadowsocks) return false;
+  if (warp.length != 2) return false;
+  return exitCountryCode.trim().toUpperCase() == warp;
+}
+
 /// Build 2164 (WS-3a): the per-session budget for exit-info
 /// lookups. Up to 2163 a failed lookup retried on the
 /// exitRetryDelay schedule FOREVER and silently
@@ -1258,6 +1276,15 @@ class XrayController extends ChangeNotifier {
   ExitInfo? exitInfo;
   bool _exitFetching = false;
 
+  /// Build 2251 (owner verdict: SS-in-WARP exited in the
+  /// WARP country, Germany): set when a Shadowsocks
+  /// session over the WARP underlay proves an exit in
+  /// the selected WARP country — the SS leg is then NOT
+  /// proven (the exit may be WARP itself, or an SS
+  /// server in that same country). Shown on the SS
+  /// panel; never a silent WARP-only "success".
+  String ssChainExitWarning = '';
+
   /// Build 2164 (WS-3a): the session's exit-info budget is
   /// exhausted — every exit source failed [ExitInfoBudget]
   /// times, the one verdict line was written, and no
@@ -1551,6 +1578,7 @@ class XrayController extends ChangeNotifier {
   void _invalidateExitIdentity() {
     _exitGen++;
     exitInfo = null;
+    ssChainExitWarning = '';
   }
 
   /// App-foreground state for the poll cadence (build 2050,
@@ -11750,6 +11778,28 @@ class XrayController extends ChangeNotifier {
           // and another begun inside it.
           if (!stillThisSession()) return;
           exitInfo = resolved;
+          // Build 2251: SS-in-WARP exit proof — an exit in
+          // the WARP country is not proof of the SS leg.
+          ssChainExitWarning = ssChainExitIsWarpCountry(
+                sessionUnderlay: _sessionUnderlay,
+                shadowsocks:
+                    selected?.protocol == Protocol.shadowsocks,
+                exitCountryCode: resolved.countryCode,
+                warpCountrySelection:
+                    settings.warpCountrySavedSelection,
+              )
+              ? 'Exit is in the WARP country '
+                    '(${resolved.countryCode}) — the '
+                    'Shadowsocks leg is NOT proven. Pick an '
+                    'SS profile in another country to verify.'
+              : '';
+          if (ssChainExitWarning.isNotEmpty) {
+            diagnostics.add(
+              'connect',
+              ssChainExitWarning,
+              ok: false,
+            );
+          }
           _exitFailures = 0;
           _exitNextTryAt = null;
           // Build 2164 (WS-3a): a success clears the
@@ -14366,16 +14416,20 @@ class XrayController extends ChangeNotifier {
   Future<void> setUnderlay(String value) async {
     // Build 2161: symmetric to setChainOverlay — the WARP
     // underlay cannot be set while WARP is the exit leg.
+    // Build 2251 (owner verdict: SS-in-WARP exited in
+    // Germany): the silent refusal here left the WARP
+    // exit leg (overlay) in force, so the session exited
+    // through WARP while the owner believed SS was the
+    // exit. Latest explicit choice wins: arming the
+    // underlay clears the overlay, journaled.
     if (value == 'warp' && settings.chainOverlay == 'warp') {
+      settings.chainOverlay = 'none';
       diagnostics.add(
         'chain',
-        'The EmberWarp underlay was not set: EmberWarp is '
-            'already this chain\'s exit leg — one warp core '
-            'cannot be both ends of a session. Turn the WARP '
-            'exit leg off first.',
-        ok: false,
+        'WARP exit leg turned off: EmberWarp is now this '
+            'chain\'s first hop (underlay), so the profile '
+            'is the exit.',
       );
-      return;
     }
     settings.underlay = switch (value) {
       'psiphon' => 'psiphon',
@@ -14414,16 +14468,15 @@ class XrayController extends ChangeNotifier {
   /// session), and [setUnderlay] refuses symmetrically.
   /// Applies to the NEXT V2Ray session, like the underlay.
   Future<void> setChainOverlay(String value) async {
+    // Build 2251: symmetric latest-wins (see setUnderlay)
+    // — no silent refusal leaving the opposite leg armed.
     if (value == 'warp' && settings.underlay == 'warp') {
+      settings.underlay = 'none';
       diagnostics.add(
         'chain',
-        'The WARP exit leg was not set: EmberWarp is already '
-            'this chain\'s first hop (the underlay) — one warp '
-            'core cannot be both ends of a session. Turn the '
-            'EmberWarp underlay off first.',
-        ok: false,
+        'EmberWarp underlay turned off: EmberWarp is now '
+            'this chain\'s exit leg.',
       );
-      return;
     }
     settings.chainOverlay = value == 'warp' ? 'warp' : 'none';
     diagnostics.add(

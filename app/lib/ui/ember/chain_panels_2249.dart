@@ -437,11 +437,34 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
           subtitle: 'Iranian domains/IPs bypass the chain.',
           trailing: EmberToggle(value: _iranDirect, onChanged: _setIranDirect),
         ),
+        // Build 2251 (owner verdict: exit was always the
+        // WARP country): the plain WARP connect above is
+        // WARP-only, so this card carries its own connect
+        // — SS selected + WARP underlay + V2Ray session,
+        // the only shape whose exit is the SS server.
         MapSettingRow(
-          label: _exitLine(xray),
+          label: 'Connect SS inside WARP',
+          subtitle: ss == null
+              ? 'Pick a Shadowsocks profile first.'
+              : 'You → WARP → ${ss.displayName} (exit). '
+                    'Do not use the plain WARP connect for this.',
+          trailing: const Icon(Icons.play_arrow_rounded),
+          onTap: ss == null || xray.connecting
+              ? null
+              : () async {
+                  await xray.setUnderlay('warp');
+                  await xray.connect();
+                  if (mounted) setState(() {});
+                },
+        ),
+        MapSettingRow(
+          label: xray.ssChainExitWarning.isNotEmpty
+              ? xray.ssChainExitWarning
+              : _exitLine(xray),
           subtitle:
-              'Connect from the V2Ray page with the SS profile '
-              'selected; the exit shown is the proven one.',
+              'The exit shown is the proven one; an exit in '
+              'the WARP country is flagged, never claimed '
+              'as the Shadowsocks exit.',
           trailing: const SizedBox.shrink(),
           divider: false,
         ),

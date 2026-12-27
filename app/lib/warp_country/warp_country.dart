@@ -583,6 +583,13 @@ Future<String?> applyCountryToWarp({
     }
     xray.warpProfile.peer = endpoint;
   }
+  // Build 2251: mirror a live two-letter country into
+  // settings so the SS-in-WARP exit proof can compare
+  // the proven exit against the WARP country.
+  if (selection.trim().length == 2) {
+    xray.settings.warpCountrySavedSelection =
+        selection.trim().toUpperCase();
+  }
   await xray.saveWarpProfile();
   return endpoint;
 }
