@@ -87,14 +87,14 @@ check('perf: 1 s clock writes textContent only on change',
 
 /* Stamps 2094 everywhere pinned [re-pinned REPAIR 2094]. */
 check('stamps: app rail/footer/report 2099',
-  appSrc.includes('v2099') && appSrc.includes('BUILD 2099</div>') &&
+  appSrc.includes('v2100') && appSrc.includes('BUILD 2099</div>') &&
   appSrc.includes("lines.push('Build: 2099')"));
 const tpl = read('electron/renderer/templates.json');
 check('stamps: templates 2099, no 2093 stamp left',
-  tpl.includes('v2099') && tpl.includes('BUILD 2099') && !tpl.includes('2093'));
+  tpl.includes('v2100') && tpl.includes('BUILD 2100') && !tpl.includes('2093'));
 check('stamps: ps1 default + workflow x3 are 2099',
-  read('scripts/build-windows.ps1').includes('$BuildNumber = 2099') &&
-  (read('.github/workflows/windows.yml').match(/-BuildNumber 2099/g) || []).length === 3);
+  read('scripts/build-windows.ps1').includes('$BuildNumber = 2100') &&
+  (read('.github/workflows/windows.yml').match(/-BuildNumber 2100/g) || []).length === 3);
 check('stamps: host-log export + subscription UA 2099',
   (read('electron/host/host-log.js').match(/Build: 2099/g) || []).length >= 1 &&
   read('electron/host/v2ray-manager.js').includes('Ralysnd-Ember/2099'));
