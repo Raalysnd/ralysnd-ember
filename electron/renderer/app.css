@@ -513,7 +513,6 @@ h1{font-size:64px;font-weight:800;letter-spacing:-.5px;text-transform:uppercase;
 .chip,.chipbtn{border-radius:999px}
 .btn{border-radius:999px}
 #route-connect{border-radius:999px}
-*{transition:none!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 
 /* Shield is logo only; connect is orange pill like mobile */
