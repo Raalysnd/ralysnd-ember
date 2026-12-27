@@ -12,6 +12,7 @@
       "node_modules/jsqr/dist/jsQR.js",
       "node_modules/qrcode-generator/qrcode.js",
       "assets/**",
+      "!assets/map_backdrop_home.webp",
       "package.json"
     ],
     "productName": "Ralysnd Ember",
@@ -40,5 +41,5 @@
     "koffi": "^3.3.8",
     "qrcode-generator": "1.4.4"
   },
-  "emberBuild": 2097
+  "emberBuild": 2098
 }

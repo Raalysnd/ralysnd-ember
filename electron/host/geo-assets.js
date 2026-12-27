@@ -472,6 +472,51 @@ function createGeoAssets(deps) {
     } catch { /* no base dir yet */ }
   }
 
+  /* BUILD 2098 (scan Low): Update used to re-download the SAME
+   * pinned release the app shipped with — never fresher data.
+   * It now resolves the LATEST patterniha release and verifies
+   * the zip against the digest GitHub publishes for that asset
+   * (same trust shape as the app updater); the pair validation
+   * + xray run -test below still gate activation, so a geo
+   * format the pinned core cannot read is refused and the
+   * previous pair stays active. Injected source (stub suites)
+   * skips resolution. Any resolution failure falls back to the
+   * pinned release and says so in the result detail. */
+  function fetchJson2098(url) {
+    return new Promise((resolve, reject) => {
+      const req = httpsImpl.get(url, {
+        timeout: FETCH_TIMEOUT_MS,
+        headers: { 'User-Agent': 'Ralysnd-Ember/2098', Accept: 'application/vnd.github+json' },
+      }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
+        const chunks = []; let size = 0;
+        res.on('data', (d) => { size += d.length; if (size > 4 * 1024 * 1024) { res.destroy(); reject(new Error('response too large')); } else chunks.push(d); });
+        res.once('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { reject(e); } });
+        res.once('error', reject);
+      });
+      req.once('timeout', () => req.destroy(new Error('timed out')));
+      req.once('error', reject);
+    });
+  }
+  async function resolveSource2098() {
+    const pinned = { url: sourceUrl, sha256: sourceSha256, version: sourceVersion, latest: false };
+    if (deps.sourceUrl || deps.sourceSha256 || deps.sourceVersion) return pinned;
+    try {
+      const rel = await fetchJson2098('https://api.github.com/repos/patterniha/Xray-core/releases/latest');
+      const asset = rel && Array.isArray(rel.assets) &&
+        rel.assets.find((a) => a && a.name === 'Xray-windows-64.zip');
+      const digest = asset && typeof asset.digest === 'string' &&
+        /^sha256:([0-9a-f]{64})$/.exec(asset.digest);
+      const url = asset && String(asset.browser_download_url || '');
+      if (!digest || !/^https:\/\/github\.com\/patterniha\/Xray-core\/releases\/download\//.test(url)) {
+        throw new Error('latest release carries no verifiable Xray-windows-64.zip digest');
+      }
+      return { url, sha256: digest[1], version: String(rel.tag_name || sourceVersion), latest: true };
+    } catch (e) {
+      return Object.assign({}, pinned, { resolveError: String((e && e.message) || e) });
+    }
+  }
+
   let updateInFlight = null;
   function update() {
     if (updateInFlight) return updateInFlight;
@@ -484,10 +529,11 @@ function createGeoAssets(deps) {
   async function updateOnce() {
     const base = baseDir();
     if (!base) throw new Error('geo update: no user data directory is wired in this build');
-    const zip = await fetchZip(sourceUrl, 5);
+    const src2098 = await resolveSource2098();
+    const zip = await fetchZip(src2098.url, 5);
     const digest = sha256Hex(zip);
-    if (digest !== sourceSha256) {
-      throw new Error('geo update: the downloaded zip does not match the pinned SHA-256 — refusing it, previous geo data stays active');
+    if (digest !== src2098.sha256) {
+      throw new Error('geo update: the downloaded zip does not match the published SHA-256 — refusing it, previous geo data stays active');
     }
     const pair = extractGeoPair(zip);
     for (const f of GEO_FILES) {
@@ -507,7 +553,7 @@ function createGeoAssets(deps) {
       }
       const coreTest = await coreTestPair(staging);
       const meta = {
-        version: sourceVersion, sourceUrl, zipSha256: digest,
+        version: src2098.version, sourceUrl: src2098.url, zipSha256: digest,
         updatedAt: now(), coreTest, files,
       };
       fsImpl.writeFileSync(pathImpl.join(staging, 'meta.json'), JSON.stringify(meta, null, 1), 'utf8');
@@ -537,7 +583,12 @@ function createGeoAssets(deps) {
       if (st.source !== 'updated') {
         throw new Error('geo update: the activated geo data did not validate (' + st.detail + ')');
       }
-      return Object.assign({}, st, { coreTest });
+      return Object.assign({}, st, { coreTest,
+        detail: st.detail + (src2098.latest
+          ? ' (latest patterniha release ' + src2098.version + ')'
+          : src2098.resolveError
+            ? ' (latest-release check failed: ' + src2098.resolveError + ' — pinned ' + src2098.version + ' used)'
+            : '') });
     } finally {
       removeTree(staging); // no-op once renamed to current
     }

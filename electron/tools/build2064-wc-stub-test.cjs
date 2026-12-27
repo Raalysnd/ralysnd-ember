@@ -164,7 +164,7 @@ function fakeCoreSpawn(record, behaviour) {
     httpsImpl: fakeHttpsServing(zip1), sourceSha256: '0'.repeat(64),
     corePaths: { path: () => '/fake/xray.exe' }, spawnImpl: fakeCoreSpawn([], 'ok'),
   });
-  await rejects('L-1 zip hash mismatch refuses', () => geoBadHash.update(), /pinned SHA-256/);
+  await rejects('L-1 zip hash mismatch refuses', () => geoBadHash.update(), /published SHA-256/ /* BUILD 2098: latest-release digest */);
   check('L-1 active pair untouched after hash refusal', geo2.status().geoipBytes === 5000);
   const geoCoreReject = createGeoAssets({
     dir: path.join(tmp, 'geo-assets'), minBytes: 1024,

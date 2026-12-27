@@ -13,7 +13,7 @@ const fit = src('app/windows/installer/wizard/fit.go');
 const host = src('app/windows/installer/wizard/host_windows.go');
 ok(fit.includes('func fitWindowSize(workW, workH int) (int, int)') &&
    fit.includes('0.94'), 'fitWindowSize caps window at 94% of work area');
-ok(host.includes('spiGetWorkArea') && host.includes('fitWindowSize(workW, workH)'),
+ok(host.includes('spiGetWorkArea') && host.includes('fitWindowSizeDPI(workW, workH, dpi)') /* BUILD 2098: DPI-aware fit supersedes the 2097 call */,
   'makeFrameless sizes/centres inside the work area');
 for (const page of ['welcome', 'folder', 'installing', 'finished']) {
   const html = src('app/windows/installer/wizard/web/' + page + '.html');

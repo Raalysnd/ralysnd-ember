@@ -156,6 +156,25 @@ function probeJobBackend() {
 let wsBroadcast = null;
 let httpApiPort = 0;
 const emitSvcEvent = (ev) => { try { if (typeof wsBroadcast === 'function') wsBroadcast(ev); } catch {} };
+/* BUILD 2098 (scan 2097 Medium, 2096 regression): the stranded
+ * system-proxy release promise. The window paints after an
+ * 800 ms race (2096 smoothness), but every connect path in
+ * host/http-api.js awaits connectGate2098 first, so a connect
+ * on a slow PC can never race converge's release. Bounded at
+ * 15 s: a wedged release is named in the log and connect
+ * proceeds rather than hanging forever. */
+let strandedRelease2098 = null;
+async function connectGate2098(label) {
+  if (!strandedRelease2098) return;
+  let timer = null;
+  const settled = await Promise.race([
+    strandedRelease2098.then(() => true, () => true),
+    new Promise((r) => { timer = setTimeout(() => r(false), 15000); }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (!settled) hostLog.log('ember-host: connect gate: stranded system-proxy release still running after 15 s — ' +
+    String(label || 'connect') + ' proceeds (named, not silent)');
+}
 /* BUILD 2050 (WS-B §5 item 3): RETIRED in BUILD 2060 — the
  * Mozilla drain-before-exit gate died with the tailer (the
  * driver polls the core's log API instead; see
@@ -953,7 +972,8 @@ const httpApi = createHttpApi({
   saveTextFile, saveDailyReport,
   applyShortcutRoute, storeGet, storeSet,
   secretGet, secretSet, secretHas, secretDelete, secretSetMany, secretDeleteMany, secretKeys,
-  checkUpdates, downloadUpdate, shellOpen, meta: appMeta, setProtection, // BUILD 2095 M-1
+  checkUpdates, downloadUpdate, cancelUpdateDownload, shellOpen, meta: appMeta, setProtection, // BUILD 2095 M-1
+  connectGate: connectGate2098, // BUILD 2098 scan Medium
   backupExport, backupImport, writeEngineConfig, deleteEngineConfig, clearServiceLog,
   exportServiceLog, serviceLogView, // BUILD 2069 (Worker C)
   prepareMozillaData, mozillaRecordedListen, mozillaAdoptRecordedListen,
@@ -2241,6 +2261,12 @@ async function checkUpdates() {
  * asset — a mismatch (or a missing digest) deletes the file
  * and refuses. The installer is NEVER auto-run (unsigned);
  * the verified file is revealed in Explorer for the user. */
+let updateDownloadCancel2098 = null; // BUILD 2098: cancel handle
+function cancelUpdateDownload() {
+  if (typeof updateDownloadCancel2098 !== 'function') return { ok: true, cancelled: false };
+  updateDownloadCancel2098();
+  return { ok: true, cancelled: true };
+}
 function downloadUpdate(params) {
   const url = String((params && params.url) || '');
   const digest = String((params && params.digest) || '');
@@ -2262,11 +2288,24 @@ function downloadUpdate(params) {
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { reject(e); return; }
     const hash = crypto.createHash('sha256');
     let bytes = 0;
+    let total2098 = 0;
+    let lastProgress2098 = 0;
     const out = fs.createWriteStream(part);
-    const fail = (e) => { try { out.destroy(); } catch {} try { fs.unlinkSync(part); } catch {} reject(e); };
+    let settled2098 = false;
+    const fail = (e) => { if (settled2098) return; settled2098 = true;
+      if (updateDownloadCancel2098 === cancel2098) updateDownloadCancel2098 = null;
+      try { out.destroy(); } catch {} try { fs.unlinkSync(part); } catch {} reject(e); };
+    /* BUILD 2098 (scan Low): progress push + real cancel. */
+    let activeReq2098 = null;
+    const cancel2098 = () => {
+      try { if (activeReq2098) activeReq2098.destroy(); } catch {}
+      fail(new Error('update download cancelled'));
+    };
+    updateDownloadCancel2098 = cancel2098;
     const get = (u, hops) => {
       if (hops > 5) { fail(new Error('update download: too many redirects')); return; }
       const req = https.get(u, { headers: { 'User-Agent': 'RalysndEmber/' + app.getVersion() } }, res => {
+        activeReq2098 = req;
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           /* GitHub redirects to a signed CDN URL — only https. */
@@ -2275,8 +2314,16 @@ function downloadUpdate(params) {
           return;
         }
         if (res.statusCode !== 200) { res.resume(); fail(new Error('update download failed: HTTP ' + res.statusCode)); return; }
+        total2098 = Number(res.headers['content-length']) || 0;
         res.on('data', c => {
           bytes += c.length;
+          const now2098 = Date.now();
+          if (now2098 - lastProgress2098 >= 500) {
+            lastProgress2098 = now2098;
+            emitSvcEvent({ v: 1, event: 'update.downloadProgress',
+              data: { bytes, total: total2098,
+                percent: total2098 ? Math.floor(bytes * 100 / total2098) : null } });
+          }
           if (bytes > MAX) { req.destroy(); fail(new Error('update download exceeded the size cap — refused')); return; }
           hash.update(c);
           if (!out.write(c)) { res.pause(); out.once('drain', () => res.resume()); }
@@ -2285,6 +2332,8 @@ function downloadUpdate(params) {
           out.end(() => {
             const got = hash.digest('hex');
             if (got !== digest) {
+              settled2098 = true;
+              if (updateDownloadCancel2098 === cancel2098) updateDownloadCancel2098 = null;
               try { fs.unlinkSync(part); } catch {}
               reject(new Error('SHA-256 mismatch — the downloaded installer does NOT match the published digest and was deleted'));
               return;
@@ -2292,6 +2341,8 @@ function downloadUpdate(params) {
             try { fs.renameSync(part, dest); } catch (e) { fail(e); return; }
             hostLog.log('ember-host: update installer downloaded and SHA-256 verified: ' + name);
             try { shell.showItemInFolder(dest); } catch {}
+            settled2098 = true;
+            if (updateDownloadCancel2098 === cancel2098) updateDownloadCancel2098 = null;
             resolve({ ok: true, path: dest, digest: got, size: bytes, name });
           });
         });
@@ -4638,8 +4689,24 @@ function startMozillaSignInView(url) {
     settled = true;
     recordMozillaSignInResult(viewId, outcome === undefined ? null : outcome);
   };
+  /* BUILD 2098 (scan Medium): clamp to the work area like the
+   * 2097 wizard — 520x720 fixed cut the bottom (buttons) off
+   * on small effective displays (1080p at 150% = ~1280x720
+   * logical, less with taskbar). Centred in that work area. */
+  let signInBounds2098 = { width: 520, height: 720 };
+  try {
+    const anchor = (win && !win.isDestroyed()) ? win.getBounds() : null;
+    const disp = anchor ? screen.getDisplayMatching(anchor)
+      : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const wa = disp.workArea;
+    const width = Math.min(520, wa.width);
+    const height = Math.min(720, wa.height);
+    signInBounds2098 = { width, height,
+      x: wa.x + Math.max(0, Math.floor((wa.width - width) / 2)),
+      y: wa.y + Math.max(0, Math.floor((wa.height - height) / 2)) };
+  } catch { /* headless — default size */ }
   const w = new BrowserWindow({
-    width: 520, height: 720, title: 'Sign in with Mozilla',
+    ...signInBounds2098, title: 'Sign in with Mozilla',
     autoHideMenuBar: true, parent: win || undefined, modal: false,
     /* BUILD 2059 Phase 5 (icon): the mobile shield mark, as on
      * the main window. */
@@ -5009,9 +5076,13 @@ else {
         processSeam, corePaths, procManager, proxySeam: wininetProxySeam,
         tunManager, winService,
       }));
+      /* BUILD 2098: window first (800 ms race, 2096 smoothness)
+       * AND connect gated on the release settling — the gate
+       * the 2097 comment claimed but the code never had. */
+      strandedRelease2098 = converge2095.runStrandedProxyRelease().catch(() => {});
       await Promise.race([
-        converge2095.runStrandedProxyRelease().catch(() => {}),
-        new Promise((r) => setTimeout(r, 800)), /* BUILD 2097: window first; converge continues behind it, connect stays gated */
+        strandedRelease2098,
+        new Promise((r) => setTimeout(r, 800)),
       ]);
       convergePromise2095 = converge2095.runConverge();
     } else {

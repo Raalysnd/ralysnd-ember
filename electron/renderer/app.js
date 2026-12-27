@@ -274,9 +274,25 @@ function settingGet(key) {
 }
 async function persistSetting(key, value) {
   store.settings = store.settings || {};
+  const had2098 = Object.prototype.hasOwnProperty.call(store.settings, key);
+  const prev2098 = store.settings[key];
   store.settings[key] = value;
   window.__emberSettings = store.settings;
-  await storeSet('settings', store.settings);
+  try {
+    await storeSet('settings', store.settings);
+  } catch (e) {
+    /* BUILD 2098 (scan Low): rollback the in-memory value too —
+     * the optimistic toggle repainted the old state while
+     * settingGet kept returning the new one, so the next tap
+     * read the wrong state. Only roll back if nobody newer
+     * wrote the key meanwhile. */
+    if (store.settings[key] === value) {
+      if (had2098) store.settings[key] = prev2098;
+      else delete store.settings[key];
+      window.__emberSettings = store.settings;
+    }
+    throw e;
+  }
 }
 /* BUILD 2062 (B-3) FIX-ROUND-1 (C-1/C-3): profiles are persisted
  * WITHOUT credentials — but ONLY after the vault write is verified.
@@ -1919,13 +1935,25 @@ function showMenu(anchor, items) {
   for (const it of items) {
     const d = document.createElement('div');
     d.className = 'ember-menu-item'; d.textContent = it.label;
+    /* BUILD 2098 (a11y): menu items are keyboard-reachable. */
+    d.setAttribute('tabindex', '0'); d.setAttribute('role', 'menuitem');
     d.onclick = ev => { ev.stopPropagation(); closeMenu(); it.fn(); };
+    d.onkeydown = ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); d.click(); }
+      if (ev.key === 'Escape') closeMenu();
+    };
     m.appendChild(d);
   }
+  m.setAttribute('role', 'menu');
   document.body.appendChild(m);
   const r = anchor.getBoundingClientRect();
-  m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 190)) + 'px';
-  m.style.top = (r.bottom + 4) + 'px';
+  /* BUILD 2098 (scan Low): flip/clamp inside the viewport —
+   * a kebab near the bottom/right opened off-screen. */
+  const mw = m.offsetWidth || 190, mh = m.offsetHeight || 0;
+  m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - mw - 8)) + 'px';
+  m.style.top = (r.bottom + 4 + mh <= window.innerHeight - 8
+    ? r.bottom + 4
+    : Math.max(8, r.top - mh - 4)) + 'px';
   setTimeout(() => document.addEventListener('click', closeMenu, { once: true }), 0);
 }
 
@@ -2064,7 +2092,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2097</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2098</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -2075,7 +2103,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2097</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2098</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2285,13 +2313,30 @@ function render() {
  * a click. Switches expose role=switch + aria-checked from
  * their .on class. Native buttons/inputs are left alone. */
 function decorateA11y2095() {
-  const sel = '[data-action],[data-screen],[data-eng],.btn,.nitem,.srow,.tgl,.seg span,.chipbtn,.icobtn';
+  /* BUILD 2098 (scan Medium): the 2095 selector missed profile
+   * rows, single-Ping chips, filter/subscription chips, kebabs
+   * and Mozilla location rows. Async paints are covered by the
+   * MutationObserver below. */
+  const sel = '[data-action],[data-screen],[data-eng],[data-profile],' +
+    '[data-pingone],[data-chip],[data-subping],[data-substop],' +
+    '[data-subkebab],[data-expand],[data-clearfilters],[data-country],' +
+    '[data-code],[data-per-app-mode],[data-pool-strategy],[data-donor],' +
+    '.btn,.nitem,.srow,.tgl,.seg span,.chipbtn,.icobtn,.krow,.pingone,' +
+    '.chip,.pill,.pchip,.kebab,.ember-dialog-btn,.mozilla-location-row,' +
+    '.ember-menu-item,.winbtn,.brand';
   document.querySelectorAll(sel).forEach(el => {
     if (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'A') return;
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
     const isSwitch = el.classList.contains('tgl');
     if (!el.hasAttribute('role')) el.setAttribute('role', isSwitch ? 'switch' : 'button');
     if (isSwitch) el.setAttribute('aria-checked', el.classList.contains('on') ? 'true' : 'false');
+    /* BUILD 2098: selected chips/rows expose pressed state. */
+    if (el.classList.contains('chip') || el.classList.contains('pill') ||
+        el.classList.contains('pchip') || el.hasAttribute('data-profile')) {
+      el.setAttribute('aria-pressed',
+        (el.classList.contains('on') || el.classList.contains('sel')) ? 'true' : 'false');
+    }
+    if (el.getAttribute('aria-disabled') === 'true') el.setAttribute('tabindex', '-1');
     if (!el.hasAttribute('aria-label')) {
       const row = el.closest('.srow');
       const label = (isSwitch && row)
@@ -2301,6 +2346,22 @@ function decorateA11y2095() {
       if (clean) el.setAttribute('aria-label', clean);
     }
   });
+}
+/* BUILD 2098 (scan Medium): async paints (subscription list,
+ * Mozilla locations, engine panels) replace innerHTML after
+ * render() — decorate those too, coalesced to one rAF. Only
+ * childList is observed, so decoration itself never retriggers. */
+if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && document.body) {
+  let a11yQueued2098 = false;
+  const a11yObserver2098 = new MutationObserver((muts) => {
+    /* Only when a paint added elements — text ticks never pay. */
+    const added = muts.some(m => Array.from(m.addedNodes || [])
+      .some(n => n && n.nodeType === 1));
+    if (!added || a11yQueued2098) return;
+    a11yQueued2098 = true;
+    requestAnimationFrame(() => { a11yQueued2098 = false; decorateA11y2095(); });
+  });
+  a11yObserver2098.observe(document.body, { childList: true, subtree: true });
 }
 if (typeof document.addEventListener === 'function') document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -2355,7 +2416,13 @@ function fitStage() {
    * scroll area the scaled size) instead of shrinking text
    * further or clipping controls. */
   const raw = Math.min(window.innerWidth / 1440, window.innerHeight / 900, 1.5);
-  const s = Math.max(raw, 0.75);
+  /* BUILD 2098 (scan Medium): scale the scene to FIT. The 2095
+   * 0.75 readability floor made the fixed scene overflow small
+   * effective displays (1080p at 150%) into two-way scroll —
+   * controls off-screen both axes. The whole composition is
+   * now always visible; text is smaller there, never clipped
+   * or scrolled away. */
+  const s = raw;
   const appEl = typeof document.getElementById === 'function' ? document.getElementById('app') : null;
   const scaledW = 1440 * s, scaledH = 900 * s;
   const scrolls = scaledW > window.innerWidth + 1 || scaledH > window.innerHeight + 1;
@@ -3221,11 +3288,24 @@ async function paintV2raySubsNow() {
       /* BUILD 2097: selection paints locally in the click
        * frame; the store write rides behind it instead of
        * gating a full list repaint. */
+      const prevSel2098 = store.selectedProfileId;
       store.selectedProfileId = el.dataset.profile;
       mount.querySelectorAll('[data-profile]').forEach((r) =>
         r.classList.toggle('sel', r === el));
       paintEnginePage();
-      storeSet('selectedProfileId', store.selectedProfileId).catch(() => {});
+      /* BUILD 2098 (scan Low): a failed save was swallowed —
+       * the selection looked saved and reverted on restart.
+       * Roll back and name the failure. */
+      storeSet('selectedProfileId', store.selectedProfileId).catch((e) => {
+        if (store.selectedProfileId === el.dataset.profile) {
+          store.selectedProfileId = prevSel2098;
+          mount.querySelectorAll('[data-profile]').forEach((r) =>
+            r.classList.toggle('sel', r.dataset.profile === prevSel2098));
+          paintEnginePage();
+        }
+        showSvcError(new Error('Could not save the selected config: ' +
+          String((e && e.message) || e)));
+      });
     };
   });
   /* BUILD 2062 (B-4/H-10): NO silent auto-fetch. The first paint
@@ -10426,7 +10506,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2097');
+  lines.push('Build: 2098');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -13495,6 +13575,12 @@ function showSvcNote(text) {
 }
 async function checkUpdate() {
   const word = document.getElementById('update-word');
+  /* BUILD 2098: a tap while a download runs cancels it. */
+  if (window.__emberUpdateDownloading2098) {
+    await apiPost('/api/updater/download-cancel', {}).catch(() => {});
+    if (word) word.textContent = 'Cancelling download…';
+    return;
+  }
   // BUILD 2048 (scan F-17): the bridge call used to be awaited
   // bare — a rejection (bridge down, IPC failure) became an
   // unhandled rejection with ZERO user feedback. It is wrapped
@@ -13523,9 +13609,11 @@ async function checkUpdate() {
         ' SHA-256: ' + String(r.digest) +
         ' Download the installer in Ember and verify its hash?')) {
         try {
-          if (word) word.textContent = 'Downloading and verifying SHA-256…';
+          if (word) word.textContent = 'Downloading and verifying SHA-256… (tap Check for updates again to cancel)';
+          window.__emberUpdateDownloading2098 = true;
           const d = await apiPost('/api/updater/download',
-            { url: r.url, digest: r.digest, name: r.name });
+            { url: r.url, digest: r.digest, name: r.name })
+            .finally(() => { window.__emberUpdateDownloading2098 = false; });
           const msg = 'Installer downloaded and SHA-256 verified: ' + (d.path || r.name) +
             ' — run it to update.';
           if (word) word.textContent = msg;
@@ -13770,6 +13858,13 @@ async function boot() {
    * system proxy for V2Ray, same transitions (boot adoption
    * included). */
   engineState.on((eng, word) => sysproxyOnWord(eng, word));
+  subscribePush('update.downloadProgress', d => {
+    const word = document.getElementById('update-word');
+    if (word && d) word.textContent = 'Downloading installer… ' +
+      (d.percent != null ? d.percent + '%'
+        : Math.round((d.bytes || 0) / 1048576) + ' MB') +
+      ' (tap Check for updates again to cancel)';
+  });
   subscribePush('update.available', async d => {
     notifyIfEnabled('Update available', 'Ralysnd Ember ' + (d.version || '') + ' is available.');
     if (d && d.url && await emberConfirm('Ralysnd Ember ' + (d.version || '') +

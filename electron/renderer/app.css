@@ -12,7 +12,7 @@
    Optimisation: transitions run on transform and opacity ONLY; NO
    backdrop-filter anywhere. */
 :root{--bg:#0B0B0D;--rail:#0E0E10;--panel:#161618;--panel2:#1B1B1E;--line:#26262A;
---line2:#333338;--text:#F4F4F2;--body:#C6C6C9;--dim:#8E8E94;--faint:#6B6B71;
+--line2:#333338;--text:#F4F4F2;--body:#C6C6C9;--dim:#8E8E94;--faint:#9A9AA1; /* BUILD 2098: AA contrast (was #6B6B71, ~3.4:1 on panel) */
 --orange:#FF7A29;--orange-d:#E56A1F;--green:#3ED598;--amber:#FFB347;--red:#FF6B5E;}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
@@ -468,3 +468,10 @@ input.fieldbox:focus{border-color:var(--orange)}
   *,*::before,*::after{animation-duration:.001s !important;animation-iteration-count:1 !important;
     transition-duration:.001s !important;scroll-behavior:auto !important}
 }
+/* BUILD 2098 (scan Low): minimum 24px targets (WCAG 2.2 AA
+ * target-size minimum) for the small controls. */
+.kebab{min-width:24px;min-height:24px;display:inline-flex;align-items:center;justify-content:center}
+.pingone,.mozilla-ping-one{min-height:24px;display:inline-flex;align-items:center}
+.svcdismiss{min-width:24px;min-height:24px}
+.pchip{min-height:24px;align-items:center}
+.ember-menu-item{min-height:24px;display:flex;align-items:center}

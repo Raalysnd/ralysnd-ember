@@ -44,6 +44,9 @@ var (
 	procCoTaskMemFree                 = ole32.NewProc("CoTaskMemFree")
 	procGetUserDefaultUILanguage      = kernel32.NewProc("GetUserDefaultUILanguage")
 	procGetDiskFreeSpaceExW           = kernel32.NewProc("GetDiskFreeSpaceExW")
+	procMonitorFromWindow             = user32.NewProc("MonitorFromWindow")
+	procGetMonitorInfoW               = user32.NewProc("GetMonitorInfoW")
+	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 )
 
 const (
@@ -100,28 +103,58 @@ func makeFrameless(hwnd uintptr, width, height int) {
 	// this process, so at 125%/150% on smaller heights the
 	// whole wizard — bottom text and buttons — stays on
 	// screen. Pages scale the 800x560 stage to the viewport.
-	var rect struct{ Left, Top, Right, Bottom int32 }
-	const spiGetWorkArea = 0x0030
-	r, _, _ := procSystemParametersInfoW.Call(spiGetWorkArea, 0,
-		uintptr(unsafe.Pointer(&rect)), 0)
+	// BUILD 2098 (scan Medium): work area of the monitor the
+	// window is actually on (SPI_GETWORKAREA is primary-only,
+	// so a wizard opened on a smaller/scaled secondary display
+	// fitted the wrong screen), and that monitor's DPI so the
+	// stage renders at the approved size, not 800 physical px.
 	workX, workY := 0, 0
 	workW, workH := 0, 0
-	if r != 0 && rect.Right > rect.Left && rect.Bottom > rect.Top {
-		workX, workY = int(rect.Left), int(rect.Top)
-		workW, workH = int(rect.Right-rect.Left), int(rect.Bottom-rect.Top)
-	} else {
-		sw, _, _ := procGetSystemMetrics.Call(smCxScreen)
-		sh, _, _ := procGetSystemMetrics.Call(smCyScreen)
-		workW, workH = int(sw), int(sh)
+	type rectT struct{ Left, Top, Right, Bottom int32 }
+	var mi struct {
+		CbSize    uint32
+		RcMonitor rectT
+		RcWork    rectT
+		DwFlags   uint32
 	}
-	width, height = fitWindowSize(workW, workH)
+	mi.CbSize = uint32(unsafe.Sizeof(mi))
+	const monitorDefaultToNearest = 2
+	hmon, _, _ := procMonitorFromWindow.Call(hwnd, monitorDefaultToNearest)
+	if hmon != 0 {
+		r, _, _ := procGetMonitorInfoW.Call(hmon, uintptr(unsafe.Pointer(&mi)))
+		if r != 0 && mi.RcWork.Right > mi.RcWork.Left && mi.RcWork.Bottom > mi.RcWork.Top {
+			workX, workY = int(mi.RcWork.Left), int(mi.RcWork.Top)
+			workW, workH = int(mi.RcWork.Right-mi.RcWork.Left), int(mi.RcWork.Bottom-mi.RcWork.Top)
+		}
+	}
+	if workW <= 0 || workH <= 0 {
+		var rect rectT
+		const spiGetWorkArea = 0x0030
+		r, _, _ := procSystemParametersInfoW.Call(spiGetWorkArea, 0,
+			uintptr(unsafe.Pointer(&rect)), 0)
+		if r != 0 && rect.Right > rect.Left && rect.Bottom > rect.Top {
+			workX, workY = int(rect.Left), int(rect.Top)
+			workW, workH = int(rect.Right-rect.Left), int(rect.Bottom-rect.Top)
+		} else {
+			sw, _, _ := procGetSystemMetrics.Call(smCxScreen)
+			sh, _, _ := procGetSystemMetrics.Call(smCyScreen)
+			workW, workH = int(sw), int(sh)
+		}
+	}
+	dpi := 96
+	if d, _, _ := procGetDpiForWindow.Call(hwnd); d >= 72 && d <= 480 {
+		dpi = int(d)
+	}
+	width, height = fitWindowSizeDPI(workW, workH, dpi)
 	x := workX + (workW-width)/2
 	y := workY + (workH-height)/2
-	if x < 0 {
-		x = 0
+	// BUILD 2098: no clamp to 0 — a secondary monitor left of /
+	// above the primary has negative work-area coordinates.
+	if x < workX {
+		x = workX
 	}
-	if y < 0 {
-		y = 0
+	if y < workY {
+		y = workY
 	}
 	procSetWindowPos.Call(hwnd, 0, uintptr(x), uintptr(y),
 		uintptr(width), uintptr(height), uintptr(swpNoZOrder|swpFrameChanged))

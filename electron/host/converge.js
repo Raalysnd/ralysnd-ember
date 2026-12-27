@@ -261,27 +261,36 @@ class Converge {
    * BEFORE the window paints so a crash-stranded system proxy
    * is released before the UI (bounded by the caller). The
    * full chain then skips the already-run step. Never throws. */
-  async runStrandedProxyRelease() {
-    const rec = { step: 'system-proxy', changed: 0, skipped: false };
-    try { await this._stepSystemProxy(rec); }
-    catch (e) {
-      rec.error = String((e && e.message) || e);
-      this._log('ember-host: converge step system-proxy FAILED: ' + rec.error);
+  runStrandedProxyRelease() {
+    /* BUILD 2098 (scan 2097 Medium): single-flight. The 2096
+     * 800 ms window-first race let runConverge() start while
+     * this step was still running, and its system-proxy step
+     * then ran _stepSystemProxy a SECOND time concurrently
+     * (double journal/release on a slow PC). Both callers now
+     * await the same promise. */
+    if (!this._proxyStepPromise) {
+      this._proxyStepPromise = (async () => {
+        const rec = { step: 'system-proxy', changed: 0, skipped: false };
+        try { await this._stepSystemProxy(rec); }
+        catch (e) {
+          rec.error = String((e && e.message) || e);
+          this._log('ember-host: converge step system-proxy FAILED: ' + rec.error);
+        }
+        this._proxyStepDone = true;
+        this._proxyStepRec = rec;
+        return rec;
+      })();
     }
-    this._proxyStepDone = true;
-    this._proxyStepRec = rec;
-    return rec;
+    return this._proxyStepPromise;
   }
 
   async runConverge() {
     const summary = { steps: [], occupied: [], adoptedLantern: false };
     const steps = [
       ['system-proxy', async (rec) => {
-        if (this._proxyStepDone) {
-          Object.assign(rec, this._proxyStepRec || {});
-          return;
-        }
-        await this._stepSystemProxy(rec);
+        /* BUILD 2098: join the single-flight release instead
+         * of racing a second copy of the step. */
+        Object.assign(rec, await this.runStrandedProxyRelease());
       }],
       ['orphans', (rec) => this._stepOrphans(rec, summary)],
       ['tun-residue', (rec) => this._stepTunResidue(rec)],

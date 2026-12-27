@@ -46,3 +46,27 @@ func TestFitWindowSize(t *testing.T) {
 		t.Errorf("unknown work area: got %dx%d, want 800x560", w, h)
 	}
 }
+
+// BUILD 2098: physical work area + monitor DPI. At 150% on
+// 1920x1080 the approved stage is 1200x840 physical and fits;
+// 2097 gave 800x560 physical (533x373 logical, tiny text).
+func TestFitWindowSizeDPI(t *testing.T) {
+	if w, h := fitWindowSizeDPI(1920, 1040, 144); w != 1200 || h != 840 {
+		t.Errorf("1080p@150%%: got %dx%d, want 1200x840", w, h)
+	}
+	if w, h := fitWindowSizeDPI(1920, 1040, 120); w != 1000 || h != 700 {
+		t.Errorf("1080p@125%%: got %dx%d, want 1000x700", w, h)
+	}
+	// 1366x768@150%: physical work ~1366x728, stage wants
+	// 1200x840 — height shrinks it, still inside 94%.
+	w, h := fitWindowSizeDPI(1366, 728, 144)
+	if float64(w) > 1366*0.94+1 || float64(h) > 728*0.94+1 {
+		t.Errorf("1366@150%%: %dx%d exceeds 94%% of work area", w, h)
+	}
+	if h <= 560 {
+		t.Errorf("1366@150%%: height %d not above 2097 physical 560", h)
+	}
+	if w, h := fitWindowSizeDPI(0, 0, 144); w != 1200 || h != 840 {
+		t.Errorf("unknown work area @150%%: got %dx%d, want 1200x840", w, h)
+	}
+}

@@ -53,7 +53,7 @@ const readySlice = main.slice(main.indexOf('app.whenReady()'));
 ok(readySlice.includes('runStrandedProxyRelease') &&
    readySlice.indexOf('runStrandedProxyRelease') < readySlice.indexOf('createWindow();'),
   'M4 stranded-proxy release runs before the window is created');
-ok(src('host/converge.js').includes('async runStrandedProxyRelease()'),
+ok(src('host/converge.js').includes('runStrandedProxyRelease()') /* BUILD 2098: single-flight, async keyword dropped */,
   'M4 converge exposes the step-2-only release');
 
 /* M5 keyboard accessibility. */
@@ -65,9 +65,10 @@ ok(app.includes("e.key !== 'Enter'") && app.includes('el.click()'),
 ok(css.includes(':focus-visible') && css.includes('prefers-reduced-motion'),
   'M5 focus-visible outline + reduced-motion in CSS');
 
-/* M6 scale floor. */
-ok(app.includes('Math.max(raw, 0.75)') && app.includes('stage-sizer-2095'),
-  'M6 stage scale floored at 0.75 with scroll sizer');
+/* M6 scale floor — SUPERSEDED BUILD 2098 (scan 2097 Medium):
+ * the 0.75 floor caused two-way scroll; scene scales to fit. */
+ok(app.includes('const s = raw;') && !app.includes('Math.max(raw, 0.75)'),
+  'M6 stage scales to fit (2098 supersedes 2095 floor)');
 
 /* M7 licences. */
 const notices = fs.readFileSync(path.join(ROOT, '..', 'licenses', 'THIRD-PARTY-NOTICES.txt'), 'utf8');
@@ -92,10 +93,10 @@ ok((defaultsBlock.match(/autoConnect:/g) || []).length === 1 &&
    (defaultsBlock.match(/localDns:/g) || []).length === 1,
   'Low SETTING_DEFAULTS keys deduped');
 const pkg = JSON.parse(src('package.json'));
-ok(pkg.emberBuild === 2097 && main.includes(".emberBuild"),
-  'Low build number single-sourced from package.json emberBuild=2097');
-ok(tpl.includes('v2097') && app.includes('v2097') && !tpl.includes('v2094'),
-  'Low stamps are 2097');
+ok(pkg.emberBuild === 2098 && main.includes(".emberBuild"),
+  'Low build number single-sourced from package.json emberBuild=2098');
+ok(tpl.includes('v2098') && app.includes('v2098') && !tpl.includes('v2094'),
+  'Low stamps are 2098');
 const iss = fs.readFileSync(path.join(ROOT, '..', 'app', 'windows', 'installer', 'firefox-vpn.iss'), 'utf8');
 ok(iss.includes('github.com/Raalysnd/ralysnd-ember/releases') && !iss.includes('Mojdee12'),
   'Low installer URLs point at the release repo');

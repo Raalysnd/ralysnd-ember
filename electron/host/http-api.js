@@ -196,6 +196,15 @@ function createHttpApi(deps) {
   const staticCache = new Map(); // file -> { mtimeMs, size, data } (low 7)
 
   function _log(line) { try { log.log(line); } catch {} }
+  /* BUILD 2098 (scan 2097 Medium): connect gate. deps.connectGate
+   * (main) resolves only after the stranded system-proxy release
+   * has settled, so a connect tap on a slow PC can never race
+   * converge and have its fresh proxy/TUN state released under
+   * it. Absent dep = no gate (stub suites). */
+  async function gated(label, fn) {
+    if (typeof deps.connectGate === 'function') await deps.connectGate(label);
+    return fn();
+  }
 
   /* ---------- guard helpers (R-HTTP §3.2 rule 4) ---------- */
   function hostAllowed(req) {
@@ -727,6 +736,10 @@ function createHttpApi(deps) {
     return fn;
   }
   async function lanternCallRoute(ctx) {
+    /* BUILD 2098: the Lantern connect verb rides lantern.call —
+     * gate it like every other connect path. */
+    if (ctx.body && ctx.body.path === '/vpn/connect' &&
+        typeof deps.connectGate === 'function') await deps.connectGate('lantern.connect');
     const result = await needFn('hostCall')('lantern.call', ctx.body);
     if (result && typeof result.status === 'number' && result.status >= 400) {
       const snippet = result.body != null
@@ -740,20 +753,20 @@ function createHttpApi(deps) {
   }
   const routes = [
     // A. proc.* — per-line stdin (D-28): one POST per config line, then stdin-close.
-    { method: 'POST', pattern: ['api', 'proc', 'start'], run: (c) => needFn('hostCall')('proc.start', c.body) },
+    { method: 'POST', pattern: ['api', 'proc', 'start'], run: (c) => gated('proc.start', () => needFn('hostCall')('proc.start', c.body)) },
     { method: 'POST', pattern: ['api', 'proc', 'stop'], run: (c) => needFn('hostCall')('proc.stop', c.body) },
     { method: 'GET', pattern: ['api', 'proc', ':name', 'state'], run: (c) => needFn('hostCall')('proc.state', { name: c.params.name }) },
     { method: 'GET', pattern: ['api', 'proc', 'states'], run: () => needFn('hostCall')('proc.states', {}) },
     { method: 'POST', pattern: ['api', 'proc', ':name', 'stdin'], run: (c) => needFn('hostCall')('proc.write', { name: c.params.name, line: c.body.line }) },
     { method: 'POST', pattern: ['api', 'proc', ':name', 'stdin-close'], run: (c) => needFn('hostCall')('proc.close-stdin', { name: c.params.name }) },
     // B. tun.*
-    { method: 'POST', pattern: ['api', 'tun', 'start'], run: (c) => needFn('hostCall')('tun.start', c.body) },
+    { method: 'POST', pattern: ['api', 'tun', 'start'], run: (c) => gated('tun.start', () => needFn('hostCall')('tun.start', c.body)) },
     { method: 'POST', pattern: ['api', 'tun', 'stop'], run: (c) => needFn('hostCall')('tun.stop', c.body) },
     { method: 'GET', pattern: ['api', 'tun', 'state'], run: () => needFn('hostCall')('tun.state', {}) },
-    { method: 'POST', pattern: ['api', 'tun', 'service-start'], run: () => needFn('hostCall')('tun.service-start', {}) },
+    { method: 'POST', pattern: ['api', 'tun', 'service-start'], run: () => gated('tun.service-start', () => needFn('hostCall')('tun.service-start', {})) },
     { method: 'POST', pattern: ['api', 'tun', 'service-stop'], run: () => needFn('hostCall')('tun.service-stop', {}) },
     // F. lantern.* — the 6-entry allowlist lives in lantern-manager; a 7th pair is refused there.
-    { method: 'POST', pattern: ['api', 'lantern', 'start'], run: (c) => needFn('hostCall')('lantern.start', c.body) },
+    { method: 'POST', pattern: ['api', 'lantern', 'start'], run: (c) => gated('lantern.start', () => needFn('hostCall')('lantern.start', c.body)) },
     { method: 'POST', pattern: ['api', 'lantern', 'stop'], run: (c) => needFn('hostCall')('lantern.stop', {}) },
     { method: 'GET', pattern: ['api', 'lantern', 'state'], run: () => needFn('hostCall')('lantern.state', {}) },
     { method: 'GET', pattern: ['api', 'lantern', 'adapter-stats'], run: () => needFn('hostCall')('lantern.adapterStats', {}) }, // BUILD 2063 (H-6)
@@ -776,7 +789,7 @@ function createHttpApi(deps) {
     // Blocker 2: sysproxy.* — Proxy capture mode. The host
     // implementation (integration.js sysproxy family) existed
     // but no route reached it; the renderer calls these verbs.
-    { method: 'POST', pattern: ['api', 'sysproxy', 'set'], run: (c) => needFn('hostCall')('sysproxy.set', c.body) },
+    { method: 'POST', pattern: ['api', 'sysproxy', 'set'], run: (c) => gated('sysproxy.set', () => needFn('hostCall')('sysproxy.set', c.body)) },
     { method: 'POST', pattern: ['api', 'sysproxy', 'restore'], run: (c) => needFn('hostCall')('sysproxy.restore', c.body) },
     { method: 'POST', pattern: ['api', 'sysproxy', 'clear'], run: () => needFn('hostCall')('sysproxy.clear', {}) },
     { method: 'POST', pattern: ['api', 'sysproxy', 'state'], run: (c) => needFn('hostCall')('sysproxy.state', c.body) },
@@ -796,13 +809,13 @@ function createHttpApi(deps) {
     { method: 'POST', pattern: ['api', 'mozilla', 'dashboard-stream'], sse: true, run: dashboardStreamRoute },
     /* BUILD 2060: the typed Mozilla routes (driver methods the
      * renderer bridge needs — see the helper above). */
-    { method: 'POST', pattern: ['api', 'mozilla', 'ensure-core'], run: (c) => needFn('mozillaEnsureCore')(mozBody(c)) },
+    { method: 'POST', pattern: ['api', 'mozilla', 'ensure-core'], run: (c) => gated('mozilla.ensure-core', () => needFn('mozillaEnsureCore')(mozBody(c))) },
     { method: 'POST', pattern: ['api', 'mozilla', 'status'], run: () => mozillaTypedRoute((api) => api.status()) },
     { method: 'POST', pattern: ['api', 'mozilla', 'accounts'], run: () => mozillaTypedRoute((api) => api.accounts()) },
     { method: 'POST', pattern: ['api', 'mozilla', 'test'], run: () => mozillaTypedRoute((api) => api.test()) },
     { method: 'POST', pattern: ['api', 'mozilla', 'retry'], run: () => mozillaTypedRoute((api) => api.retry()) },
     { method: 'POST', pattern: ['api', 'mozilla', 'restart-proxy'], run: () => mozillaTypedRoute((api) => api.restartProxy()) },
-    { method: 'POST', pattern: ['api', 'mozilla', 'set-power'], run: (c) => mozillaTypedRoute((api) => api.setPower(mozBody(c).on === true)) },
+    { method: 'POST', pattern: ['api', 'mozilla', 'set-power'], run: (c) => mozBody(c).on === true ? gated('mozilla.set-power', () => mozillaTypedRoute((api) => api.setPower(true))) : mozillaTypedRoute((api) => api.setPower(false)) },
     { method: 'POST', pattern: ['api', 'mozilla', 'set-system-proxy'], run: (c) => mozillaTypedRoute((api) => api.setSystemProxy(mozBody(c).mode)) },
     /* BUILD 2069: Mozilla core-TUN settings merge — the renderer
      * sends ONLY {programs:[exe names], mtu}; the host reads the
@@ -926,6 +939,8 @@ function createHttpApi(deps) {
     { method: 'POST', pattern: ['api', 'updater', 'check'], run: () => needFn('checkUpdates')() },
     /* BUILD 2095 M-1: in-app setup download, SHA-256 verified in main. */
     { method: 'POST', pattern: ['api', 'updater', 'download'], run: (c) => needFn('downloadUpdate')(c.body || {}) },
+    /* BUILD 2098 (scan Low): cancel the in-flight update download. */
+    { method: 'POST', pattern: ['api', 'updater', 'download-cancel'], run: () => needFn('cancelUpdateDownload')() },
     /* BUILD 2059 Phase 2 (T12 lock): shellOpen is ASYNC — the
      * object literal must AWAIT it. Returning the bare promise
      * enveloped {opened:<Promise>} serialised to {opened:{}}.

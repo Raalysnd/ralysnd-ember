@@ -30,6 +30,8 @@ Engines / sidecars
 - dnstt-client (Mygod/dnstt) — GNU GPL v3 —
   https://github.com/Mygod/dnstt
 - ByeDPI (ciadpi) — MIT License — https://github.com/hufrea/ByeDPI
+- olcrtc — see upstream licence —
+  https://github.com/openlibrecommunity/olcrtc
 - Wintun — WireGuard LLC prebuilt-binary licence —
   https://www.wintun.net
 - Geo data (geoip.dat / geosite.dat) — from the Xray-core
