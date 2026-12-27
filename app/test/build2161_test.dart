@@ -997,17 +997,18 @@ void main() {
       },
     );
 
-    test('setters: the same engine cannot be both legs', () async {
+    test('setters: latest leg wins, never both (2251)', () async {
       final c = XrayController();
       await c.setUnderlay('warp');
       expect(c.settings.underlay, 'warp');
-      await c.setChainOverlay('warp');
-      expect(c.settings.chainOverlay, 'none');
-      await c.setUnderlay('none');
+      // 2251: arming the exit leg clears the underlay
+      // (latest explicit choice), no silent refusal.
       await c.setChainOverlay('warp');
       expect(c.settings.chainOverlay, 'warp');
-      await c.setUnderlay('warp');
       expect(c.settings.underlay, 'none');
+      await c.setUnderlay('warp');
+      expect(c.settings.underlay, 'warp');
+      expect(c.settings.chainOverlay, 'none');
       await c.setChainOverlay('psiphon');
       expect(c.settings.chainOverlay, 'none');
     });
