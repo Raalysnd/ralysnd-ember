@@ -13,6 +13,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../app_info.dart';
 import '../atomic_json_store.dart';
+import '../crash_guard.dart';
 import '../core/android_core.dart';
 import '../core/poll_policy.dart';
 import '../net/geo_country.dart';
@@ -1284,6 +1285,15 @@ class XrayController extends ChangeNotifier {
   /// server in that same country). Shown on the SS
   /// panel; never a silent WARP-only "success".
   String ssChainExitWarning = '';
+
+  /// Build 2254 (owner: crashes constantly): the last
+  /// native crash record's one-line summary, read from
+  /// crash.log at load and surfaced in diagnostics —
+  /// up to 2253 the evidence sat in a file nobody was
+  /// pointed at, and the previous-session marker only
+  /// recorded while the (default-OFF) problem report
+  /// was on. '' when no crash record exists.
+  String lastCrashReason = '';
 
   /// Build 2164 (WS-3a): the session's exit-info budget is
   /// exhausted — every exit source failed [ExitInfoBudget]
@@ -5336,6 +5346,62 @@ class XrayController extends ChangeNotifier {
     _geoInstall ??= _installGeoFiles();
     unawaited(_geoInstall!);
     await refreshState();
+    // Build 2254: surface the last crash + recover a
+    // dead chain session's stale markers, ALWAYS (the
+    // diagnostics journal is not toggle-gated). Bounded
+    // tail read; best-effort, never fails the load.
+    try {
+      final dir = await workDir();
+      final crashFile = File('${dir.parent.path}/crash.log');
+      if (await crashFile.exists()) {
+        final bytes = await crashFile.readAsBytes();
+        final tail = bytes.length > 64 * 1024
+            ? bytes.sublist(bytes.length - 64 * 1024)
+            : bytes;
+        final text = utf8.decode(tail, allowMalformed: true);
+        lastCrashReason = lastCrashSummary(text);
+        if (lastCrashReason.isNotEmpty) {
+          diagnostics.add('crash', 'Last crash: $lastCrashReason', ok: false);
+        } else {
+          final crumb = lastBreadcrumb(text);
+          if (crumb.isNotEmpty && _connectedProfileId.isNotEmpty) {
+            diagnostics.add(
+              'crash',
+              'Previous session ended abruptly; last '
+                  'recorded step: $crumb',
+              ok: false,
+            );
+          }
+        }
+      }
+    } catch (_) {}
+    if (_connectedProfileId.isNotEmpty && !state.running) {
+      diagnostics.add(
+        'crash',
+        'Previous session ended without a clean '
+            'disconnect (crash, OS kill or force-stop).'
+            '${lastCrashReason.isEmpty ? '' : ' Last crash: $lastCrashReason'}',
+        ok: false,
+      );
+      // Build 2254 chain recovery: a dead SS-in-WARP
+      // session's entry marker must not survive into
+      // this process — the Aether orphan is reaped at
+      // birth, and a stale marker made _stopAether route
+      // through a phantom chain. Clear it; the armed
+      // toggle stays, so one WARP tap reconnects.
+      if (_sessionAetherWarp) {
+        _sessionAetherWarp = false;
+        _sessionUnderlay = '';
+        diagnostics.add(
+          'chain',
+          'SS inside WARP session did not survive the '
+              'previous process — chain state recovered '
+              'clean; tap WARP connect to run it again.',
+          ok: false,
+        );
+        unawaited(_save());
+      }
+    }
     // Build 2149 (expansion 4): the problem journal loads
     // with the store when its gate is on, and a store that
     // still claims a connected session the native side no
@@ -5373,7 +5439,9 @@ class XrayController extends ChangeNotifier {
           type: ProblemTypes.previousSessionCrash,
           profile: _profileById(_connectedProfileId),
           stage: 'session',
-          reason: 'the previous session ended without a clean disconnect',
+          reason: lastCrashReason.isEmpty
+              ? 'the previous session ended without a clean disconnect'
+              : 'previous session crash: $lastCrashReason',
         );
       }
     }

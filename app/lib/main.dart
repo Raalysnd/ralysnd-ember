@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
+import 'crash_guard.dart';
 import 'core/android_core.dart';
 import 'core/core_api.dart';
 import 'core/core_controller.dart';
@@ -79,6 +80,15 @@ Future<void> main(List<String> args) async {
 /// then (the net still swallows; it just cannot journal).
 String? _androidErrorJournalPath;
 
+/// Build 2254: errors before the journal path is known
+/// (startup crash class) are buffered, bounded, and
+/// flushed once the path lands — up to 2253 they were
+/// silently dropped, so a startup crash left no Dart
+/// evidence at all.
+final List<String> _earlyAndroidErrors = [];
+String _lastUncaughtKey = '';
+DateTime? _lastUncaughtAt;
+
 /// Build 2199: one uncaught-error journal line, appended
 /// synchronously and best-effort. Synchronous because the
 /// error may be the last thing this process does; wrapped
@@ -86,19 +96,62 @@ String? _androidErrorJournalPath;
 /// own (the CrashLog rule, Dart side).
 void _journalAndroidError(String where, Object error, StackTrace? stack) {
   try {
+    // Build 2254: dedupe a repeating build-loop error and
+    // bound every record — sync IO per frame with a full
+    // stack was a jank/OOM spiral of its own.
+    final now = DateTime.now();
+    final key = uncaughtKey(where, error);
+    if (!shouldJournalUncaught(
+      key: key,
+      lastKey: _lastUncaughtKey,
+      lastAt: _lastUncaughtAt,
+      now: now,
+    )) {
+      return;
+    }
+    _lastUncaughtKey = key;
+    _lastUncaughtAt = now;
+    final line =
+        '${now.toIso8601String()} \u2717 [uncaught] '
+        '${formatUncaughtRecord(where, error, stack)}\n';
     final path = _androidErrorJournalPath;
-    if (path == null) return;
+    if (path == null) {
+      if (_earlyAndroidErrors.length < 20) _earlyAndroidErrors.add(line);
+      return;
+    }
     final file = File(path);
     file.parent.createSync(recursive: true);
-    file.writeAsStringSync(
-      '${DateTime.now().toIso8601String()} \u2717 [uncaught] '
-      '$where: $error\n${stack ?? ''}\n',
-      mode: FileMode.append,
-      flush: true,
-    );
+    // Build 2254: the uncaught net bypasses the
+    // diagnostics sink's rotation, so it bounds the file
+    // itself — past 512 KB keep the newest 256 KB tail.
+    try {
+      if (file.existsSync() && file.lengthSync() > 512 * 1024) {
+        final bytes = file.readAsBytesSync();
+        file.writeAsBytesSync(
+          bytes.sublist(bytes.length - 256 * 1024),
+          flush: true,
+        );
+      }
+    } catch (_) {}
+    file.writeAsStringSync(line, mode: FileMode.append, flush: true);
   } catch (_) {
     // Evidence is best-effort; staying alive is the point.
   }
+}
+
+void _flushEarlyAndroidErrors() {
+  final path = _androidErrorJournalPath;
+  if (path == null || _earlyAndroidErrors.isEmpty) return;
+  try {
+    final file = File(path);
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(
+      _earlyAndroidErrors.join(),
+      mode: FileMode.append,
+      flush: true,
+    );
+  } catch (_) {}
+  _earlyAndroidErrors.clear();
 }
 
 /// Android: the core runs in this app's process, in a foreground service
@@ -129,10 +182,37 @@ Future<void> runAndroid() async {
     // Handled: journaled, never fatal.
     return true;
   };
-  await runZonedGuarded<Future<void>>(
-    _runAndroidBody,
-    (error, stack) => _journalAndroidError('zone', error, stack),
-  );
+  await runZonedGuarded<Future<void>>(() async {
+    try {
+      await _runAndroidBody();
+    } catch (e, st) {
+      // Build 2254 (startup crash): a throw before
+      // runApp used to leave a black screen / crash
+      // loop with the evidence only in the zone net.
+      // Journal it and show a plain failure screen —
+      // the app must never die silently at birth.
+      _journalAndroidError('startup', e, st);
+      WidgetsFlutterBinding.ensureInitialized();
+      runApp(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Ember failed to start.\n\n$e\n\n'
+                  'The failure was recorded in diagnostics. '
+                  'Restart the app; if it repeats, send the '
+                  'diagnostics export.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+  }, (error, stack) => _journalAndroidError('zone', error, stack));
 }
 
 Future<void> _runAndroidBody() async {
@@ -151,6 +231,12 @@ Future<void> _runAndroidBody() async {
   // filesDir, the controller's workDir shape).
   _androidErrorJournalPath =
       '${File(dataDir).parent.path}/xray/diagnostics.log';
+  _flushEarlyAndroidErrors();
+  // Build 2254 (OOM guard): bound the decoded-image
+  // cache. Map tiles/avatars at full size on a
+  // multi-thousand-profile store is a classic low-memory
+  // kill; 64 MB is generous for this UI.
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20;
   // Build 2208 round 4 (rescan LB8R3-2): scrub legacy
   // raw-SSID network keys from every per-network store
   // and its .bak/.corrupt/.tmp siblings NOW, awaited

@@ -525,14 +525,28 @@ class MainActivity : FlutterActivity() {
                 val first = getSystemService(ActivityManager::class.java)
                     ?.getHistoricalProcessExitReasons(packageName, 0, 3)
                     ?.firstOrNull()
+                // Build 2254 (owner: crashes constantly):
+                // name EVERY crash-shaped death, low-memory
+                // kills included, with the memory footprint
+                // the system recorded — an OOM kill used to
+                // read as silence here.
+                val mem = first?.let {
+                    " (pss ${it.pss / 1024} MB, rss ${it.rss / 1024} MB)"
+                } ?: ""
                 when (first?.reason) {
                     ApplicationExitInfo.REASON_CRASH_NATIVE ->
                         "The previous run died in native code " +
-                            "(signal ${first?.status})."
+                            "(signal ${first?.status})$mem."
                     ApplicationExitInfo.REASON_CRASH ->
-                        "The previous run crashed before it could report."
+                        "The previous run crashed before it could report$mem."
                     ApplicationExitInfo.REASON_ANR ->
-                        "The previous run was killed as unresponsive (ANR)."
+                        "The previous run was killed as unresponsive (ANR)$mem."
+                    ApplicationExitInfo.REASON_LOW_MEMORY ->
+                        "The previous run was killed for low memory$mem."
+                    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE ->
+                        "The previous run was killed for excessive resource use$mem."
+                    ApplicationExitInfo.REASON_SIGNALED ->
+                        "The previous run was killed by signal ${first?.status}$mem."
                     else -> ""
                 }
             } catch (_: Exception) {
