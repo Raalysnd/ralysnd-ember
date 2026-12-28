@@ -345,7 +345,13 @@ void main() {
       expect(src.contains("'xray.log.old'"), isTrue);
       expect(src.contains('xray.log.old'), isTrue);
       expect(src.contains('lines.length > 800'), isTrue);
-      expect(src.contains('128 * 1024'), isTrue);
+      // 2255: the 128 KB tail bound moved into log_tail's
+      // readLogTail default (bounded seek read, same size).
+      expect(src.contains('readLogTail(file)'), isTrue);
+      expect(
+        dartSrc('log_tail.dart').contains('maxBytes = 128 * 1024'),
+        isTrue,
+      );
     });
 
     test('the controller journals session start and end lines', () {

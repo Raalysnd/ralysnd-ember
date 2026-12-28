@@ -283,7 +283,7 @@ void main() {
       // not return.
       expect(
         _src('lib/ui/ember/ember_accounts.dart')
-            .contains('color: sub.quotaLow ? Ember.red : null'),
+            .contains('color: quotaLow ? Ember.red : null'),
         isTrue,
       );
       expect(

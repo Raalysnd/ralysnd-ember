@@ -1749,6 +1749,11 @@ class _SubBandState extends State<_SubBand> {
     final nowSec = xray.nowForUi().millisecondsSinceEpoch ~/ 1000;
     final expired = sub.expireEpochSec > 0 && sub.expireEpochSec <= nowSec;
     final daysLeft = sub.remainingDaysAt(xray.nowForUi());
+    // 2255 CI: quotaLow read the WALL clock while expiry/
+    // daysLeft read the pinned UI clock — as the real date
+    // neared the golden's pinned expiry the band turned red
+    // under a "21 days left" label. Same clock, once.
+    final quotaLow = sub.quotaLowAt(xray.nowForUi());
     const actionStyle = TextStyle(
       fontSize: Ember.fontSmall,
       fontWeight: FontWeight.w700,
@@ -1951,7 +1956,7 @@ class _SubBandState extends State<_SubBand> {
                                 .emberAccountsExpiresToday),
                     ),
                     style: Ember.caption.copyWith(
-                      color: sub.quotaLow ? Ember.red : null,
+                      color: quotaLow ? Ember.red : null,
                     ),
                   ),
               ],
@@ -1967,7 +1972,7 @@ class _SubBandState extends State<_SubBand> {
                 backgroundColor: MapUi.line,
                 // Build 2095 (feature 3): the bar turns red
                 // in the low-quota state.
-                color: sub.quotaLow ? Ember.red : Ember.orange,
+                color: quotaLow ? Ember.red : Ember.orange,
               ),
               const SizedBox(height: 6),
               Text(
@@ -1991,7 +1996,7 @@ class _SubBandState extends State<_SubBand> {
                 style: Ember.caption,
                 overflow: TextOverflow.ellipsis,
               ),
-              if (sub.quotaLow)
+              if (quotaLow)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
                   child: Text(
@@ -2011,7 +2016,7 @@ class _SubBandState extends State<_SubBand> {
                 style: Ember.body,
                 overflow: TextOverflow.ellipsis,
               ),
-              if (sub.quotaLow)
+              if (quotaLow)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
                   child: Text(
