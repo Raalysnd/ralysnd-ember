@@ -694,8 +694,8 @@ async function startHost() {
     /* ----- M1: DELETE scoped to the signin + account routes ----- */
     fetchCalls.length = 0;
     const delOk = await B.mozillaDashboard({ method: 'DELETE', path: '/api/signin/sess1' });
-    ok(delOk.status === 200 && fetchCalls.length === 1 && fetchCalls[0][1].method === 'DELETE',
-      'M1: mozillaDashboard allows DELETE for the signin session route', JSON.stringify(delOk));
+    ok(delOk.status === 0 && fetchCalls.length === 0,
+      'M1 BUILD 2102: generic dashboard refuses DELETE signin (typed routes only)', JSON.stringify(delOk));
     fetchCalls.length = 0;
     // Coordinator addendum (G4 flag): the shell's Sign out (G1) drives
     // DELETE /api/accounts/{id} — the core's own removeAccount — through
@@ -703,8 +703,8 @@ async function startHost() {
     // or Sign out would be refused by the real main while the renderer
     // stub in repair2048g let it pass.
     const delAcct = await B.mozillaDashboard({ method: 'DELETE', path: '/api/accounts/acc1' });
-    ok(delAcct.status === 200 && fetchCalls.length === 1 && fetchCalls[0][1].method === 'DELETE',
-      'M1+: mozillaDashboard allows DELETE for the account route (Sign out reaches the core)', JSON.stringify(delAcct));
+    ok(delAcct.status === 0 && fetchCalls.length === 0,
+      'M1+ BUILD 2102: generic dashboard refuses DELETE account (sign-out rides typed driver)', JSON.stringify(delAcct));
     fetchCalls.length = 0;
     const delOther = await B.mozillaDashboard({ method: 'DELETE', path: '/api/status' });
     ok(delOther.status === 0 && fetchCalls.length === 0,

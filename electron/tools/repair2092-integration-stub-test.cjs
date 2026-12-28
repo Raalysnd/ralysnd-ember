@@ -335,7 +335,7 @@ async function main() {
       readRoot('scripts/build-windows.ps1').includes('$BuildNumber = 2102') &&
       (readRoot('.github/workflows/windows.yml').match(/-BuildNumber 2102/g) || []).length === 3);
     check('stamps: host-log export + subscription UA 2099',
-      read('host/host-log.js').includes("'Build: 2099\\n'") &&
+      read('host/host-log.js').includes("'Build: 2102\\n'") &&
       read('host/v2ray-manager.js').includes('Ralysnd-Ember/2099'));
     check('suite registered in ps1 + runner (with lane A/C 2092 suites)',
       readRoot('scripts/build-windows.ps1').includes("'repair2092-integration-stub-test.cjs'") &&

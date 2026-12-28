@@ -242,6 +242,7 @@ function makeDonorWorld(opts) {
     CTRLS: { v2ray: face('v2ray'), singbox: face('singbox') },
     settingGet: (k) => k === 'byedpiHop' ? !!opts.byedpiHop
       : k === 'lanSharing' ? !!opts.lanSharing
+      : k === 'lanAuthUser' ? 'lan'
       : k === 'tunMode' ? true : undefined,
     secretsGet: async () => {
       if (opts.onSecretsGet) opts.onSecretsGet(ctx);

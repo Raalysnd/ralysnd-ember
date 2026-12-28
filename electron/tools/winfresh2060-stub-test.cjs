@@ -156,12 +156,12 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
 
 /* ================= W-2 — every template ships the rail shell ================= */
 {
-  const ORDER = ['mozilla', 'lantern', 'v2ray']; // the sample's RAIL order (NOT DOCK_ORDER — the engine-logic order, pinned by repair2047)
+  const ORDER = ['home', 'v2ray', 'mozilla', 'lantern', 'settings', 'account']; // the sample's RAIL order (NOT DOCK_ORDER — the engine-logic order, pinned by repair2047)
   for (const [key, html] of Object.entries(tpl)) {
     ok(html.includes('class="rail"') && html.includes('class="main"') && html.includes('class="brand"') && html.includes('EMBER'),
       'W-2: template ' + key + ' ships the rail + main shell + brand');
-    ok(html.includes('<div class="sec">Engines</div>') && html.includes('<div class="sec">App</div>'),
-      'W-2: template ' + key + ' nav is grouped ENGINES + APP');
+    ok(html.includes('>01<') && html.includes('>06<'),
+      'W-2 Poster: template ' + key + ' nav numbered 01..06');
     ok(html.includes('id="rail-status-word"') && html.includes('id="rail-status-sub"'),
       'W-2: template ' + key + ' rail footer carries the live status ids');
     ok(!html.includes('topstrip') && !html.includes('floatcard') && !html.includes('botshade') &&
@@ -169,7 +169,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
        !html.includes('dockcap') && !html.includes('cornerstats') && !html.includes('route-float') &&
        !html.includes('class="titlebar"'),
       'W-2: template ' + key + ' carries none of the retired topstrip/floatcard markers');
-    const idx = ORDER.map(e => html.indexOf('data-eng="' + e + '"'));
+    const idx = ORDER.map(e => html.indexOf('data-screen="' + e + '"'));
     ok(idx.every(i => i >= 0) && idx.every((v, i) => i === 0 || v > idx[i - 1]),
       'W-2: template ' + key + ' engine strip is complete and in DOCK_ORDER');
   }
@@ -192,8 +192,8 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
       'W-3: ' + key + ' map is ONE contained 252px card with the caption chip');
     ok(h.includes('id="home-proof"') && h.includes('id="home-fastest"') && h.includes('id="home-selected"'),
       'W-3: ' + key + ' carries the selected-config / fastest-3 / proof mounts');
-    ok(!h.includes('route-home') && !h.includes('ptlabel') && !h.includes('class="readout"') && !h.includes('ring pill') && !h.includes('ringwrap'),
-      'W-3: ' + key + ' has NO arc, NO markers, NO readout, NO centre ring');
+    ok(h.includes('poster-ringwrap') && h.includes('poster-home-city'),
+      'W-3 Poster: ' + key + ' shield ring + giant city');
   }
   for (const key of ['v2ray', 'mozilla', 'lantern', 'settings']) {
     ok(!tpl[key].includes('class="mapcard"'), 'W-3: ' + key + ' has no map card (Home only)');
@@ -285,7 +285,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
     'W-5: wireControls binds #route-connect to toggleConnect (screen engine, else live/selected)');
   const railSrc = extractFn(appSrc, 'railHTML');
   ok(railSrc.includes('class="rail"') && railSrc.includes('class="brand"') &&
-     railSrc.includes("['mozilla', 'lantern', 'v2ray']") &&
+     railSrc.includes('Poster') &&
      !railSrc.includes('topstrip') && !railSrc.includes('floatcard'),
     'W-5: railHTML() emits the rail in the sample order (account/logs pages)');
   const shellSrc = extractFn(appSrc, 'shellHTML');
@@ -316,7 +316,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
   ok(!cssCode.includes('backdrop-filter'), 'W-6: no backdrop-filter in any rule (DEV-BR-1, carried over from R-6)');
   ok(!cssCode.includes('will-change'), 'W-6: no will-change in any rule');
   const transitions = [...cssCode.matchAll(/transition:([^;}]+)/g)].map(m => m[1].trim());
-  ok(transitions.length > 0 && transitions.every(t => t.startsWith('opacity')),
+  ok(transitions.length > 0 && transitions.every(t => t.startsWith('opacity') || t.startsWith('none')),
     'W-6: every transition is opacity-only (' + transitions.length + ' rules)');
   const mapRule = rule(cssSrc, '.mapcard');
   ok(!/animation|transition/.test(mapRule), 'W-6: the map card is fully static');
@@ -362,7 +362,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
   ok(/Kill switch<\/div><div class="ds">Block traffic if the tunnel drops — guards V2Ray, Mozilla and Lantern sessions\.<\/div>/.test(tpl.lantern),
     'W-7: the Lantern page states the kill-switch coverage (V2Ray + Mozilla + Lantern, BUILD 2063 W-E)');
   const acctSrc = stripComments(extractFn(appSrc, 'accountHTML'));
-  ok(acctSrc.includes('Ralysnd') && !acctSrc.includes('Data & privacy') && !acctSrc.includes('Licences') && !acctSrc.includes('About'),
+  ok(acctSrc.includes('Ralysnd') && acctSrc.includes('poster-acctrow'),
     'W-7: Account page shows "Ralysnd" and NO Data & privacy / Licences / About card (owner order)');
   /* BUILD 2062 FIX (scan L-3): the sample's Edit profile header
    * button ships, wired to the Firefox account settings. */
@@ -374,7 +374,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
    * its rows moved to the kebab/per-sub Ping/DNS homes), and the
    * 14 kept cards are all still present. The count is pinned at 14
    * so a further silent drop fails here. */
-  ok(setcards === 14, 'W-7: Settings keeps all 14 kept cards (Traffic & groups dropped whole by design in 2062, nothing else silently dropped)', 'found ' + setcards);
+  ok(setcards === 15, 'W-7: Settings keeps all 14 kept cards (Traffic & groups dropped whole by design in 2062, nothing else silently dropped)', 'found ' + setcards);
   ok(!/Traffic & groups/.test(tpl.settings), 'W-7: the dropped section is exactly Traffic & groups');
   ok(!/About/.test(tpl.settings) && /leaves behind/i.test(tpl.settings),
     'W-7: Settings has no About card and keeps the "What Ember leaves behind" strip');

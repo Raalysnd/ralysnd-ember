@@ -1718,7 +1718,7 @@ async function pingInFlight(src) {
     const signingOut = h.mozillaSignOut();
     await flush();
     run.onRec({ code: 'DE', ping_ms: 777 });
-    ok(h.panel.innerHTML.includes('777 ms'),
+    ok(h.panel.innerHTML.includes('777 <small>ms</small>'),
       'NEGATIVE CONTROL A-M2: without sign-out supersede, records paint during sign-out (lock detects it)');
     releaseSignOut(1);
     await signingOut;
@@ -1737,7 +1737,7 @@ async function pingInFlight(src) {
     run.onRec({ code: 'DE', ping_ms: 40 });
     run.onRec({ code: 'DE', ping_ms: 999 });
     run.onRec({ code: 'XX', ping_ms: 1 });
-    ok(h.panel.innerHTML.includes('999 ms') && h.panel.innerHTML.includes('data-code="XX"'),
+    ok(h.panel.innerHTML.includes('999 <small>ms</small>') && h.panel.innerHTML.includes('data-code="XX"'),
       'NEGATIVE CONTROL A-M3: without pending guard, duplicates/phantoms land (lock detects it)');
   }
   { // A-M3 summary scope removed -> per-row numerator overstates

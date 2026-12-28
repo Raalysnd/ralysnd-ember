@@ -45,8 +45,8 @@ const tpl = read(electronDir, 'renderer', 'templates.json');
 
 /* B-stamp */
 {
-  ok(appSrc.includes("lines.push('Build: 2099')"), 'B-stamp: problem report Build line');
-  ok((hostLogSrc.match(/Build: 2099/g) || []).length >= 1,
+  ok(appSrc.includes("lines.push('Build: 2102')"), 'B-stamp: problem report Build line');
+  ok((hostLogSrc.match(/Build: 2102/g) || []).length >= 1,
     'B-stamp: both service-log export headers stamped');
 }
 

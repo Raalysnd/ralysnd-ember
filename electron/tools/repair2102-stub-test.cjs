@@ -42,7 +42,7 @@ assert(main.includes('key class not allowed in bulk read'), 'vault bulk allowlis
 assert(app.includes('unauthenticated proxy'), 'LAN no-password refused');
 assert(main.includes('no downgrade') && main.includes('lastUpdateOffer2102'), 'update tied to check + downgrade guard');
 assert(main.includes('Range') && main.includes('resumeFrom2102'), 'update resume');
-assert(main.includes('statfsSync'), 'disk space both volumes');
+assert(main.includes('promises.statfs'), 'disk space both volumes');
 // Installer fail-closed
 const fetchPs = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts/fetch-windows-sidecars.ps1'), 'utf8');
 const buildPs = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts/build-windows.ps1'), 'utf8');

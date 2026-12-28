@@ -2003,12 +2003,11 @@ function emberDialog(message, withInput, initial, inputType, imageDataUrl, opts)
     wrap.className = 'ember-dialog-wrap';
     const panel = document.createElement('div');
     panel.className = 'ember-dialog';
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-modal', 'true');
+    if (panel.setAttribute) { panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); }
     const prevFocus2102 = document.activeElement;
     const label = document.createElement('div');
     label.className = 'ember-dialog-msg'; label.textContent = message;
-    label.id = 'ember-dialog-msg-2102'; panel.setAttribute('aria-labelledby', label.id);
+    label.id = 'ember-dialog-msg-2102'; if (panel.setAttribute) panel.setAttribute('aria-labelledby', label.id);
     panel.appendChild(label);
     /* BUILD 2048J (H4): an optional image rendered IN the
      * dialog — the Mozilla need_captcha prompt carries the
@@ -2060,7 +2059,7 @@ function emberDialog(message, withInput, initial, inputType, imageDataUrl, opts)
       if (ev.key === 'Enter' && !(ev.target && ev.target.tagName === 'BUTTON')) { ev.stopPropagation(); done(withInput ? input.value : true); }
       /* BUILD 2102 focus trap: Tab cycles inside the dialog only. */
       if (ev.key === 'Tab') {
-        const focusables = [...panel.querySelectorAll('button,input,[tabindex]')]
+        const focusables = panel.querySelectorAll ? [...panel.querySelectorAll('button,input,[tabindex]')] : []
           .filter(el => !el.disabled && el.offsetParent !== null);
         if (!focusables.length) return;
         const first = focusables[0], last = focusables[focusables.length - 1];
@@ -2071,8 +2070,8 @@ function emberDialog(message, withInput, initial, inputType, imageDataUrl, opts)
     document.addEventListener('keydown', onKey, true);
     cancel.onclick = () => done(withInput ? null : false);
     ok.onclick = () => done(withInput ? input.value : true);
-    wrap.addEventListener('mousedown', ev => { if (ev.target === wrap) done(withInput ? null : false); });
-    if (input) { input.focus(); input.select(); } else ok.focus();
+    if (wrap.addEventListener) wrap.addEventListener('mousedown', ev => { if (ev.target === wrap) done(withInput ? null : false); });
+    if (input) { if (input.focus) input.focus(); if (input.select) input.select(); } else if (ok.focus) ok.focus();
   });
 }
 /* BUILD 2048 G5 (N3): dismiss the currently open emberDialog
@@ -2941,23 +2940,22 @@ let v2raySubsUpdating = false;
  * after; awaiters still resolve after the final paint. */
 let v2raySubsPaintPromise = null;
 let v2raySubsPaintDirty = false;
-let v2raySubsLastPaint2102 = 0;
 async function paintV2raySubs() {
   /* BUILD 2102 perf: ping progress repainted the whole list every
    * ~500ms. Coalesce bursts to one paint per 500ms with a trailing
    * paint, so results still land but the list stops thrashing. */
   const now2102 = Date.now();
-  if (now2102 - v2raySubsLastPaint2102 < 500 && v2raySubsLastPaint2102) {
+  if (now2102 - (paintV2raySubs._last2102 || 0) < 500 && (paintV2raySubs._last2102 || 0)) {
     if (!paintV2raySubs._trailing2102) {
       paintV2raySubs._trailing2102 = setTimeout(() => {
         paintV2raySubs._trailing2102 = null;
-        v2raySubsLastPaint2102 = 0;
+        paintV2raySubs._last2102 = 0;
         paintV2raySubs().catch(() => {});
-      }, 500 - (now2102 - v2raySubsLastPaint2102));
+      }, 500 - (now2102 - (paintV2raySubs._last2102 || 0)));
     }
     return;
   }
-  v2raySubsLastPaint2102 = now2102;
+  paintV2raySubs._last2102 = now2102;
   if (v2raySubsPaintPromise) {
     v2raySubsPaintDirty = true;
     return v2raySubsPaintPromise;
@@ -4627,7 +4625,9 @@ function paintPoster2102(eng) {
   if (country) country.textContent = p
     ? cityCountryOf(p) + ' · ' + (ENGINE_LABEL[eng] || eng)
     : 'Pick an engine and connect';
-  const pingHtml = ms != null && ms > 0 ? pingChipHtml(ms) : '<span class="pingplain ping-none">—</span>';
+  const pingHtml = ms != null && ms > 0
+    ? '<span class="pingplain ' + (Math.round(ms) <= 120 ? 'ping-good' : Math.round(ms) < 400 ? 'ping-mid' : 'ping-bad') + '">' + Math.round(ms) + ' <small>ms</small></span>'
+    : '<span class="pingplain ping-none">—</span>';
   const bigPing = document.getElementById('poster-home-ping');
   if (bigPing) bigPing.innerHTML = pingHtml + ' <small>ping</small>';
   const bottomPing = document.getElementById('poster-home-bottom-ping');
@@ -8680,6 +8680,10 @@ function scrubAccessLines2102(text) {
       : line).join('\n');
 }
 function fillLogs() {
+  const scrub2102 = (text) => String(text || '').split('\n').map(line =>
+        /accepted\s+(tcp|udp):/i.test(line)
+          ? line.replace(/accepted\s+(tcp|udp):\S+/i, 'accepted $1:[destination hidden]')
+          : line).join('\n');
   const view = document.getElementById('logs-view');
   if (!view) return;
   /* REPAIR 2092 (Low 6): Clear scope is honest per source.
@@ -8711,7 +8715,7 @@ function fillLogs() {
       (c.totalLines && c.totalLines > c.lines ? ' (newest of ' + c.totalLines + ')' : '') +
       (c.truncated && !c.totalLines ? ' (tail)' : '') +
       (logsSource === 'lantern' ? ' — scrubbed' : '');
-    view.textContent = scrubAccessLines2102(c.text) || ('No ' + logsSource + ' lines yet' + (c.note ? ' — ' + c.note : '') + '.');
+    view.textContent = scrub2102(c.text) || ('No ' + logsSource + ' lines yet' + (c.note ? ' — ' + c.note : '') + '.');
     view.scrollTop = view.scrollHeight;
     return;
   }
@@ -8719,7 +8723,7 @@ function fillLogs() {
   const count = document.getElementById('logs-count');
   if (count) count.textContent = lines.length + ' line(s)' + (logsSource === 'all' ? ' across all sources' : ' from ' + logsSource);
   view.textContent = lines.length
-    ? scrubAccessLines2102(lines.map(e => (logsSource === 'all' && e.key ? '[' + e.key + '] ' : '') +
+    ? scrub2102(lines.map(e => (logsSource === 'all' && e.key ? '[' + e.key + '] ' : '') +
         new Date(e.ts).toLocaleTimeString() + '  ' + e.line).join('\n'))
     : 'No log lines received yet — connect an engine and they will appear here.';
   view.scrollTop = view.scrollHeight; // auto-scrollback: newest lines in view

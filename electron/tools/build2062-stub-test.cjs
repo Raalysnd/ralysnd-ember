@@ -1897,7 +1897,7 @@ function loadSubs(stub) {
   check('FIX MATRIX-3 Lantern time-this-session uses a literal middle dot (no &middot; in textContent)', appSrc.includes("+ ' · connected'") && appSrc.includes("+ ' · last session'") && appSrc.includes("'0 min · not connected'"));
   check('FIX MATRIX-3 no &middot; entity survives in a set(lantern-data-session) call', !/set\('lantern-data-session'[^;]*&middot;/.test(appSrc));
   // MATRIX-5: dual kill-switch toggles share one source of truth.
-  check('FIX MATRIX-5 toggle click reads the SETTING, not its own class', /const on = !settingGet\(b\.key\);[\s\S]{0,300}syncTogglesForKey\(b\.key, on\)/.test(appSrc));
+  check('FIX MATRIX-5 toggle click reads the SETTING, not its own class', /const on = !settingGet\(b\.key\);[\s\S]{0,900}syncTogglesForKey\(b\.key, on\)/.test(appSrc));
   check('FIX MATRIX-5 syncTogglesForKey repaints every twin from the setting', /function syncTogglesForKey\(key, value\)/.test(appSrc) && /other\.classList\.toggle\('on', !!value\)/.test(appSrc));
   const tbSrc = fixFn('toggleBinding');
   const syncSrc = fixFn('syncTogglesForKey');

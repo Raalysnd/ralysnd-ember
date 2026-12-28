@@ -92,8 +92,8 @@ function sliceOf(hay, from, to) {
     'app=' + (big && big.slice(1).join('/')));
   ok(/^\.heroword\{[^}]*text-transform:uppercase/m.test(cssSrc),
     'A-4 (2060 win-fresh re-pin): .heroword renders all-caps like the sample');
-  ok(!/\.ringwrap\{/.test(cssSrc) && !tpl.home.includes('ringwrap'),
-    'A-4 (2051 re-pin): the centre ringwrap is GONE from CSS and the home template (route readout instead)');
+  ok(/\.poster-ringwrap\{/.test(cssSrc) && tpl.home.includes('poster-ringwrap'),
+    'A-4 BUILD 2102 Poster: shield ringwrap present on Home (owner Poster renders)');
 }
 
 /* ================= A-10 — extractRail deleted ================= */

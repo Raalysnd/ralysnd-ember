@@ -2343,14 +2343,14 @@ function downloadUpdate(params) {
   const dest = path.join(dir, name);
   const part = dest + '.part';
   const MAX = 600 * 1024 * 1024;
-  return new Promise((resolve, reject) => {
+  return new Promise(async (resolve, reject) => {
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { reject(e); return; }
     /* BUILD 2102: disk space for download + install (3x installer),
      * checked on the download volume AND the install volume. */
     try {
       const need2102 = (lastUpdateOffer2102.size || 300 * 1024 * 1024) * 3;
       for (const vol2102 of [dir, app.getPath('exe')]) {
-        const st2102 = fs.statfsSync(vol2102);
+        const st2102 = await fs.promises.statfs(vol2102);
         if (st2102.bavail * st2102.bsize < need2102) {
           reject(new Error('not enough free disk space for the update (needs about ' +
             Math.round(need2102 / 1048576) + ' MB free for download + install)'));
@@ -2376,17 +2376,11 @@ function downloadUpdate(params) {
     try {
       const partSize2102 = fs.statSync(part).size;
       if (partSize2102 > 0 && partSize2102 < MAX) {
-        const fd2102 = fs.openSync(part, 'r');
-        const buf2102 = Buffer.alloc(1024 * 1024);
-        let n2102;
-        while ((n2102 = fs.readSync(fd2102, buf2102, 0, buf2102.length, null)) > 0) {
-          hash.update(buf2102.subarray(0, n2102));
-        }
-        fs.closeSync(fd2102);
+        for await (const chunk2102 of fs.createReadStream(part)) hash.update(chunk2102);
         resumeFrom2102 = partSize2102;
         bytes = partSize2102;
       }
-    } catch { resumeFrom2102 = 0; bytes = 0; }
+    } catch { resumeFrom2102 = 0; bytes = 0; hash = crypto.createHash('sha256'); }
     let total2098 = 0;
     let lastProgress2098 = 0;
     const out = fs.createWriteStream(part, { flags: resumeFrom2102 ? 'a' : 'w' });
@@ -2420,7 +2414,8 @@ function downloadUpdate(params) {
         if (resumeFrom2102 > 0 && res.statusCode === 200) {
           /* Server ignored Range: restart from zero honestly. */
           resumeFrom2102 = 0; bytes = 0; hash = crypto.createHash('sha256');
-          try { fs.truncateSync(part, 0); } catch {}
+          res.pause();
+          fs.promises.truncate(part, 0).catch(() => {}).then(() => res.resume());
         }
         total2098 = (Number(res.headers['content-length']) || 0) + resumeFrom2102;
         res.on('data', c => {
