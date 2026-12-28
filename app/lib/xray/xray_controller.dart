@@ -14,6 +14,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../app_info.dart';
 import '../atomic_json_store.dart';
 import '../crash_guard.dart';
+import '../log_tail.dart';
 import '../core/android_core.dart';
 import '../core/poll_policy.dart';
 import '../net/geo_country.dart';
@@ -3694,6 +3695,27 @@ class XrayController extends ChangeNotifier {
   bool _sessionAetherWarp = false;
   bool get sessionAetherWarp => _sessionAetherWarp;
   bool get ssInWarpSession => _sessionAetherWarp && state.running;
+
+  /// Scan A (H2/M2): SS-in-WARP is PROVEN only by the SS
+  /// exit itself — an exit lookup through the Xray SOCKS
+  /// that answered outside the WARP country (exitInfo set,
+  /// no chain warning). The WARP entry's own trace proves
+  /// only the first hop and must never read PROTECTED.
+  bool get ssChainProven =>
+      ssInWarpSession &&
+      !_ssInWarpProving &&
+      exitInfo != null &&
+      ssChainExitWarning.isEmpty;
+
+  /// Scan A (M2): every SS-in-WARP session starts explicitly
+  /// UNVERIFIED until the SS exit proof lands, whichever
+  /// surface started it (chain card, direct V2Ray connect,
+  /// auto-reconnect). connectSsInWarp's gate clears it by
+  /// proving; _fetchExitInfo clears it on a non-WARP exit
+  /// and tears down on a WARP-country exit.
+  static const ssChainUnverifiedWarning =
+      'SS inside WARP exit not yet proven — traffic is not '
+      'shown as protected until the Shadowsocks exit answers.';
   bool _ssInWarpConnecting = false;
   bool _ssInWarpProving = false;
   bool get ssInWarpConnecting => _ssInWarpConnecting || _ssInWarpProving;
@@ -5353,12 +5375,10 @@ class XrayController extends ChangeNotifier {
     try {
       final dir = await workDir();
       final crashFile = File('${dir.parent.path}/crash.log');
-      if (await crashFile.exists()) {
-        final bytes = await crashFile.readAsBytes();
-        final tail = bytes.length > 64 * 1024
-            ? bytes.sublist(bytes.length - 64 * 1024)
-            : bytes;
-        final text = utf8.decode(tail, allowMalformed: true);
+      // Scan A (L3): bounded tail read, never the whole
+      // crash.log into memory at load.
+      final text = await readLogTail(crashFile, maxBytes: 64 * 1024);
+      if (text != null) {
         lastCrashReason = lastCrashSummary(text);
         if (lastCrashReason.isNotEmpty) {
           diagnostics.add('crash', 'Last crash: $lastCrashReason', ok: false);
@@ -5375,6 +5395,28 @@ class XrayController extends ChangeNotifier {
         }
       }
     } catch (_) {}
+    // Scan A (M5): an adopted SS-in-WARP session whose
+    // Aether entry this process does not own — reapOrphans
+    // killed the orphan at birth and adoption is not safe
+    // (no process handle/stage to supervise). Disconnect
+    // honestly at once with the reason, instead of
+    // presenting a chain whose first hop is gone until
+    // the supervision ticks notice.
+    if (_sessionAetherWarp &&
+        state.running &&
+        aetherWarpProxyAlive != null &&
+        !aetherWarpProxyAlive!()) {
+      const reason =
+          'SS inside WARP did not survive the app restart: '
+          'its WARP entry was reaped as an orphan and cannot '
+          'be adopted safely — disconnected. Tap WARP '
+          'connect to run the chain again.';
+      diagnostics.add('chain', reason, ok: false);
+      await disconnect();
+      lastError = reason;
+      ssChainExitWarning = reason;
+      notifyListeners();
+    }
     if (_connectedProfileId.isNotEmpty && !state.running) {
       diagnostics.add(
         'crash',
@@ -11872,19 +11914,28 @@ class XrayController extends ChangeNotifier {
           exitInfo = resolved;
           // Build 2251: SS-in-WARP exit proof — an exit in
           // the WARP country is not proof of the SS leg.
-          ssChainExitWarning =
-              ssChainExitIsWarpCountry(
-                sessionUnderlay: _sessionUnderlay,
-                shadowsocks: selected?.protocol == Protocol.shadowsocks,
-                exitCountryCode: resolved.countryCode,
-                warpCountrySelection: settings.warpCountrySavedSelection,
-              )
+          final wasUnverified = ssChainExitWarning == ssChainUnverifiedWarning;
+          final exitIsWarpCountry = ssChainExitIsWarpCountry(
+            sessionUnderlay: _sessionUnderlay,
+            shadowsocks:
+                _profileById(_connectedProfileId)?.protocol ==
+                Protocol.shadowsocks,
+            exitCountryCode: resolved.countryCode,
+            warpCountrySelection: settings.warpCountrySavedSelection,
+          );
+          // Scan A (M2): an answer with NO country proves
+          // nothing about the SS leg either — the chain
+          // stays explicitly unverified (no teardown: the
+          // exit may be fine, it is just unproven).
+          ssChainExitWarning = exitIsWarpCountry
               ? 'Exit is in the WARP country '
                     '(${resolved.countryCode}) — the '
                     'Shadowsocks leg is NOT proven. Pick an '
                     'SS profile in another country to verify.'
+              : (_sessionAetherWarp && resolved.countryCode.trim().length != 2)
+              ? ssChainUnverifiedWarning
               : '';
-          if (ssChainExitWarning.isNotEmpty) {
+          if (exitIsWarpCountry) {
             diagnostics.add('connect', ssChainExitWarning, ok: false);
             // Build 2252 (owner verdict: NL SS, DE exit
             // again): a warning alone left Germany
@@ -11900,6 +11951,22 @@ class XrayController extends ChangeNotifier {
               lastError = warning;
               notifyListeners();
             }());
+          }
+          // Scan A (M2): a non-WARP-country exit answer is
+          // the SS proof — the explicit unverified stamp
+          // clears here (the WARP-country branch above
+          // tears down instead). Only for chain sessions:
+          // a plain session's warning field stays untouched.
+          if (_sessionAetherWarp &&
+              wasUnverified &&
+              ssChainExitWarning.isEmpty) {
+            diagnostics.add(
+              'chain',
+              'SS inside WARP proven: exit ${resolved.line} '
+                  'through the Shadowsocks leg over the WARP '
+                  'entry.',
+              ok: true,
+            );
           }
           _exitFailures = 0;
           _exitNextTryAt = null;
@@ -11926,6 +11993,12 @@ class XrayController extends ChangeNotifier {
                   'exit of this session stays unverified.',
               ok: false,
             );
+            // Scan A (M2): a chain session whose exit never
+            // answered stays explicitly unverified on the
+            // panel, never silently proven.
+            if (_sessionAetherWarp && ssChainExitWarning.isEmpty) {
+              ssChainExitWarning = ssChainUnverifiedWarning;
+            }
           } else {
             _exitNextTryAt = DateTime.now().add(exitRetryDelay(_exitFailures));
           }
@@ -14055,7 +14128,11 @@ class XrayController extends ChangeNotifier {
     // it. (The adaptive tick already stands down on the same
     // condition; the watchdog had no such check.)
     if (_reconnectTimer != null) return;
-    if (settings.underlay != 'none') return;
+    if (_sessionUnderlay.isNotEmpty ||
+        _sessionChainOverlay.isNotEmpty ||
+        _sessionAetherWarp) {
+      return;
+    }
     // A standalone WARP session has no Xray core to rotate
     // shapes on (build 2030): its supervisor is native.
     if (warpSession) return;
@@ -14301,16 +14378,16 @@ class XrayController extends ChangeNotifier {
         buildTunnelConfig(
           p,
           settings,
-          psiphonUnderlay: settings.underlay == 'psiphon',
-          warpUnderlay: settings.underlay == 'warp' && !_sessionAetherWarp,
+          psiphonUnderlay: _sessionUnderlay == 'psiphon',
+          warpUnderlay: _sessionUnderlay == 'warp' && !_sessionAetherWarp,
           aetherWarpUnderlay: _sessionAetherWarp,
           // Build 2161: the overlay rides rotations like the
           // underlay (the live setting, as above).
           warpOverlay:
-              settings.chainOverlay == 'warp' && _sessionSidecarPort == 0,
+              _sessionChainOverlay == 'warp' && _sessionSidecarPort == 0,
           warp: warpProfile,
-          dnsttUnderlay: settings.underlay == 'dnstt',
-          olcrtcUnderlay: settings.underlay == 'olcrtc',
+          dnsttUnderlay: _sessionUnderlay == 'dnstt',
+          olcrtcUnderlay: _sessionUnderlay == 'olcrtc',
           wgWstunnelPort: _sessionWgWstunnelPort,
           sidecarSocksPort: _sessionSidecarPort,
           wgPeerProfiles: _wgPeersFor(p),
@@ -14354,16 +14431,15 @@ class XrayController extends ChangeNotifier {
       buildTunnelConfig(
         profileWithShape(p, next),
         settings,
-        psiphonUnderlay: settings.underlay == 'psiphon',
-        warpUnderlay: settings.underlay == 'warp' && !_sessionAetherWarp,
+        psiphonUnderlay: _sessionUnderlay == 'psiphon',
+        warpUnderlay: _sessionUnderlay == 'warp' && !_sessionAetherWarp,
         aetherWarpUnderlay: _sessionAetherWarp,
         // Build 2161: the overlay rides rotations like the
         // underlay (the live setting, as above).
-        warpOverlay:
-            settings.chainOverlay == 'warp' && _sessionSidecarPort == 0,
+        warpOverlay: _sessionChainOverlay == 'warp' && _sessionSidecarPort == 0,
         warp: warpProfile,
-        dnsttUnderlay: settings.underlay == 'dnstt',
-        olcrtcUnderlay: settings.underlay == 'olcrtc',
+        dnsttUnderlay: _sessionUnderlay == 'dnstt',
+        olcrtcUnderlay: _sessionUnderlay == 'olcrtc',
         wgWstunnelPort: _sessionWgWstunnelPort,
         sidecarSocksPort: _sessionSidecarPort,
         wgPeerProfiles: _wgPeersFor(p),
@@ -14727,6 +14803,12 @@ class XrayController extends ChangeNotifier {
             'exit — disconnected. The SS leg is NOT proven; '
             'check the SS profile actually exits elsewhere.',
           );
+        }
+        if (resolved.countryCode.trim().length != 2) {
+          // No country = no SS proof yet; keep waiting
+          // inside the gate window.
+          await Future<void>.delayed(const Duration(seconds: 3));
+          continue;
         }
         exitInfo = resolved;
         ssChainExitWarning = '';
@@ -16958,12 +17040,19 @@ class XrayController extends ChangeNotifier {
     // old one, so those sessions take the full reconnect path
     // too (the forwarder restarts with the new endpoint).
     bool wstunnelSession = false,
+    // Scan A (H1): the SESSION's exit leg / Aether entry,
+    // captured at adoption — never the live settings,
+    // which the user may have changed mid-session.
+    String chainOverlay = '',
+    bool aetherWarpSession = false,
   }) =>
       running &&
       !warpSession &&
       !awgSession &&
       !wstunnelSession &&
-      underlay == 'none';
+      !aetherWarpSession &&
+      chainOverlay.isEmpty &&
+      (underlay == 'none' || underlay.isEmpty);
 
   /// Switches the live tunnel to [next] WITHOUT dropping the
   /// VPN: only the Xray core subprocess is respawned with the
@@ -17103,7 +17192,13 @@ class XrayController extends ChangeNotifier {
     if (!seamlessSwitchAllowed(
       running: state.running,
       warpSession: warpSession,
-      underlay: settings.underlay,
+      // Scan A (H1): judge the SESSION's chain shape, not
+      // the live settings — toggling the underlay off
+      // mid-session used to let a seamless switch rebuild
+      // SS direct while the UI still said SS inside WARP.
+      underlay: _sessionUnderlay,
+      chainOverlay: _sessionChainOverlay,
+      aetherWarpSession: _sessionAetherWarp,
       awgSession: awgSession,
       wstunnelSession: _sessionWgWstunnelPort != 0,
     )) {
@@ -17124,9 +17219,13 @@ class XrayController extends ChangeNotifier {
             ? 'The session rides a wstunnel forwarder '
                   'bound to the current peer — switching '
                   'needs a full reconnect.'
-            : 'The session is chained under '
-                  '${settings.underlay} — switching needs '
-                  'a full reconnect.',
+            : 'The session is chained '
+                  '(${_sessionAetherWarp
+                      ? 'SS inside WARP'
+                      : _sessionUnderlay.isNotEmpty
+                      ? 'under $_sessionUnderlay'
+                      : 'exit leg $_sessionChainOverlay'})'
+                  ' — switching needs a full reconnect.',
       );
       return false;
     }
@@ -17246,7 +17345,10 @@ class XrayController extends ChangeNotifier {
               dialProfile: dialProfile,
               kind: _sniffGuardKind2181(
                 sidecarServed: false,
-                chained: settings.underlay != 'none',
+                chained:
+                    _sessionUnderlay.isNotEmpty ||
+                    _sessionChainOverlay.isNotEmpty ||
+                    _sessionAetherWarp,
               ),
             );
       final config = buildTunnelConfig(
@@ -22086,7 +22188,12 @@ class XrayController extends ChangeNotifier {
     if (!_foreground || !sample.running || sample.sinceMs == 0) return;
     if (_proofVerifiedSinceMs != sample.sinceMs) return;
     if (_poisonedRetiredSinceMs == sample.sinceMs) return;
-    if (settings.underlay != 'none' || _sessionSidecarPort != 0) return;
+    if (_sessionUnderlay.isNotEmpty ||
+        _sessionChainOverlay.isNotEmpty ||
+        _sessionAetherWarp ||
+        _sessionSidecarPort != 0) {
+      return;
+    }
     final verdict = _poisonedDetector.feed(
       sinceMs: sample.sinceMs,
       nowMs: DateTime.now().millisecondsSinceEpoch,
@@ -22137,14 +22244,14 @@ class XrayController extends ChangeNotifier {
         buildTunnelConfig(
           p,
           settings,
-          psiphonUnderlay: settings.underlay == 'psiphon',
-          warpUnderlay: settings.underlay == 'warp' && !_sessionAetherWarp,
+          psiphonUnderlay: _sessionUnderlay == 'psiphon',
+          warpUnderlay: _sessionUnderlay == 'warp' && !_sessionAetherWarp,
           aetherWarpUnderlay: _sessionAetherWarp,
           warpOverlay:
-              settings.chainOverlay == 'warp' && _sessionSidecarPort == 0,
+              _sessionChainOverlay == 'warp' && _sessionSidecarPort == 0,
           warp: warpProfile,
-          dnsttUnderlay: settings.underlay == 'dnstt',
-          olcrtcUnderlay: settings.underlay == 'olcrtc',
+          dnsttUnderlay: _sessionUnderlay == 'dnstt',
+          olcrtcUnderlay: _sessionUnderlay == 'olcrtc',
           wgWstunnelPort: _sessionWgWstunnelPort,
           sidecarSocksPort: _sessionSidecarPort,
           wgPeerProfiles: _wgPeersFor(p),
@@ -22209,7 +22316,12 @@ class XrayController extends ChangeNotifier {
     if (!sample.running || sample.sinceMs == 0) return;
     if (_proofVerifiedSinceMs != sample.sinceMs) return;
     if (_personaRotatedSinceMs == sample.sinceMs) return;
-    if (settings.underlay != 'none' || _sessionSidecarPort != 0) return;
+    if (_sessionUnderlay.isNotEmpty ||
+        _sessionChainOverlay.isNotEmpty ||
+        _sessionAetherWarp ||
+        _sessionSidecarPort != 0) {
+      return;
+    }
     // Idle only: the deep settled stretch (counters flat
     // across the stretch) is the evidence nothing is
     // flowing right now.
@@ -22241,14 +22353,14 @@ class XrayController extends ChangeNotifier {
         buildTunnelConfig(
           p,
           settings,
-          psiphonUnderlay: settings.underlay == 'psiphon',
-          warpUnderlay: settings.underlay == 'warp' && !_sessionAetherWarp,
+          psiphonUnderlay: _sessionUnderlay == 'psiphon',
+          warpUnderlay: _sessionUnderlay == 'warp' && !_sessionAetherWarp,
           aetherWarpUnderlay: _sessionAetherWarp,
           warpOverlay:
-              settings.chainOverlay == 'warp' && _sessionSidecarPort == 0,
+              _sessionChainOverlay == 'warp' && _sessionSidecarPort == 0,
           warp: warpProfile,
-          dnsttUnderlay: settings.underlay == 'dnstt',
-          olcrtcUnderlay: settings.underlay == 'olcrtc',
+          dnsttUnderlay: _sessionUnderlay == 'dnstt',
+          olcrtcUnderlay: _sessionUnderlay == 'olcrtc',
           wgWstunnelPort: _sessionWgWstunnelPort,
           sidecarSocksPort: _sessionSidecarPort,
           wgPeerProfiles: _wgPeersFor(p),
@@ -23940,6 +24052,12 @@ class XrayController extends ChangeNotifier {
       // Build 2161: the session's exit leg, same capture.
       _sessionChainOverlay = warpOverlayOn ? 'warp' : '';
       _sessionAetherWarp = aetherWarpChained;
+      // Scan A (M2): stamp unverified at adoption on EVERY
+      // path; the proof gate / exit fetch clears it only
+      // with an SS-exit answer.
+      if (aetherWarpChained) {
+        ssChainExitWarning = ssChainUnverifiedWarning;
+      }
       _aetherWarpDeadTicks = 0;
       // Build 2207 (rescan N3/D3): the helper label
       // markers, re-stamped from THIS session's live
@@ -26026,15 +26144,8 @@ class XrayController extends ChangeNotifier {
           : File('${dir.path}/$name');
       out.writeln('—— $name ——');
       try {
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          final tail = bytes.length > 128 * 1024
-              ? bytes.sublist(bytes.length - 128 * 1024)
-              : bytes;
-          out.writeln(utf8.decode(tail, allowMalformed: true));
-        } else {
-          out.writeln('(empty)');
-        }
+        final tail = await readLogTail(file);
+        out.writeln(tail ?? '(empty)');
       } catch (e) {
         out.writeln('($e)');
       }
@@ -26055,15 +26166,8 @@ class XrayController extends ChangeNotifier {
       final file = File('${dir.parent.path}/$name');
       out.writeln('—— $name ——');
       try {
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          final tail = bytes.length > 128 * 1024
-              ? bytes.sublist(bytes.length - 128 * 1024)
-              : bytes;
-          out.writeln(utf8.decode(tail, allowMalformed: true));
-        } else {
-          out.writeln('(empty)');
-        }
+        final tail = await readLogTail(file);
+        out.writeln(tail ?? '(empty)');
       } catch (e) {
         out.writeln('($e)');
       }

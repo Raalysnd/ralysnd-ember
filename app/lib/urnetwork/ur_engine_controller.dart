@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../atomic_json_store.dart';
+import '../log_tail.dart';
 import '../core/android_core.dart';
 import '../core/poll_policy.dart';
 import 'ur_platform.dart';
@@ -760,12 +761,9 @@ class UrEngineController extends ChangeNotifier {
     final crash = File('$filesDir/crash.log');
     out.writeln('══ crash.log ══');
     try {
-      if (await crash.exists()) {
-        final text = await crash.readAsString();
-        final lines = text.split('\n');
-        out.writeln(
-          lines.skip(lines.length > 300 ? lines.length - 300 : 0).join('\n'),
-        );
+      final lines = await readLogTailLines(crash);
+      if (lines != null) {
+        out.writeln(lines.join('\n'));
       } else {
         out.writeln('(none yet)');
       }

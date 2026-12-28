@@ -507,7 +507,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // proxy-only (20870); Xray owns the TUN above it.
     _xray.startAetherWarpProxy = () => _warp.startChainProxyOnly();
     _xray.stopAetherWarpProxy = () => _warp.stopChainProxyOnly();
-    _xray.aetherWarpProxyAlive = () => _warp.state.running;
+    // Scan A (L1/M5): alive means THIS process owns the
+    // chain entry (chainProxyOnly) and it runs — a cached
+    // running=true from before a UI restart, with no owner,
+    // must not keep a dead chain presented as live; the
+    // supervision then disconnects honestly. (connected is
+    // not required: a reconnecting entry keeps running.)
+    _xray.aetherWarpProxyAlive = () =>
+        _warp.chainProxyOnly && _warp.state.running;
     // Build 2190 (LC2-1): the Lab run-start refusal and
     // phase/restore vetoes read the shell's engine state
     // through these — a connect in flight (any engine,
@@ -1296,9 +1303,19 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (_xray.ssInWarpSession || _xray.sessionAetherWarp) {
       return _xray.disconnect();
     }
+    // Scan A (M1): a chain connect in flight converts a
+    // proven plain-WARP session into the SS entry
+    // (startChainProxyOnly drops only its TUN). Killing
+    // cfwarp here first — stopOtherEngine runs before the
+    // conversion — threw the proven entry away and forced
+    // a full re-scan. Exempt cfwarp while the SS chain is
+    // connecting/armed-and-connecting; MASQUE still stops.
+    final chainConverting =
+        _xray.ssInWarpConnecting || (_xray.ssInWarpArmed && _xray.connecting);
     // Build 2095: connecting counts too (see _stopPsiphon).
     var ok = true;
-    if (_warp.state.running || _warp.tunRunning || _warp.connecting) {
+    if (!chainConverting &&
+        (_warp.state.running || _warp.tunRunning || _warp.connecting)) {
       ok = await _warp.disconnect() && ok;
     }
     if (_masque.state.running || _masque.tunRunning || _masque.connecting) {
@@ -3176,6 +3193,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       case 4:
         return _openvpn.state.connected && _openvpn.state.phase == 'connected';
       case 6:
+        // Scan A (H2): an SS-in-WARP session proves by the
+        // SS EXIT (xray.ssChainProven), never by the WARP
+        // entry's trace — the entry answering used to read
+        // PROTECTED before the SS leg carried anything.
+        if (_xray.ssInWarpSession || _xray.ssInWarpConnecting) {
+          return _xray.ssChainProven;
+        }
         return _warp.connected &&
             !_warp.exitUnverified &&
             _warp.exitTrace != null;

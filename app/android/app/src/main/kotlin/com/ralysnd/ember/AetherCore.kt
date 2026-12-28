@@ -3437,7 +3437,15 @@ object AetherCore {
     }
 
     /** Build 2125 (audit A25-18): the process-birth orphan
-     *  sweep for both slots (EmberApplication calls it). */
+     *  sweep for both slots (EmberApplication calls it).
+     *  Scan A (M5): cfwarp is reaped even when it was the
+     *  SS-in-WARP chain entry — adoption is NOT safe (the
+     *  slot's process handle/stage died with the previous
+     *  process, so nothing could supervise or stop it).
+     *  The Dart load path sees the adopted chain session
+     *  with no owned entry and disconnects honestly with
+     *  the reason; the chain is never presented live over
+     *  a reaped first hop. */
     fun reapOrphans(context: Context) {
         cfwarp.reapOrphan(context)
         masque.reapOrphan(context)

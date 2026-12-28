@@ -25,8 +25,12 @@ import 'ui/logs_page.dart';
 /// [CoreLocator.dataDir]) and `--core=<path>` (default:
 /// [CoreProcess.executableFrom], `core\firefox-vpn-core.exe` beside the app).
 Future<void> main(List<String> args) async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // Scan A (M4): on Android the binding is ensured INSIDE
+  // runAndroid's guarded zone — initializing it here, out
+  // of zone, is the zone-mismatch shape and left startup
+  // throws before the net existed.
   if (Platform.isAndroid) return runAndroid();
+  WidgetsFlutterBinding.ensureInitialized();
   final dataDir = CoreLocator.dataDir(args);
   final settings = await AppSettings.load(dataDir);
   final process = CoreProcess(
@@ -200,10 +204,10 @@ Future<void> runAndroid() async {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Ember failed to start.\n\n$e\n\n'
-                  'The failure was recorded in diagnostics. '
-                  'Restart the app; if it repeats, send the '
-                  'diagnostics export.',
+                  // Scan A (M4): scrubbed + bounded, never
+                  // the raw error (host/token leak on a
+                  // screenshot-shareable screen).
+                  startupFailureText(e),
                   textAlign: TextAlign.center,
                 ),
               ),

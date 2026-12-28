@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../atomic_json_store.dart';
+import '../log_tail.dart';
 import '../core/android_core.dart';
 import '../core/poll_policy.dart';
 import '../net/geo_country.dart';
@@ -1625,15 +1626,8 @@ class PsiphonController extends ChangeNotifier {
     for (final (name, file) in sections) {
       out.writeln('—— $name ——');
       try {
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          final tail = bytes.length > 64 * 1024
-              ? bytes.sublist(bytes.length - 64 * 1024)
-              : bytes;
-          out.writeln(utf8.decode(tail, allowMalformed: true));
-        } else {
-          out.writeln('(empty)');
-        }
+        final tail = await readLogTail(file, maxBytes: 64 * 1024);
+        out.writeln(tail ?? '(empty)');
       } catch (e) {
         out.writeln('($e)');
       }

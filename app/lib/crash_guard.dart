@@ -122,3 +122,21 @@ String lastBreadcrumb(String crashLogText) {
   }
   return '';
 }
+
+/// Scan A (M4): the startup failure screen's text. The raw
+/// error can carry a host, path or token (a store/parse
+/// failure quoting its input) — the screen is screenshot-
+/// shareable, so it shows only the scrubbed, bounded head.
+/// The full record stays in the diagnostics journal.
+String startupFailureText(Object error) {
+  var text = scrubDiagnosticText(
+    '$error',
+    knownSecrets: currentDiagnosticKnownSecrets(),
+  ).trim();
+  if (text.length > 240) text = '${text.substring(0, 240)}…';
+  if (text.isEmpty) text = 'unknown startup error';
+  return 'Ember failed to start.\n\n$text\n\n'
+      'The failure was recorded in diagnostics. '
+      'Restart the app; if it repeats, send the '
+      'diagnostics export.';
+}

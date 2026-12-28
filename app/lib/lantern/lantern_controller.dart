@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import '../core/poll_policy.dart';
 import '../atomic_json_store.dart';
+import '../log_tail.dart';
 import '../core/android_core.dart';
 import '../xray/lantern_import.dart';
 import 'lantern_platform.dart';
@@ -594,8 +594,7 @@ class LanternController extends ChangeNotifier {
       await refresh();
       // Build 2229: confirm by publish sequence too —
       // an unchanged fleet list is still a landed fetch.
-      if ((_state.serversJson != before ||
-              _state.serversSeq != seqBefore) &&
+      if ((_state.serversJson != before || _state.serversSeq != seqBefore) &&
           _state.servers >= 0) {
         return;
       }
@@ -1055,9 +1054,7 @@ class LanternController extends ChangeNotifier {
       // stage 'error' is a stale/transient info/switch
       // error and must not kill a fresh connect; the loop
       // waits out the budget for the core to land.
-      if (_state.error != null &&
-          !_state.running &&
-          _state.stage == 'error') {
+      if (_state.error != null && !_state.running && _state.stage == 'error') {
         // Build 2198 (audit H6): tear down before throwing
         // — a throw that left the engine running made the
         // next tap a disconnect instead of a retry.
@@ -1160,15 +1157,9 @@ class LanternController extends ChangeNotifier {
     final crash = File('$filesDir/crash.log');
     out.writeln('══ crash.log ══');
     try {
-      if (await crash.exists()) {
-        final text = utf8.decode(
-          await crash.readAsBytes(),
-          allowMalformed: true,
-        );
-        final lines = text.split('\n');
-        out.writeln(
-          lines.skip(lines.length > 300 ? lines.length - 300 : 0).join('\n'),
-        );
+      final lines = await readLogTailLines(crash);
+      if (lines != null) {
+        out.writeln(lines.join('\n'));
       } else {
         out.writeln('(none yet)');
       }

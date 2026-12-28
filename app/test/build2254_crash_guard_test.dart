@@ -80,7 +80,8 @@ throwable: java.lang.NullPointerException: boom at 203.0.113.9
     expect(main, contains('_flushEarlyAndroidErrors();'));
     expect(main, contains('shouldJournalUncaught('));
     expect(main, contains('512 * 1024'));
-    expect(main, contains('Ember failed to start.'));
+    expect(main, contains('startupFailureText(e)'));
+    expect(_src('lib/crash_guard.dart'), contains('Ember failed to start.'));
     expect(main, contains('maximumSizeBytes = 64 << 20'));
     expect(main, contains('PlatformDispatcher.instance.onError'));
     expect(main, contains('runZonedGuarded'));
