@@ -96,7 +96,7 @@ void main() {
       expect(_src('pubspec.yaml'), contains('version: 2.2.0+2254'));
       expect(
         _src('lib/app_info.dart'),
-        contains("defaultValue: '2253'"),
+        contains("defaultValue: '2254'"),
       );
     });
   });

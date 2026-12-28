@@ -2341,8 +2341,8 @@ void main() {
       expect(
         connecting,
         contains(
-          'case 6: return _warp.connecting || '
-          '(_warp.state.running && !_warp.connected);',
+          'case 6: return _warp.connecting || _xray.ssInWarpConnecting || '
+          '(_warp.state.running && !_warp.connected);', // 2254 chain
         ),
       );
       expect(

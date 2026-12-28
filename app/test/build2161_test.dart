@@ -1016,7 +1016,12 @@ void main() {
     test('connect path + home chips are wired to the overlay', () {
       final controller = _read('lib/xray/xray_controller.dart');
       expect(controller.contains('warpOverlay: warpOverlayOn'), isTrue);
-      expect(controller.contains('(warpChained || warpOverlayOn)'), isTrue);
+      expect(
+        controller.contains(
+          '((warpChained && !aetherWarpChained) || warpOverlayOn)',
+        ),
+        isTrue,
+      ); // 2254: SS chain entry is Aether, EmberWarp overlay unchanged
       final home = _read('lib/ui/ember/ember_home.dart');
       expect(home.contains("xray.setChainOverlay('warp')"), isTrue);
       expect(home.contains("xray.setChainOverlay('none')"), isTrue);

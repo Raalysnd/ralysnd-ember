@@ -131,7 +131,7 @@ void main() {
     );
     expect(
       File('lib/app_info.dart').readAsStringSync(),
-      contains("defaultValue: '2253'"),
+      contains("defaultValue: '2254'"),
     );
   });
 }

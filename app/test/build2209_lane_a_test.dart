@@ -286,7 +286,9 @@ void main() {
       );
       expect(
         c,
-        contains('!sidecarsStopped || !bridgeStopped || !dnscryptStopped'),
+        contains(
+          '!sidecarsStopped ||\n        !bridgeStopped ||\n        !dnscryptStopped ||\n        !aetherWarpStopped',
+        ), // 2254: chain entry stop joins the gate
       );
 
       // Connect entry: no unconditional reset dropping a

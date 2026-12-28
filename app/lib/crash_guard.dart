@@ -8,7 +8,8 @@
 /// a crash/OOM cause.
 library;
 
-import 'xray/store_secrets.dart' show scrubDiagnosticText;
+import 'xray/store_secrets.dart'
+    show currentDiagnosticKnownSecrets, scrubDiagnosticText;
 
 /// One uncaught-error journal record, bounded: the error
 /// truncated, the stack capped at [maxStackLines] frames.
@@ -21,7 +22,10 @@ String formatUncaughtRecord(
   int maxErrorChars = 500,
   int maxStackLines = 12,
 }) {
-  var text = scrubDiagnosticText('$error');
+  var text = scrubDiagnosticText(
+    '$error',
+    knownSecrets: currentDiagnosticKnownSecrets(),
+  );
   if (text.length > maxErrorChars) {
     text = '${text.substring(0, maxErrorChars)}…';
   }
@@ -89,7 +93,9 @@ String lastCrashSummary(String crashLogText, {int maxChars = 240}) {
     if (time.isNotEmpty) time,
     if (safeWhere.isNotEmpty) 'at $safeWhere',
     if (safeCls.isNotEmpty)
-      msg.isEmpty ? safeCls : '$safeCls: ${scrubDiagnosticText(msg)}',
+      msg.isEmpty
+          ? safeCls
+          : '$safeCls: ${scrubDiagnosticText(msg, knownSecrets: currentDiagnosticKnownSecrets())}',
   ].join(' · ');
   if (summary.length > maxChars) {
     summary = '${summary.substring(0, maxChars)}…';
@@ -106,7 +112,12 @@ String lastBreadcrumb(String crashLogText) {
     final at = line.indexOf('[breadcrumb] ');
     if (at >= 0) {
       final tag = line.substring(at + '[breadcrumb] '.length).trim();
-      if (tag.isNotEmpty) return scrubDiagnosticText(tag);
+      if (tag.isNotEmpty) {
+        return scrubDiagnosticText(
+          tag,
+          knownSecrets: currentDiagnosticKnownSecrets(),
+        );
+      }
     }
   }
   return '';
