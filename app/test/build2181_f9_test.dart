@@ -371,7 +371,7 @@ void main() {
     test('connect() tries the bridge before the WG fallback', () {
       final src = _dart('xray/xray_controller.dart');
       final method = src.substring(
-        src.indexOf('Future<void> connect({\n    bool groupWalk = false,\n    bool labRestoreDial = false,\n    Object? labInternalStopToken,\n  })'),
+        src.indexOf('Future<void> connect({\n    bool groupWalk = false,\n    bool labRestoreDial = false,\n    Object? labInternalStopToken,\n    Profile? chainProfile,\n  })'),
       );
       final bridgeAt = method.indexOf('if (await _connectBridge(p)) return;');
       // PIN UPDATED by build 2190: the WG fallback call

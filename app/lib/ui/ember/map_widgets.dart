@@ -124,7 +124,7 @@ class MapBackdropVisual extends StatelessWidget {
               'assets/backdrop/map_backdrop_home.webp',
               fit: BoxFit.fill,
               filterQuality: FilterQuality.medium,
-              cacheWidth: 1920,
+              cacheWidth: 2880,
             ),
           ),
           // A gentle top shade so the brand panel and chips

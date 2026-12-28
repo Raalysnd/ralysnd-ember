@@ -216,7 +216,7 @@ void main() {
       final c = _src('xray/xray_controller.dart');
       final at = c.indexOf('settings.autoFastestGroup');
       expect(at, greaterThan(0));
-      final walkAt = c.indexOf('_connectWithFallbackGroup(allowGroupWalk');
+      final walkAt = c.indexOf('_connectWithFallbackGroup(\n      allowGroupWalk');
       expect(at, lessThan(walkAt));
       expect(c, contains('Auto-fastest:'));
       // PIN UPDATED by build 2167 (WS4): the settings row

@@ -324,14 +324,14 @@ void main() {
       // shipped 2098 tree, not broken by 2099.
       final connect = _region(
         dart,
-        'Future<void> connect({\n    bool groupWalk = false,\n    bool labRestoreDial = false,\n    Object? labInternalStopToken,\n  }) async {',
+        'Future<void> connect({\n    bool groupWalk = false,\n    bool labRestoreDial = false,\n    Object? labInternalStopToken,\n    Profile? chainProfile,\n  }) async {',
         'Future<bool> disconnect({',
       );
       expect(connect, contains('_warpProvisionFailed = false;'));
       final wg = _region(
         dart,
         'Future<void> connectWireGuardWithFallback(\n    Profile first, {\n    bool labRestoreDial = false,\n    bool automatic = false,\n    Object? labInternalStopToken,\n  }) async {',
-        'Future<void> connect({\n    bool groupWalk = false,\n    bool labRestoreDial = false,\n    Object? labInternalStopToken,\n  }) async {',
+        'Future<void> connect({\n    bool groupWalk = false,\n    bool labRestoreDial = false,\n    Object? labInternalStopToken,\n    Profile? chainProfile,\n  }) async {',
       );
       expect(wg, contains('_warpProvisionFailed = false;'));
     });
@@ -549,7 +549,7 @@ void main() {
 
     test('only the reconnect path opts into the walk', () {
       final ctl = _dart('xray/xray_controller.dart');
-      expect(ctl, contains('Future<void> connect({\n    bool groupWalk = false,\n    bool labRestoreDial = false,\n    Object? labInternalStopToken,\n  })'));
+      expect(ctl, contains('Future<void> connect({\n    bool groupWalk = false,\n    bool labRestoreDial = false,\n    Object? labInternalStopToken,\n    Profile? chainProfile,\n  })'));
       // PIN UPDATED by build 2162 (item 1, reason named):
       // priority failover is a second explicit opt-in for
       // the walk — a per-group gate, DEFAULT OFF — so the
