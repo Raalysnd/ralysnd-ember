@@ -1612,10 +1612,13 @@ class _V2rayServersState extends State<_V2rayServers> {
     // Round-2 (NEW-5): unfiltered = the list itself, no
     // O(n) copy per group per tick. Callers only read.
     if (_filter == null && _query.isEmpty) return all;
+    // Build 2254 perf: lower-case the query once, not
+    // once per profile per build tick (thousands of
+    // allocations on a big store while typing/scrolling).
+    final q = _query.toLowerCase();
     return all.where((p) {
       if (_filter != null && p.protocol != _filter) return false;
       if (_query.isEmpty) return true;
-      final q = _query.toLowerCase();
       // Build 2045: search matches the name the user sees AND the
       // server name, so a renamed config is still found by the
       // name the provider gave it.

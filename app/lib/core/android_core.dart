@@ -356,8 +356,14 @@ class AndroidCore {
   static final mode = ValueNotifier<String>('vpn');
 
   static Future<void> loadMode() async {
-    mode.value = await _channel.invokeMethod<String>('connectionMode') ?? 'vpn';
-    showSpeed.value = await _channel.invokeMethod<bool>('showSpeed') ?? false;
+    // Build 2254 perf: independent channel reads in
+    // parallel, not two serialized round-trips.
+    final results = await Future.wait<Object?>([
+      _channel.invokeMethod<String>('connectionMode'),
+      _channel.invokeMethod<bool>('showSpeed'),
+    ]);
+    mode.value = results[0] as String? ?? 'vpn';
+    showSpeed.value = results[1] as bool? ?? false;
   }
 
   /// Whether the notification shows the speed (CoreService.kt reads it).

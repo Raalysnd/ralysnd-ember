@@ -237,6 +237,10 @@ Future<void> _runAndroidBody() async {
   // multi-thousand-profile store is a classic low-memory
   // kill; 64 MB is generous for this UI.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20;
+  // Build 2254 perf: bound entry count too, not only
+  // bytes — thousands of tiny decodes pin element
+  // trees long after their bytes are evicted.
+  PaintingBinding.instance.imageCache.maximumSize = 256;
   // Build 2208 round 4 (rescan LB8R3-2): scrub legacy
   // raw-SSID network keys from every per-network store
   // and its .bak/.corrupt/.tmp siblings NOW, awaited
@@ -247,9 +251,15 @@ Future<void> _runAndroidBody() async {
   // who never used the feature again. Best-effort and
   // never throws; a clean store costs one byte precheck
   // and no rewrite.
+  // Build 2254 perf: loadMode is two independent
+  // channel reads; start it now so it overlaps the
+  // disk scrub + settings load instead of serializing
+  // after them on the startup path. Awaited below,
+  // before runApp, so first frame still sees the mode.
+  final loadModeFuture = AndroidCore.loadMode();
   await scrubLegacySsidStoresAtStartup(dataDir);
   final settings = await AppSettings.load(dataDir);
-  await AndroidCore.loadMode();
+  await loadModeFuture;
   final core = CoreController(
     AndroidCore(dataDir).connect,
     turnOn: AndroidCore.setOn,
