@@ -455,6 +455,19 @@ const warpUnderlayTag = 'warp-underlay';
 const warpSecondaryTag = 'secondary-socks';
 const warpExitTag = 'exit-node';
 
+/// Build 2254: the Aether cfwarp SOCKS port
+/// (AetherPlatform.cfwarpSocksPort) — the WARP entry hop
+/// for the Shadowsocks-inside-WARP chain. The delta study
+/// (ss-in-warp-delta-2254.md): sing-box detour / mihomo
+/// dialer-proxy put the detour on the LANDING node; the
+/// entry is an ordinary outbound dialing directly. The
+/// EmberWarp --upstream loop (secondary inbound +
+/// exit-node) never became ready on the owner's phone,
+/// while the Aether WARP page connects — so the SS chain
+/// dials its landing SS outbound through this SOCKS and
+/// carries NO secondary inbound / exit-node at all.
+const aetherWarpSocksPort = 20870;
+
 /// The chain overlay's retag for the real proxy outbound
 /// (build 2161): with the WARP overlay on, the overlay SOCKS
 /// outbound takes the 'proxy' tag (see _warpOverlayOutbound)
@@ -489,6 +502,17 @@ Map<String, dynamic> _warpUnderlayOutbound() => {
   'tag': warpUnderlayTag,
   'protocol': 'socks',
   'settings': {'address': '127.0.0.1', 'port': warpSessionPort},
+};
+
+/// Build 2254: the SS-in-WARP entry outbound — the Aether
+/// cfwarp SOCKS (proxy-only, country picker drives it).
+/// Same tag as the EmberWarp underlay so dialerProxy
+/// wiring is identical; only the port differs and no
+/// return loop exists.
+Map<String, dynamic> _aetherWarpUnderlayOutbound() => {
+  'tag': warpUnderlayTag,
+  'protocol': 'socks',
+  'settings': {'address': '127.0.0.1', 'port': aetherWarpSocksPort},
 };
 
 /// The chain's exit node (build 2030): a freedom outbound
@@ -2624,6 +2648,11 @@ String buildTunnelConfig(
   XraySettings s, {
   bool psiphonUnderlay = false,
   bool warpUnderlay = false,
+  // Build 2254: SS-inside-WARP entry = Aether cfwarp
+  // SOCKS 20870 (proxy-only). Wins over [warpUnderlay]:
+  // no EmberWarp core, no secondary inbound, no
+  // exit-node for this chain (delta study 2254).
+  bool aetherWarpUnderlay = false,
   WarpProfile? warp,
   bool dnsttUnderlay = false,
   bool olcrtcUnderlay = false,
@@ -2673,7 +2702,8 @@ String buildTunnelConfig(
   final sidecarHop = sidecarSocksPort > 0;
   final zapretUnderlay = p.zapretStrategy.isNotEmpty && !sidecarHop;
   final psiphonChain = psiphonUnderlay && !sidecarHop;
-  final warpChain = warpUnderlay && !sidecarHop;
+  final aetherWarpChain = aetherWarpUnderlay && !sidecarHop;
+  final warpChain = warpUnderlay && !sidecarHop && !aetherWarpChain;
   final dnsttChain = dnsttUnderlay && !sidecarHop;
   final olcrtcChain = olcrtcUnderlay && !sidecarHop;
   // Build 2161: the overlay never applies to a sidecar-served
@@ -2682,7 +2712,7 @@ String buildTunnelConfig(
   // refuses the combination; this is the builder-side lock.
   final overlayActive = warpOverlay && sidecarSocksPort == 0;
   final echDialer = p.afEch && !sidecarHop
-      ? (warpChain
+      ? (warpChain || aetherWarpChain
             ? warpUnderlayTag
             : psiphonChain
             ? psiphonUnderlayTag
@@ -2825,6 +2855,14 @@ String buildTunnelConfig(
     _chainThroughUnderlay(outbound, extraOutbounds, warpUnderlayTag);
     extraOutbounds.add(_warpUnderlayOutbound());
     extraOutbounds.add(_warpExitOutbound(warp ?? WarpProfile()));
+  }
+  // Build 2254: SS landing dials through Aether WARP
+  // (dialerProxy on the landing node — sing-box detour /
+  // mihomo dialer-proxy shape). No exit-node: Aether
+  // egresses directly, nothing loops back into Xray.
+  if (aetherWarpChain && !overlayActive) {
+    _chainThroughUnderlay(outbound, extraOutbounds, warpUnderlayTag);
+    extraOutbounds.add(_aetherWarpUnderlayOutbound());
   }
   // Build 2161: the WARP overlay (exit leg). The profile's
   // outbound is retagged to ember-exit and the overlay SOCKS

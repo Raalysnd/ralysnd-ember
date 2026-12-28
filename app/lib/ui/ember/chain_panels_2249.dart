@@ -53,7 +53,6 @@ Future<Profile?> _pickProfile(
   ),
 );
 
-
 /// Build 2250 (owner order): SS profiles for the
 /// SS-inside-WARP selector, alive first sorted by ping
 /// (delayMs ascending), then untested, then failed —
@@ -82,14 +81,12 @@ List<Profile> sortSsByPing(List<Profile> profiles) {
 /// WireGuard, and the existing sidecar-busy guard keeps
 /// a live session's slot untouched, so pinging here
 /// cannot steal a live WG/WARP session.
-Future<Profile?> _pickSsProfile(
-  BuildContext context,
-  XrayController xray,
-) => showModalBottomSheet<Profile>(
-  context: context,
-  isScrollControlled: true,
-  builder: (sheetContext) => _SsPickerSheet(xray: xray),
-);
+Future<Profile?> _pickSsProfile(BuildContext context, XrayController xray) =>
+    showModalBottomSheet<Profile>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => _SsPickerSheet(xray: xray),
+    );
 
 class _SsPickerSheet extends StatefulWidget {
   const _SsPickerSheet({required this.xray});
@@ -120,10 +117,7 @@ class _SsPickerSheetState extends State<_SsPickerSheet> {
       return const SizedBox(
         width: 16,
         height: 16,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: Ember.orange,
-        ),
+        child: CircularProgressIndicator(strokeWidth: 2, color: Ember.orange),
       );
     }
     if (p.delayMs >= 0) {
@@ -229,7 +223,8 @@ class _SsPickerSheetState extends State<_SsPickerSheet> {
 
 String _exitLine(XrayController xray) {
   final info = xray.exitInfo;
-  if (info == null) return 'Exit IP: not proven yet — connect, then check here.';
+  if (info == null)
+    return 'Exit IP: not proven yet — connect, then check here.';
   return 'Exit: ${info.line}';
 }
 
@@ -444,13 +439,32 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
         // — SS selected + WARP underlay + V2Ray session,
         // the only shape whose exit is the SS server.
         MapSettingRow(
-          label: 'Connect SS inside WARP',
-          subtitle: ss == null
+          // Build 2254: chain connected state lives here
+          // on the WARP page; the row disconnects both
+          // legs (Xray + Aether entry).
+          label: xray.ssInWarpSession
+              ? 'SS inside WARP — connected'
+              : xray.ssInWarpConnecting
+              ? 'SS inside WARP — connecting…'
+              : 'Connect SS inside WARP',
+          subtitle: xray.ssInWarpSession
+              ? 'You → WARP → ${ss?.displayName ?? 'Shadowsocks'} '
+                    '(exit). Tap to disconnect both legs.'
+              : ss == null
               ? 'Pick a Shadowsocks profile first.'
               : 'You → WARP → ${ss.displayName} (exit). '
-                    'Do not use the plain WARP connect for this.',
-          trailing: const Icon(Icons.play_arrow_rounded),
-          onTap: ss == null || xray.connecting
+                    'Entry is this WARP engine itself.',
+          trailing: Icon(
+            xray.ssInWarpSession
+                ? Icons.stop_rounded
+                : Icons.play_arrow_rounded,
+          ),
+          onTap: xray.ssInWarpSession
+              ? () async {
+                  await xray.disconnect();
+                  if (mounted) setState(() {});
+                }
+              : ss == null || xray.connecting
               ? null
               : () async {
                   // Build 2252: the proof-gated chain
@@ -461,9 +475,8 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
                     await xray.connectSsInWarp();
                   } catch (e) {
                     if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('$e')),
-                      );
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text('$e')));
                     }
                   }
                   if (mounted) setState(() {});

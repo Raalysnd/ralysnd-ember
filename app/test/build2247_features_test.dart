@@ -35,7 +35,7 @@ Profile prof(
 
 void main() {
   test('version pin 2247', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2253'));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2254'));
     expect(src('lib/app_info.dart'), contains("defaultValue: '2253'"));
   });
 
