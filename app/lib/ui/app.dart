@@ -23,7 +23,19 @@ import 'welcome_page.dart';
 import 'widgets.dart';
 import '../l10n/engine_message_localizer.dart';
 
+// Build 2256 (owner: UI slow, buttons barely turn on):
+// ThemeData identity is cached per (brightness, language).
+// Before, every AppSettings notify (every engine switch,
+// every app toggle) rebuilt MaterialApp with a NEW theme
+// identity, rebuilding every Theme.of dependent in the
+// tree in the tap frame.
+final _themeCache = <String, ThemeData>{};
 ThemeData _theme(Brightness brightness, Locale locale) {
+  final key = '${brightness.name}:${locale.languageCode}';
+  return _themeCache.putIfAbsent(key, () => _buildTheme(brightness, locale));
+}
+
+ThemeData _buildTheme(Brightness brightness, Locale locale) {
   final scheme = ColorScheme.fromSeed(
     seedColor: const Color(0xFFFF7A29),
     brightness: brightness,

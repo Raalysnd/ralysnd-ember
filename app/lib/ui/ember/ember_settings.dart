@@ -1849,7 +1849,10 @@ class _MozillaSectionState extends State<_MozillaSection> {
     return created;
   }
 
-  Future<void> _edit(void Function(Map<String, Object?>) edit) async {
+  Future<void> _edit(
+    void Function(Map<String, Object?>) edit, {
+    void Function()? optimistic,
+  }) async {
     // Build 2216 (rescan 2215 Medium B): IgnorePointer
     // stops fingers, not TalkBack — a semantics tap on a
     // dimmed control reached _edit while another edit was
@@ -1858,7 +1861,12 @@ class _MozillaSectionState extends State<_MozillaSection> {
     // door every edit takes; the segmented controls also
     // exclude their semantics while disabled (below).
     if (_busy) return;
-    setState(() => _busy = true);
+    // Build 2256: local value flips in the tap frame; the
+    // core round-trip reconciles in background (_load).
+    setState(() {
+      _busy = true;
+      optimistic?.call();
+    });
     try {
       await widget.core.editSettings(edit);
     } catch (e) {
@@ -2006,9 +2014,12 @@ class _MozillaSectionState extends State<_MozillaSection> {
             value: _routing ?? false,
             onChanged: _busy || _routing == null
                 ? null
-                : (v) => _edit((config) {
-                    _section(config, 'routing')['enabled'] = v;
-                  }),
+                : (v) => _edit(
+                    (config) {
+                      _section(config, 'routing')['enabled'] = v;
+                    },
+                    optimistic: () => _routing = v,
+                  ),
           ),
         ),
         // Build 2116 (audit AB-06): the routing-lists
@@ -2023,15 +2034,18 @@ class _MozillaSectionState extends State<_MozillaSection> {
             value: _doh ?? true,
             onChanged: _busy || _doh == null
                 ? null
-                : (v) => _edit((config) {
-                    _section(config, 'dns')['servers'] = v
+                : (v) => _edit(
+                    (config) {
+                      _section(config, 'dns')['servers'] = v
                         ? [
                             'https://1.1.1.1/dns-query',
                             'https://8.8.8.8/dns-query',
                             'https://9.9.9.9/dns-query',
                           ]
                         : ['1.1.1.1', '8.8.8.8'];
-                  }),
+                    },
+                    optimistic: () => _doh = v,
+                  ),
           ),
         ),
         if (_loadFailed)
@@ -2055,9 +2069,12 @@ class _MozillaSectionState extends State<_MozillaSection> {
             value: _apiRelayEnabled ?? false,
             onChanged: _busy || _apiRelayEnabled == null
                 ? null
-                : (v) => _edit((config) {
-                    _section(config, 'network')['api_relay_enabled'] = v;
-                  }),
+                : (v) => _edit(
+                    (config) {
+                      _section(config, 'network')['api_relay_enabled'] = v;
+                    },
+                    optimistic: () => _apiRelayEnabled = v,
+                  ),
           ),
         ),
         // Build 2181 (F2): the WARP backup — when Mozilla
@@ -2121,9 +2138,12 @@ class _MozillaSectionState extends State<_MozillaSection> {
                       ],
                       onChanged: (v) {
                         if (_busy || _transport == null) return;
-                        _edit((config) {
-                          _section(config, 'proxy')['transport'] = v;
-                        });
+                        _edit(
+                          (config) {
+                            _section(config, 'proxy')['transport'] = v;
+                          },
+                          optimistic: () => _transport = v,
+                        );
                       },
                     ),
                   ),
@@ -2208,9 +2228,12 @@ class _MozillaSectionState extends State<_MozillaSection> {
                       ],
                       onChanged: (v) {
                         if (_busy || _ipVersion == null) return;
-                        _edit((config) {
-                          _section(config, 'dns')['ip_version'] = v;
-                        });
+                        _edit(
+                          (config) {
+                            _section(config, 'dns')['ip_version'] = v;
+                          },
+                          optimistic: () => _ipVersion = v,
+                        );
                       },
                     ),
                   ),
@@ -2231,9 +2254,12 @@ class _MozillaSectionState extends State<_MozillaSection> {
             value: _fastFailover ?? false,
             onChanged: _busy || _fastFailover == null
                 ? null
-                : (v) => _edit((config) {
-                    _section(config, 'proxy')['fast_failover'] = v;
-                  }),
+                : (v) => _edit(
+                    (config) {
+                      _section(config, 'proxy')['fast_failover'] = v;
+                    },
+                    optimistic: () => _fastFailover = v,
+                  ),
           ),
         ),
         const Divider(color: MapUi.line, height: 1, thickness: 1),

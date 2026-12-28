@@ -43,8 +43,8 @@ List<Map<String, dynamic>> _outbounds(Map<String, dynamic> c) =>
         .toList();
 
 void main() {
-  test('version pin 2255', () {
-    expect(_src('pubspec.yaml'), contains('+2255'));
+  test('version pin 2256', () {
+    expect(_src('pubspec.yaml'), contains('+2256'));
   });
 
   test('SS chain config: SS exit dials through Aether 20870, '
@@ -148,7 +148,7 @@ void main() {
     expect(
       c,
       contains(
-        'aetherWarpChained = warpChained && p.protocol == Protocol.shadowsocks;',
+        'aetherWarpChained = ssWarpChain;',
       ),
     );
     expect(c, contains('startAetherWarpProxy'));

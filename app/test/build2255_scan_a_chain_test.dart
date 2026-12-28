@@ -1,4 +1,4 @@
-/// Scan A regression locks (queue-2255, version still
+/// Scan A regression locks (queue-2256, version still
 /// 2254): H1 seamless switch judged on session chain, H2
 /// PROTECTED from SS exit proof only, M1 proven WARP entry
 /// exempt from stopOtherEngine during chain conversion,

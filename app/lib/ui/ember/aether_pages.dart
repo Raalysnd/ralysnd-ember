@@ -840,7 +840,19 @@ class _WarpCountryCardState extends State<_WarpCountryCard> {
   /// applyCountryToWarp path as the picker page.
   Future<void> _toggleCountry(bool on) async {
     if (_toggling || _selection == null) return;
-    setState(() => _toggling = true);
+    final previous = _selection;
+    // Build 2256: flip in the tap frame — the switch value
+    // derives from _selection, which used to change only
+    // after save+apply (network), so the toggle sat still,
+    // then snapped back at the 3 s optimistic revert.
+    setState(() {
+      _toggling = true;
+      _selection = on
+          ? (widget.xray.settings.warpCountrySavedSelection.isEmpty
+                ? kWarpCountryFastest
+                : widget.xray.settings.warpCountrySavedSelection)
+          : kWarpCountryDirect;
+    });
     final masque = widget.masque ?? AetherController('masque');
     try {
       if (widget.masque == null) {
@@ -866,6 +878,7 @@ class _WarpCountryCardState extends State<_WarpCountryCard> {
       if (mounted) setState(() => _selection = target);
     } catch (e) {
       if (mounted) {
+        setState(() => _selection = previous);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.toString())),
         );

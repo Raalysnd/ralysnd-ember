@@ -19,8 +19,8 @@ import 'package:firefox_vpn/xray/xray_models.dart';
 String _src(String p) => File(p).readAsStringSync();
 
 void main() {
-  test('version pin 2255', () {
-    expect(_src('pubspec.yaml'), contains('+2255'));
+  test('version pin 2256', () {
+    expect(_src('pubspec.yaml'), contains('+2256'));
   });
 
   test('generated config: SS exit, WARP first hop, no overlay', () {

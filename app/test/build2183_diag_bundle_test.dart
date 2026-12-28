@@ -345,7 +345,7 @@ void main() {
       expect(src.contains("'xray.log.old'"), isTrue);
       expect(src.contains('xray.log.old'), isTrue);
       expect(src.contains('lines.length > 800'), isTrue);
-      // 2255: the 128 KB tail bound moved into log_tail's
+      // 2256: the 128 KB tail bound moved into log_tail's
       // readLogTail default (bounded seek read, same size).
       expect(src.contains('readLogTail(file)'), isTrue);
       expect(

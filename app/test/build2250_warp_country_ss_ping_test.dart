@@ -25,7 +25,7 @@ Profile _ss(String name, {int delayMs = -1, bool failed = false}) => Profile(
 
 void main() {
   test('version pin 2250', () {
-    expect(_src('pubspec.yaml'), contains('+2255'));
+    expect(_src('pubspec.yaml'), contains('+2256'));
   });
 
   test('SS sort: alive first by ping, untested, failed last', () {

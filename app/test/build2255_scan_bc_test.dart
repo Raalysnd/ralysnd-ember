@@ -1,4 +1,4 @@
-/// Scan B+C regression locks (queue-2255, version still
+/// Scan B+C regression locks (queue-2256, version still
 /// 2254): B M1 stale Settings controls (MTU chips, daily
 /// report) repaint in every mode; B M2 store scrub+encode
 /// in a worker isolate; B M3 eager pickers become

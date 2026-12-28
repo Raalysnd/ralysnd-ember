@@ -376,9 +376,15 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
     return s != null && s.protocol == Protocol.shadowsocks ? s : null;
   }
 
+  bool? _onOptimistic;
   Future<void> _setOn(bool on) async {
-    await xray.setUnderlay(on ? 'warp' : 'none');
-    if (mounted) setState(() {});
+    // Build 2256: flip in the tap frame; save after.
+    setState(() => _onOptimistic = on);
+    try {
+      await xray.setUnderlay(on ? 'warp' : 'none');
+    } finally {
+      if (mounted) setState(() => _onOptimistic = null);
+    }
   }
 
   Future<void> _pickSs() async {
@@ -395,6 +401,7 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
     xray.settings.routingPreset = on
         ? RoutingPreset.bypassIran
         : RoutingPreset.global;
+    if (mounted) setState(() {});
     xray.notifySettingsChanged();
     await xray.save();
     if (mounted) setState(() {});
@@ -413,7 +420,7 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
               'While this is on, the WARP connect runs this '
               'chain and proves the SS exit — a WARP-country '
               'exit disconnects with an error.',
-          trailing: EmberToggle(value: _on, onChanged: _setOn),
+          trailing: EmberToggle(value: _onOptimistic ?? _on, onChanged: _setOn),
         ),
         MapSettingRow(
           label: 'Shadowsocks profile',
@@ -479,8 +486,13 @@ class _WarpSsChainPanelState extends State<WarpSsChainPanel> {
                     await xray.connectSsInWarp();
                   } catch (e) {
                     if (mounted) {
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text('$e')));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              e is StateError ? e.message : '$e',
+                            ),
+                          ),
+                        );
                     }
                   }
                   if (mounted) setState(() {});

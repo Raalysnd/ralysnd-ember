@@ -1300,9 +1300,21 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // after the TUN is confirmed down) — stopping Aether
     // directly would drop the shared TUN under a live
     // Xray core.
-    if (_xray.ssInWarpSession || _xray.sessionAetherWarp) {
+    if ((_xray.ssInWarpSession || _xray.sessionAetherWarp) &&
+        !_xray.ssInWarpConnecting) {
       return _xray.disconnect();
     }
+    // Build 2256 (owner 2255 verdict, root cause): while a
+    // NEW SS-in-WARP connect is in flight, stopOtherEngine
+    // must NOT disconnect Xray here — disconnect() bumps
+    // _tunnelGen after _connectSelected captured it, so the
+    // attempt cancelled itself silently, connect() returned
+    // success with nothing running, and the proof gate
+    // reported 'did not land over the WARP underlay'. The
+    // connect's own sessionUp stop (_stopTunnel, no gen
+    // bump) ends the previous chain session and both legs;
+    // a stale sessionAetherWarp flag with nothing running
+    // is overwritten at adoption. MASQUE still stops below.
     // Scan A (M1): a chain connect in flight converts a
     // proven plain-WARP session into the SS entry
     // (startChainProxyOnly drops only its TUN). Killing

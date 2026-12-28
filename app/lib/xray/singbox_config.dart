@@ -55,6 +55,12 @@ const singBoxListenPort = 20862;
 /// a fronted Shadowsocks outbound detours through it.
 const shadowTlsOutboundTag = 'shadowtls-out';
 
+/// Build 2256: SS-in-WARP entry detour tag (sing-box
+/// detour = the proven chain shape; Xray's SS outbound
+/// ignores dialerProxy — proven on the real core with a
+/// dead entry port still carrying traffic direct).
+const warpEntryOutboundTag = 'warp-entry';
+
 /// The uTLS fingerprints sing-box 1.14.4 accepts (build
 /// 2089 — each one passed `sing-box check` against the
 /// vendored 1.14.4 binary; an unlisted value is rejected
@@ -357,6 +363,9 @@ Map<String, dynamic> buildSingBoxConfig(
   // route-options rule ahead of the D8 catch-all.
   // Default empty = no spoof rules, byte-identical.
   List<SniSpoofRule> sniSpoofRules = const [],
+  // Build 2256: SS-in-WARP — detour the SS outbound
+  // through the Aether WARP SOCKS on this port.
+  int warpDetourPort = 0,
 }) {
   final outbound = switch (p.protocol) {
     Protocol.tuic => <String, dynamic>{
@@ -523,7 +532,10 @@ Map<String, dynamic> buildSingBoxConfig(
       // The detour exists only with its target: a profile
       // without a shadow-tls plugin emits a plain SS
       // outbound (never a detour to a missing tag).
-      if (p.shadowTlsPlugin != null) 'detour': shadowTlsOutboundTag,
+      if (p.shadowTlsPlugin != null)
+        'detour': shadowTlsOutboundTag
+      else if (warpDetourPort > 0)
+        'detour': warpEntryOutboundTag,
     },
     _ => null,
   };
@@ -547,6 +559,15 @@ Map<String, dynamic> buildSingBoxConfig(
           'version': st.version,
           if (st.password.isNotEmpty) 'password': st.password,
           'tls': {'enabled': true, 'server_name': st.host},
+          if (warpDetourPort > 0) 'detour': warpEntryOutboundTag,
+        };
+  final warpEntryOutbound = warpDetourPort <= 0
+      ? null
+      : <String, dynamic>{
+          'type': 'socks',
+          'tag': warpEntryOutboundTag,
+          'server': '127.0.0.1',
+          'server_port': warpDetourPort,
         };
   final endpoint = switch (p.protocol) {
     Protocol.tailscale => <String, dynamic>{
@@ -587,7 +608,8 @@ Map<String, dynamic> buildSingBoxConfig(
           ],
       },
     ],
-    if (outbound != null) 'outbounds': [outbound, ?shadowTlsOutbound],
+    if (outbound != null)
+      'outbounds': [outbound, ?shadowTlsOutbound, ?warpEntryOutbound],
     if (endpoint != null) 'endpoints': [endpoint],
     'route': {
       // Build 2127 (H3) + build 2126 (D8): the route
