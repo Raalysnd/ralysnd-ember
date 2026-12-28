@@ -574,8 +574,10 @@ $stubSuites = @(
     'repair2098-stub-test.cjs',
     # BUILD 2099: hang / UI smoothness / install speed locks.
     'repair2099-stub-test.cjs',
-    # BUILD 2101: both-apps check fix locks (CSP, quit hide).
-    'repair2100-stub-test.cjs'
+    # BUILD 2100: both-apps check fix locks (CSP, quit hide).
+    'repair2100-stub-test.cjs',
+    # BUILD 2101: Poster theme locks.
+    'build2101-poster-stub-test.cjs'
 )
 $stubSuitesRun = 0
 foreach ($suite in $stubSuites) {

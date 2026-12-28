@@ -109,15 +109,15 @@ const tpl = read(electronDir, 'renderer', 'templates.json');
 
 /* Stamps + registration parity */
 {
-  ok(appSrc.includes('v2100') && appSrc.includes('BUILD 2086'), 'stamps: app.js 2094');
-  ok(tpl.includes('v2100') && !tpl.includes('v2093'), 'stamps: templates 2099, no 2093');
+  ok(appSrc.includes('v2101') && appSrc.includes('BUILD 2086'), 'stamps: app.js 2094');
+  ok(tpl.includes('v2101') && !tpl.includes('v2093'), 'stamps: templates 2099, no 2093');
   const ps1 = read(rootDir, 'scripts', 'build-windows.ps1');
-  ok(ps1.includes('$BuildNumber = 2100'), 'stamps: ps1 default 2099');
+  ok(ps1.includes('$BuildNumber = 2101'), 'stamps: ps1 default 2099');
   ok(ps1.includes("'build2086-stub-test.cjs'"), 'registration: ps1 lists build2086 suite');
   const runner = read(electronDir, 'tools', 'run-stub-suites.cjs');
   ok(runner.includes("'build2086-stub-test.cjs'"), 'registration: runner lists build2086 suite');
   const wf = read(rootDir, '.github', 'workflows', 'windows.yml');
-  ok((wf.match(/-BuildNumber 2100/g) || []).length === 3, 'stamps: workflow 2099 x3');
+  ok((wf.match(/-BuildNumber 2101/g) || []).length === 3, 'stamps: workflow 2099 x3');
 }
 console.log(count + ' checks, ' + fails + ' fails');
 process.exit(fails ? 1 : 0);
