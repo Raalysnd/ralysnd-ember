@@ -4629,7 +4629,7 @@ function paintPoster2102(eng) {
     : 'Pick an engine and connect';
   const pingHtml = ms != null && ms > 0 ? pingChipHtml(ms) : '<span class="pingplain ping-none">—</span>';
   const bigPing = document.getElementById('poster-home-ping');
-  if (bigPing) bigPing.innerHTML = pingHtml + ' <small>ms ping</small>';
+  if (bigPing) bigPing.innerHTML = pingHtml + ' <small>ping</small>';
   const bottomPing = document.getElementById('poster-home-bottom-ping');
   if (bottomPing) bottomPing.innerHTML = pingHtml;
   const name = document.getElementById('poster-home-name');
