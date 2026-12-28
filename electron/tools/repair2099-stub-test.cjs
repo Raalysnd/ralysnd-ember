@@ -37,8 +37,8 @@ ok(css.includes('content-visibility:auto'),
   'ui: off-screen list rows skip layout/paint');
 
 /* Install speed. */
-ok(iss.includes('Compression=lzma2/normal') && !iss.includes('Compression=lzma2/ultra64'),
-  'install: lzma2/normal, ultra64 gone');
+ok(iss.includes('Compression=lzma2/fast') && iss.includes('SolidCompression=no') && !iss.includes('Compression=lzma2/ultra64'),
+  'install: lzma2/fast + non-solid (2101 install speed), ultra64 gone');
 ok(wiz.includes('payloadReady') && wiz.includes('go func()') &&
    wiz.includes('extraction runs in the'),
   'install: payload extraction in background, window first');

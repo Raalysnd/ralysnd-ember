@@ -91,9 +91,9 @@ UninstallDisplayName={#AppName}
 Compression=lzma2/fast
 ; BUILD 2099 (install speed): ultra64's 64 MB dictionary made
 ; decompression single-threaded-slow and memory-heavy on the
-; owner's PC (install "takes very long"); normal decompresses
-; several times faster for a modest size increase. Solid stays:
-; it costs nothing at decompress time beyond the stream itself.
+; owner's PC (install "takes very long"). BUILD 2101: fast +
+; non-solid decompresses faster still for a larger download;
+; owner prioritised install speed over download size.
 SolidCompression=no
 WizardStyle=modern dark hidebevels includetitlebar
 ; Fallback wizard art (Phase 5): the unique wizard front-end runs the
