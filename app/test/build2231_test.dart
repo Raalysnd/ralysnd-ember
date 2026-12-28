@@ -111,8 +111,8 @@ void main() {
     });
 
     test('version pin 2232', () {
-      expect(_src('pubspec.yaml'), contains('+2254'));
-      expect(_src('lib/app_info.dart'), contains("defaultValue: '2254'"));
+      expect(_src('pubspec.yaml'), contains('+2255'));
+      expect(_src('lib/app_info.dart'), contains("defaultValue: '2255'"));
     });
   });
 }

@@ -43,8 +43,8 @@ List<Map<String, dynamic>> _outbounds(Map<String, dynamic> c) =>
         .toList();
 
 void main() {
-  test('version pin 2254', () {
-    expect(_src('pubspec.yaml'), contains('+2254'));
+  test('version pin 2255', () {
+    expect(_src('pubspec.yaml'), contains('+2255'));
   });
 
   test('SS chain config: SS exit dials through Aether 20870, '
