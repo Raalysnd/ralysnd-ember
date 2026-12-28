@@ -238,7 +238,7 @@ try {
         $env:PATH = "$provisionedMingwBin;$nasmBin;$env:PATH"
         Write-Host "Provisioned toolchain: mingw at $provisionedMingwBin, NASM at $nasmBin"
     } catch {
-        Write-Warning "Toolchain provisioning failed ($($_.Exception.Message)) — the ciadpi build will warn and skip."
+        throw "Toolchain provisioning failed ($($_.Exception.Message)) — ciadpi is required (BUILD 2102 fail-closed: no silent incomplete package)"
     }
 
     # sing-box.exe (+ libcronet.dll, which its naive/ccm
@@ -350,12 +350,18 @@ try {
     # build machine's System32 copy IS the redistributable file.
     # Fail the fetch if it is absent — never ship a sidecar
     # that cannot start on a clean machine.
-    $vcrt = Join-Path $env:SystemRoot 'System32\vcruntime140.dll'
-    if (-not (Test-Path $vcrt)) { throw 'wstunnel runtime DLL vcruntime140.dll not found in System32 — wstunnel.exe would die with STATUS_DLL_NOT_FOUND on a clean machine (BUILD 2052 W1)' }
-    Copy-Item $vcrt $wstunnelDest -Force
-    Write-Host 'wstunnel runtime bundled: vcruntime140.dll'
-    $vcrt1 = Join-Path $env:SystemRoot 'System32\vcruntime140_1.dll'
-    if (Test-Path $vcrt1) { Copy-Item $vcrt1 $wstunnelDest -Force; Write-Host 'wstunnel runtime bundled: vcruntime140_1.dll' }
+    # BUILD 2102: vcruntime is PINNED by version floor + recorded
+    # SHA-256, both DLLs required — never an unpinned build-machine
+    # copy shipped silently.
+    foreach ($vcName in 'vcruntime140.dll', 'vcruntime140_1.dll') {
+        $vcPath = Join-Path $env:SystemRoot "System32\$vcName"
+        if (-not (Test-Path $vcPath)) { throw "wstunnel runtime DLL $vcName not found in System32 — wstunnel.exe would die with STATUS_DLL_NOT_FOUND on a clean machine (BUILD 2052 W1)" }
+        $vcVer = (Get-Item $vcPath).VersionInfo.FileVersion
+        if (-not $vcVer -or [version]$vcVer -lt [version]'14.30') { throw "vcruntime $vcName version $vcVer is below the 14.30 pin — refusing to bundle an unpinned runtime (BUILD 2102)" }
+        $vcHash = (Get-FileHash $vcPath -Algorithm SHA256).Hash.ToLower()
+        Copy-Item $vcPath $wstunnelDest -Force
+        Write-Host "wstunnel runtime bundled: $vcName version $vcVer sha256 $vcHash"
+    }
 
     # dnstt-client.exe: built from the pinned source with
     # the ambient Go (pure Go client, CGO off).
@@ -476,7 +482,7 @@ try {
             $mingwGcc = Join-Path $provisionedMingwBin 'x86_64-w64-mingw32-gcc.exe'
             & $mingwMake windows "CC=$mingwGcc"
             if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $byedpiSrc 'ciadpi.exe'))) {
-                Write-Warning 'ciadpi build failed on this machine — the DPI Lab zap candidates will report unavailable in this package.'
+                throw 'ciadpi build failed — refusing an incomplete package (BUILD 2102 fail-closed)'
             } else {
                 Copy-Item (Join-Path $byedpiSrc 'ciadpi.exe') $zapretDest -Force
             }
@@ -484,7 +490,7 @@ try {
             Pop-Location
         }
     } else {
-        Write-Warning 'No provisioned mingw: ciadpi.exe not built — the DPI Lab zap candidates will report unavailable.'
+        throw 'No provisioned mingw: ciadpi.exe not built — refusing an incomplete package (BUILD 2102 fail-closed)'
     }
 
 } finally {

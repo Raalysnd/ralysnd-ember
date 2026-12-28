@@ -100,7 +100,7 @@ const makeDonor = (src, opts) => {
     { engine: 'v2ray', protocol: 'vless', name: 'p', id: 'p1' };
   const selectedProfile = () => profile;
   const selectedProfileFor = () => null;
-  const settings = { lanSharing: !!o.lanSharing, byedpiHop: !!o.byedpiHop };
+  const settings = { lanSharing: !!o.lanSharing, byedpiHop: !!o.byedpiHop, lanAuthUser: 'lan' };
   const settingGet = (k) => settings[k];
   const EP = { isCustomProfile: () => false, buildSingboxConfig: () => ({}),
     buildXrayConfig: () => ({}),

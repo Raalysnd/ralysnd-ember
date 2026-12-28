@@ -48,7 +48,7 @@
 # the pipeline so a CI runner death preserves the completed steps'
 # logs + timings and pinpoints the death section. Full runs every
 # section in the original order (the local full-run behaviour).
-param([string]$AppVersion, [int]$BuildNumber = 2101, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
+param([string]$AppVersion, [int]$BuildNumber = 2102, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
     [ValidateSet('Full', 'Locks', 'Build', 'ContractSuite', 'TierB', 'Package', 'Smoke')][string]$Stage = 'Full')
 $ErrorActionPreference = 'Stop'
 
@@ -577,7 +577,9 @@ $stubSuites = @(
     # BUILD 2100: both-apps check fix locks (CSP, quit hide).
     'repair2100-stub-test.cjs',
     # BUILD 2101: Poster theme locks.
-    'build2101-poster-stub-test.cjs'
+    'build2101-poster-stub-test.cjs',
+    # BUILD 2102: Poster DOM + scan fix locks.
+    'repair2102-stub-test.cjs'
 )
 $stubSuitesRun = 0
 foreach ($suite in $stubSuites) {
@@ -783,7 +785,7 @@ foreach ($sc in @(
     @('xray', 'xray.exe', 'the V2Ray engine will have no core', 'required'),
     @('singbox', 'sing-box.exe', 'the TUIC/Snell/NaiveProxy/ShadowTLS profiles will have no core', 'required'),
     @('sudokubox', 'sudokubox.exe', 'Sudoku profiles will have no core', 'optional'),
-    @('zapret', 'ciadpi.exe', 'the DPI Lab zap candidates and the ByeDPI hop will be unavailable', 'optional'),
+    @('zapret', 'ciadpi.exe', 'the DPI Lab zap candidates and the ByeDPI hop will be unavailable', 'required'), # BUILD 2102 fail-closed
     @('mieru', 'mieru.exe', 'Mieru profiles will have no core', 'optional'),
     @('dnscrypt', 'dnscrypt-proxy.exe', 'DNSCrypt DNS will be unavailable', 'optional'),
     @('dnstt', 'dnstt-client.exe', 'DNSTT legs will be unavailable', 'optional'),
@@ -948,7 +950,7 @@ Write-Warning 'REPAIR 2091: portable zip is a user-writable install shape (B5) â
 try {
     Compress-Archive -Path $app, $portableWarning -DestinationPath $zip -CompressionLevel Optimal -Force
 
-    & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$app" "/DOutputDir=$root\dist" "/DOutputName=$setupName" "$root\app\windows\installer\firefox-vpn.iss"
+    & $iscc /Q "/DAppVersion=$version" "/DBuildNumber=$BuildNumber" "/DSourceDir=$app" "/DOutputDir=$root\dist" "/DOutputName=$setupName" "$root\app\windows\installer\firefox-vpn.iss"
     if ($LASTEXITCODE -ne 0) { throw 'the installer did not build' }
     # BUILD 2060: the Inno setup exe is renamed -inner the moment
     # it is built. The name Ralysnd-Ember-<version>-Windows-Setup-x64.exe

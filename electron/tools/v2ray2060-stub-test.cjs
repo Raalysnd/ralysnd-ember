@@ -160,7 +160,7 @@ check('T4 QUIC transport emits quicSettings', cfgQuic.outbounds[0].streamSetting
 const cfgReality = P.buildXrayConfig(pv, {});
 check('T4 Reality settings', cfgReality.outbounds[0].streamSettings.security === 'reality' && cfgReality.outbounds[0].streamSettings.realitySettings.publicKey === 'PUBLICKEY');
 check('T4 bad logLevel falls back to warning', P.buildXrayConfig(pv, { logLevel: 'verbose' }).log.loglevel === 'warning');
-check('T4 logLevel debug honoured', P.buildXrayConfig(pv, { logLevel: 'debug' }).log.loglevel === 'debug');
+check('T4 logLevel debug capped to warning (2102 privacy)', P.buildXrayConfig(pv, { logLevel: 'debug' }).log.loglevel === 'warning');
 check('T4 fakeDNS shape', P.buildXrayConfig(pv, { fakeDns: true }).fakedns[0].ipPool === '198.18.0.0/15' && P.buildXrayConfig(pv, { fakeDns: true }).dns.servers[0] === 'fakedns');
 check('T4 routing bypass-iran', P.buildXrayConfig(pv, { routingPreset: 'bypass-iran' }).routing.rules.some(r => r.ip && r.ip.includes('geoip:ir')));
 check('T4 routing direct-all (non-metrics rules; dns-module → direct, port-53 → dns-out hijack excepted) [re-pinned BUILD 2086 PattNG DNS default]', (() => { const rs = P.buildXrayConfig(pv, { routingPreset: 'direct-all' }).routing.rules; return rs.some(r => r.port === '53' && r.outboundTag === 'dns-out') && rs.filter(r => r.outboundTag !== 'metrics' && r.outboundTag !== 'dns-out').every(r => r.outboundTag === 'direct'); })());
@@ -458,8 +458,8 @@ function makeStub(speedTestImpl) {
   check('T13 zero ping-all/test-all in shared UI surfaces', !/ping all|test all/i.test(sharedSrc));
   check('T13 forbidden name absent from owned files', !/Rayan Vakili/.test(srcAll));
   const indexHtml = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
-  check('T13 v2ray-subs.js loaded by index.html', indexHtml.includes('<script src="v2ray-subs.js"></script>'));
-  check('T13 profiles.js loaded before v2ray-subs.js', indexHtml.indexOf('<script src="profiles.js"') < indexHtml.indexOf('<script src="v2ray-subs.js"') && indexHtml.indexOf('<script src="v2ray-subs.js"') < indexHtml.indexOf('<script src="app.js"'));
+  check('T13 v2ray-subs.js loaded by index.html', indexHtml.includes('<script defer src="v2ray-subs.js"></script>'));
+  check('T13 profiles.js loaded before v2ray-subs.js', indexHtml.indexOf('src="profiles.js"') < indexHtml.indexOf('src="v2ray-subs.js"') && indexHtml.indexOf('src="v2ray-subs.js"') < indexHtml.indexOf('src="app.js"'));
 
   /* ---------- T14: selection survives subscription re-parse ---------- */
   /* BUILD 2060 (coordinator fix): parseLink assigns a fresh random id

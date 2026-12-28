@@ -43,6 +43,9 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#ifndef BuildNumber
+  #define BuildNumber "0"
+#endif
 #ifndef SourceDir
   #error SourceDir must name the built app's folder
 #endif
@@ -58,8 +61,8 @@
 ; own update finds this Setup's entry by it (core\internal\update).
 AppId={{6F3A2C1E-9B4D-4E7A-8C21-5D0F7B9E4A63}
 AppName={#AppName}
-AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVersion={#AppVersion} (build {#BuildNumber})
+AppVerName={#AppName} {#AppVersion} (build {#BuildNumber})
 AppPublisher=Ralysnd
 AppPublisherURL=https://github.com/Raalysnd/ralysnd-ember
 AppSupportURL=https://github.com/Raalysnd/ralysnd-ember/issues
@@ -87,7 +90,9 @@ OutputBaseFilename={#OutputName}
 ; more, and it is left untouched).
 SetupIconFile=app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
-UninstallDisplayName={#AppName}
+UninstallDisplayName={#AppName} (build {#BuildNumber})
+; BUILD 2102: require room for download + unpack + install.
+ExtraDiskSpaceRequired=629145600
 Compression=lzma2/fast
 ; BUILD 2099 (install speed): ultra64's 64 MB dictionary made
 ; decompression single-threaded-slow and memory-heavy on the

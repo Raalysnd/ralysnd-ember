@@ -319,9 +319,9 @@ async function portChecks() {
     'J4 cardByHead finds panel-shaped Lantern cards (decoration root)');
   const pingChipHtml = new Function(
     extractFn(appSrc, 'function pingChipHtml') + '\n;return pingChipHtml;')();
-  ok(pingChipHtml(50).includes('pingchip g') && pingChipHtml(120).includes('pingchip g') &&
-    pingChipHtml(121).includes('pingchip y') && pingChipHtml(399).includes('pingchip y') &&
-    pingChipHtml(400).includes('pingchip r') && pingChipHtml(null).includes('pingchip n'),
+  ok(pingChipHtml(50).includes('pingplain ping-good') && pingChipHtml(120).includes('pingplain ping-good') &&
+    pingChipHtml(121).includes('pingplain ping-mid') && pingChipHtml(399).includes('pingplain ping-mid') &&
+    pingChipHtml(400).includes('pingplain ping-bad') && pingChipHtml(null).includes('pingplain ping-none'),
     'J5 ping thresholds <=120 green, 121-399 amber, >=400 red, null grey');
 }
 

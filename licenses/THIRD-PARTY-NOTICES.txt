@@ -19,9 +19,11 @@ Engines / sidecars
   https://github.com/hiddify/hiddify-sing-box
 - Lantern Radiance (lanternd) v10.0.5-beta.1 — Apache
   License 2.0 — https://github.com/getlantern/radiance
-- Mozilla VPN core (armanlife firefox-vpn-client) — see
-  upstream licence — https://github.com/armanlife/firefox-vpn-client
-  Credited in the app's Mozilla page.
+- Mozilla VPN core (armanlife firefox-vpn-client) — Mozilla
+  Public License 2.0 (the upstream firefox-vpn-client licence;
+  armanlife's fork carries the same licence) —
+  https://github.com/armanlife/firefox-vpn-client
+  Credited in the app's Mozilla page and Account > Credits.
 - mieru v3.39.0 — GNU GPL v3 — https://github.com/enfein/mieru
 - dnscrypt-proxy 2.1.20 — ISC License —
   https://github.com/DNSCrypt/dnscrypt-proxy
@@ -30,8 +32,8 @@ Engines / sidecars
 - dnstt-client (Mygod/dnstt) — GNU GPL v3 —
   https://github.com/Mygod/dnstt
 - ByeDPI (ciadpi) — MIT License — https://github.com/hufrea/ByeDPI
-- olcrtc — see upstream licence —
-  https://github.com/openlibrecommunity/olcrtc
+- olcrtc — NOT shipped in this package (excluded since build
+  2045; no shell code drives it). No olcrtc binary is installed.
 - Wintun — WireGuard LLC prebuilt-binary licence —
   https://www.wintun.net
 - Geo data (geoip.dat / geosite.dat) — from the Xray-core

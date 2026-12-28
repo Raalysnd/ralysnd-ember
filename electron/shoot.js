@@ -28,7 +28,7 @@ app.whenReady().then(async () => {
   setWin(win);
   const errors = [];
   win.webContents.on('console-message', (_e, level, msg) => { if (level >= 3) errors.push(msg); });
-  await win.loadURL('http://127.0.0.1:' + port + '/#/home');
+  await win.loadURL('http://127.0.0.1:' + port + api.bootstrapPath() + '#/home'); // BUILD 2102: bootstrap secret exchange
   await sleep(1200);
   for (const s of SCREENS) {
     await win.webContents.executeJavaScript(`location.hash = '#/${s}'`);

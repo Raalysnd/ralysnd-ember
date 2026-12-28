@@ -229,18 +229,18 @@ function extractFn(src, marker) {
     extractFn(appSrc, 'function pingHealth') + '\n;return pingHealth;')();
   const pingChipHtml = new Function(
     extractFn(appSrc, 'function pingChipHtml') + '\n;return pingChipHtml;')();
-  const cases = [[119, 'h-ok', 'g'], [120, 'h-ok', 'g'], [121, 'h-slow', 'y'],
-    [399, 'h-slow', 'y'], [400, 'h-bad', 'r'], [401, 'h-bad', 'r'],
-    [500, 'h-bad', 'r']];
+  const cases = [[119, 'h-ok', 'ping-good'], [120, 'h-ok', 'ping-good'], [121, 'h-slow', 'ping-mid'],
+    [399, 'h-slow', 'ping-mid'], [400, 'h-bad', 'ping-bad'], [401, 'h-bad', 'ping-bad'],
+    [500, 'h-bad', 'ping-bad']];
   for (const [ms, cls, chip] of cases) {
-    ok(pingHealth(ms).cls === cls && pingChipHtml(ms).includes('pingchip ' + chip),
+    ok(pingHealth(ms).cls === cls && pingChipHtml(ms).includes('pingplain ' + chip),
       'T-4: ' + ms + ' ms -> ' + cls + ' (chip ' + chip + ')');
   }
   ok(pingHealth(null).cls === 'h-no' && pingHealth(NaN).cls === 'h-no' &&
     pingHealth(undefined).cls === 'h-no' && pingHealth('').cls === 'h-no' &&
-    pingChipHtml('').includes('pingchip n'),
+    pingChipHtml('').includes('pingplain ping-none'),
     'T-4: unmeasured is unknown, never green');
-  ok(pingHealth(120.4).cls === 'h-ok' && pingChipHtml(120.4).includes('pingchip g'),
+  ok(pingHealth(120.4).cls === 'h-ok' && pingChipHtml(120.4).includes('pingplain ping-good'),
     'T-4: rounding agrees with chip (120.4 green)');
   ok(/pingHealth\(pingMs\)/.test(appSrc) && /pingHealth\(r\.ms\)/.test(appSrc),
     'T-4: Home selected + fastest rows route through pingHealth');
@@ -253,17 +253,17 @@ function extractFn(src, marker) {
 
 /* ---- Stamps + suite parity ---- */
 {
-  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2101'),
+  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2102'),
     'stamps: rail/footer 2099 (2086 re-pin)');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('v2093') && tpl.includes('v2101') && tpl.includes('BUILD 2101'),
+  ok(!tpl.includes('v2093') && tpl.includes('v2102') && tpl.includes('BUILD 2102'),
     'stamps: templates v2072, no 2071 stamp remains (2072 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts',
     'build-windows.ps1'), 'utf8');
-  ok(ps1.includes('$BuildNumber = 2101'), 'stamps: ps1 default 2099 (2086 re-pin)');
+  ok(ps1.includes('$BuildNumber = 2102'), 'stamps: ps1 default 2099 (2086 re-pin)');
   const wf = fs.readFileSync(path.join(electronDir, '..', '.github',
     'workflows', 'windows.yml'), 'utf8');
-  ok((wf.match(/-BuildNumber 2101/g) || []).length === 3 &&
+  ok((wf.match(/-BuildNumber 2102/g) || []).length === 3 &&
     !wf.includes('-BuildNumber 2087'), 'stamps: workflow 2099 x3 (2086 re-pin)');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);

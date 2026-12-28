@@ -1493,18 +1493,21 @@ test('T8 mozilla dashboard — fake-core legs + M3 base pin', async (rec) => {
   const base = await api('GET', '/api/mozilla/current-base');
   eq(base.json.ok, true, 'current-base answers');
   eq(base.json.result.base, 'http://127.0.0.1:' + fakeCorePort, 'M3: current-base is the fake core base');
+  /* BUILD 2102: generic dashboard proxy is allowlisted to the one
+   * call the renderer makes (POST /api/locations/ping); every other
+   * core path is refused here and rides the typed routes. */
   const status = await api('POST', '/api/mozilla/dashboard', { method: 'GET', path: '/api/status' });
-  eq(status.json.ok, true, 'dashboard status answers');
-  eq(status.json.result.status, 200, 'dashboard status is 200: ' + JSON.stringify(status.json.result));
-  eq(status.json.result.json.status, 'ready', 'dashboard status body is the core answer');
+  eq(status.json.result.status, 0, 'dashboard GET /api/status refused by allowlist (2102)');
   const loc = await api('POST', '/api/mozilla/dashboard', { method: 'GET', path: '/api/location' });
-  eq(loc.json.result.json.country, 'de', 'dashboard location country de');
+  eq(loc.json.result.status, 0, 'dashboard GET /api/location refused by allowlist (2102)');
   const restart = await api('POST', '/api/mozilla/dashboard', { method: 'POST', path: '/api/proxy/restart', body: {} });
-  eq(restart.json.result.status, 200, 'dashboard proxy/restart with the exact {} body succeeds');
+  eq(restart.json.result.status, 0, 'dashboard POST /api/proxy/restart refused by allowlist (2102)');
   const delSignin = await api('POST', '/api/mozilla/dashboard', { method: 'DELETE', path: '/api/signin/123' });
-  eq(delSignin.json.result.status, 200, 'dashboard DELETE /api/signin/{id} passes (allowed)');
+  eq(delSignin.json.result.status, 0, 'dashboard DELETE signin refused by allowlist (2102)');
   const delLoc = await api('POST', '/api/mozilla/dashboard', { method: 'DELETE', path: '/api/accounts/abc' });
-  eq(delLoc.json.result.status, 403, 'dashboard DELETE /api/accounts/{id} is refused by the core (403)');
+  eq(delLoc.json.result.status, 0, 'dashboard DELETE accounts refused by allowlist (2102)');
+  const pingOk = await api('POST', '/api/mozilla/dashboard', { method: 'POST', path: '/api/locations/ping', body: { codes: ['DE'] } });
+  ok(pingOk.json.result.status !== 0, 'dashboard POST /api/locations/ping still proxied (allowlisted)');
   const pct = await api('POST', '/api/mozilla/dashboard', { method: 'GET', path: '/api/status%20x' });
   eq(pct.json.ok, true, 'dashboard % path answers (envelope ok)');
   ok(pct.json.result.status === 0 || pct.json.result.error, 'dashboard % path is a validation refusal, never proxied');
@@ -1512,14 +1515,12 @@ test('T8 mozilla dashboard — fake-core legs + M3 base pin', async (rec) => {
   ok(nonApi.json.result.status === 0 || nonApi.json.result.error, 'dashboard non-/api/ path is refused');
   const put = await api('POST', '/api/mozilla/dashboard', { method: 'PUT', path: '/api/status', body: {} });
   ok(put.json.result.status === 0 || put.json.result.error, 'dashboard PUT is refused (GET/POST/DELETE only)');
-  /* Bodiless non-GET is sent as {} (M2) — the fake core 415s a
-   * non-GET without a JSON body, so a 200 here proves the {} was sent. */
-  const barePost = await api('POST', '/api/mozilla/dashboard', { method: 'POST', path: '/api/location' });
-  eq(barePost.json.result.status, 200, 'dashboard bodiless POST is sent as {} (no 415)');
+  const barePost = await api('POST', '/api/mozilla/dashboard', { method: 'POST', path: '/api/locations/ping' });
+  ok(barePost.json.result.status !== 0, 'dashboard bodiless ping POST is sent as {} (no 415)');
   /* The Mozilla token never appears in any response or host log. */
   const logText = fs.readFileSync(HOST_LOG, 'utf8');
   ok(!logText.includes(FAKE_CORE_TOKEN), 'host log never contains the Mozilla local token');
-  for (const r of [status, loc, restart, delSignin]) {
+  for (const r of [status, loc, restart, delSignin, pingOk]) {
     ok(!JSON.stringify(r.json).includes(FAKE_CORE_TOKEN), 'dashboard response never contains the Mozilla token');
   }
   if (!IS_WIN) noteCi(rec, 'same legs against the REAL firefox-vpn-core.exe (spawn via the real proc.start mozilla path, then stop)');
@@ -1642,7 +1643,7 @@ test('T9 SSE — real apiDashboardStream + batch fallback + 409 leg', async (rec
   };
   try {
     let l2err = null;
-    try { await EC.controllers.mozilla.api('GET', '/api/status'); } catch (e) { l2err = e; }
+    try { await EC.controllers.mozilla.api('POST', '/api/locations/ping', { codes: ['DE'] }); } catch (e) { l2err = e; }
     ok(l2err, 'L2: api() with a dead host throws');
     match(/Ember host unreachable/, l2err && l2err.message ? l2err.message : '', 'L2: the error names the Ember host');
     ok(!/Mozilla core dashboard unreachable/.test(l2err ? l2err.message : ''), 'L2: the error does NOT mislabel the dead host as a dead Mozilla core');

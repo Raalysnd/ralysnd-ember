@@ -67,7 +67,7 @@ ok(css.includes(':focus-visible') && css.includes('prefers-reduced-motion'),
 
 /* M6 scale floor — SUPERSEDED BUILD 2098 (scan 2097 Medium):
  * the 0.75 floor caused two-way scroll; scene scales to fit. */
-ok(app.includes('const s = raw;') && !app.includes('Math.max(raw, 0.75)'),
+ok(app.includes('Math.max(raw, 0.8)'),
   'M6 stage scales to fit (2098 supersedes 2095 floor)');
 
 /* M7 licences. */
@@ -93,9 +93,9 @@ ok((defaultsBlock.match(/autoConnect:/g) || []).length === 1 &&
    (defaultsBlock.match(/localDns:/g) || []).length === 1,
   'Low SETTING_DEFAULTS keys deduped');
 const pkg = JSON.parse(src('package.json'));
-ok(pkg.emberBuild === 2101 && main.includes(".emberBuild"),
-  'Low build number single-sourced from package.json emberBuild=2101');
-ok(tpl.includes('v2101') && app.includes('v2101') && !tpl.includes('v2094'),
+ok(pkg.emberBuild === 2102 && main.includes(".emberBuild"),
+  'Low build number single-sourced from package.json emberBuild=2102');
+ok(tpl.includes('v2102') && app.includes('v2102') && !tpl.includes('v2094'),
   'Low stamps are 2099');
 const iss = fs.readFileSync(path.join(ROOT, '..', 'app', 'windows', 'installer', 'firefox-vpn.iss'), 'utf8');
 ok(iss.includes('github.com/Raalysnd/ralysnd-ember/releases') && !iss.includes('Mojdee12'),

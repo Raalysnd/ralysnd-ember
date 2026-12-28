@@ -12,6 +12,15 @@
 </head>
 <body>
 <div id="app"></div>
+<!-- BUILD 2102 boot: visible loading state from first paint, before
+     the 1.9MB renderer parses and thousands of configs decrypt.
+     Pure HTML/CSS (CSP-safe); app.js removes it on first render. -->
+<div id="boot-splash" role="status" aria-label="Loading Ralysnd Ember" style="position:fixed;inset:0;background:#050506;color:#F4F4F2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;z-index:400;font-family:'Segoe UI',sans-serif">
+<img src="assets/logo.png" alt="" style="width:120px;height:120px;object-fit:contain">
+<div style="font-size:26px;font-weight:800;letter-spacing:10px">EMBER</div>
+<div style="font-size:15px;color:#B9BDC7">Loading your configs&hellip;</div>
+<div style="width:220px;height:4px;background:rgba(255,255,255,.15);border-radius:2px;overflow:hidden"><div style="width:40%;height:100%;background:#FF7A29;border-radius:2px"></div></div>
+</div>
 <div class="svcbar" id="svcbar">
   <span id="svcword">Ember</span>
   <button class="svcdismiss" id="svcdismiss" title="Dismiss" aria-label="Dismiss">✕</button>
@@ -31,12 +40,12 @@
   <button class="winbtn" id="win-max" aria-label="Maximize or restore"><svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="1.5" width="8" height="8" rx="1"/></svg></button>
   <button class="winbtn close" id="win-close" aria-label="Close"><svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1.5 1.5l8 8M9.5 1.5l-8 8"/></svg></button>
 </div>
-<script src="mv-every.js"></script>
-<script src="mozilla-arman-controller.js"></script>
-<script src="controllers.js"></script>
-<script src="profiles.js"></script>
-<script src="v2ray-subs.js"></script>
-<script src="qr.js"></script>
-<script src="app.js"></script>
+<script defer src="mv-every.js"></script>
+<script defer src="mozilla-arman-controller.js"></script>
+<script defer src="controllers.js"></script>
+<script defer src="profiles.js"></script>
+<script defer src="v2ray-subs.js"></script>
+<script defer src="qr.js"></script>
+<script defer src="app.js"></script>
 </body>
 </html>

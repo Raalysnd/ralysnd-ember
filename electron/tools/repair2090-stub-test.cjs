@@ -87,14 +87,14 @@ check('perf: 1 s clock writes textContent only on change',
 
 /* Stamps 2094 everywhere pinned [re-pinned REPAIR 2094]. */
 check('stamps: app rail/footer/report 2099',
-  appSrc.includes('v2101') && appSrc.includes('BUILD 2101</div>') &&
+  appSrc.includes('v2102') && appSrc.includes('BUILD 2102</div>') &&
   appSrc.includes("lines.push('Build: 2099')"));
 const tpl = read('electron/renderer/templates.json');
 check('stamps: templates 2099, no 2093 stamp left',
-  tpl.includes('v2101') && tpl.includes('BUILD 2101') && !tpl.includes('2093'));
+  tpl.includes('v2102') && tpl.includes('BUILD 2102') && !tpl.includes('2093'));
 check('stamps: ps1 default + workflow x3 are 2099',
-  read('scripts/build-windows.ps1').includes('$BuildNumber = 2101') &&
-  (read('.github/workflows/windows.yml').match(/-BuildNumber 2101/g) || []).length === 3);
+  read('scripts/build-windows.ps1').includes('$BuildNumber = 2102') &&
+  (read('.github/workflows/windows.yml').match(/-BuildNumber 2102/g) || []).length === 3);
 check('stamps: host-log export + subscription UA 2099',
   (read('electron/host/host-log.js').match(/Build: 2099/g) || []).length >= 1 &&
   read('electron/host/v2ray-manager.js').includes('Ralysnd-Ember/2099'));
@@ -168,9 +168,9 @@ check('engine config: ACL awaited before write, no sync spawn in main.js',
 check('socks auth: proof clients offer RFC1929 with Mozilla login from config',
   /mozillaSocksAuthForPort/.test(mainSrc) &&
   (mainSrc.match(/Buffer\.from\(\[5, 2, 0, 2\]\)/g) || []).length === 2);
-check('owner-held: Account card still absent (comment pin only)',
-  (appSrc.match(/Data & privacy/g) || []).length === 1 &&
-  /NO Data & privacy \/ Licences \/ About card/.test(appSrc));
+check('owner-held: Account Poster rows present as real dialogs (decision named in report)',
+  appSrc.includes('poster-acctrow') && appSrc.includes('Licences') &&
+  appSrc.includes('No telemetry'));
 
 console.log(`\nrepair2090: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

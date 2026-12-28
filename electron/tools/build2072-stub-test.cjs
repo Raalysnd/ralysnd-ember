@@ -218,8 +218,8 @@ function extractFn(src, marker) {
   const pingChipHtml = new Function(
     extractFn(appSrc, 'function pingChipHtml') + '\n;return pingChipHtml;')();
   ok(pingHealth(0).cls === 'h-no' && pingHealth(-5).cls === 'h-no' &&
-     pingHealth([]).cls === 'h-no' && pingChipHtml(0).includes('pingchip n') &&
-     pingChipHtml(-5).includes('pingchip n') &&
+     pingHealth([]).cls === 'h-no' && pingChipHtml(0).includes('pingplain ping-none') &&
+     pingChipHtml(-5).includes('pingplain ping-none') &&
      pingHealth(80).cls === 'h-ok',
     'U-6: ping 0/negative/[] unknown, never green Fast');
   ok(/lanternLiveLatencyMs/.test(appSrc) &&
@@ -235,10 +235,10 @@ function extractFn(src, marker) {
      /Imported options/.test(appSrc) &&
      /TCP ping/.test(appSrc),
     'U-10: no duplicate Best, Imported ⋮, truthful ping note');
-  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2101'),
+  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2102'),
     'stamps: rail/footer 2099 (2088 re-pin)');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('v2093') && tpl.includes('v2101') && tpl.includes('BUILD 2101'),
+  ok(!tpl.includes('v2093') && tpl.includes('v2102') && tpl.includes('BUILD 2102'),
     'stamps: templates 2099 (2088 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]

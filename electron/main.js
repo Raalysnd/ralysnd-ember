@@ -1983,6 +1983,14 @@ function secretGet(key) {
 async function secretGetMany(keys) {
   if (!Array.isArray(keys)) throw new Error('secretGetMany needs {keys}');
   if (keys.length > 20000) throw new Error('secretGetMany: too many keys');
+  /* BUILD 2102 (security): bulk read is for profile credentials and
+   * subscription URLs only — never the whole vault (PIN hash, LAN /
+   * WebDAV passwords stay single-key, on demand). */
+  for (const key of keys) {
+    if (!/^(cred|suburl|suburlfb):/.test(String(key))) {
+      throw new Error('secretGetMany: key class not allowed in bulk read');
+    }
+  }
   const all = readSecrets();
   const values = {}, errors = {};
   let sinceYield = 0;
@@ -2226,6 +2234,7 @@ function fetchReleases2095(repo) {
     req.setTimeout(15000, () => { req.destroy(); resolve({ error: 'timed out' }); });
   });
 }
+let lastUpdateOffer2102 = null; // BUILD 2102: download must match a fresh check
 async function checkUpdates() {
   /* BUILD 2048 (scan F-17) + REPAIR 2092 (Low 10) discipline
    * kept: read the releases LIST (Windows ships non-latest),
@@ -2284,10 +2293,12 @@ async function checkUpdates() {
   if (digest === false) {
     return { available: false, reason: 'Update asset digest is malformed — refused.' };
   }
-  return { available: true, version: assetVer ? 'v' + assetVer : rel.tag_name,
+  const offer2102 = { available: true, version: assetVer ? 'v' + assetVer : rel.tag_name,
             build: assetBuild, digest,
             size: typeof asset.size === 'number' ? asset.size : null,
             url: dl, name: asset.name };
+  lastUpdateOffer2102 = { ...offer2102, at: Date.now() };
+  return offer2102;
 }
 /* BUILD 2095 (scan M-1): in-app download WITH hash
  * verification. The asset is fetched only from the allowlisted
@@ -2315,21 +2326,76 @@ function downloadUpdate(params) {
   if (!windowsAssetVersion(name)) {
     return Promise.reject(new Error('update asset name is not a Windows Setup installer — refused'));
   }
+  /* BUILD 2102: no downgrade, and the download must be the exact
+   * offer a fresh check just made (url+digest+name), never an
+   * arbitrary older installer named by the renderer. */
+  const dlBuild2102 = windowsAssetBuild(name);
+  if (dlBuild2102 === null || dlBuild2102 <= CURRENT_BUILD) {
+    return Promise.reject(new Error('update download refused: build ' + dlBuild2102 +
+      ' is not newer than the running build ' + CURRENT_BUILD + ' (no downgrade)'));
+  }
+  if (!lastUpdateOffer2102 || Date.now() - lastUpdateOffer2102.at > 30 * 60 * 1000 ||
+      lastUpdateOffer2102.url !== url || lastUpdateOffer2102.digest !== digest ||
+      lastUpdateOffer2102.name !== name) {
+    return Promise.reject(new Error('update download refused: it does not match a fresh update check — run Check for updates first'));
+  }
   const dir = path.join(app.getPath('userData'), 'updates');
   const dest = path.join(dir, name);
   const part = dest + '.part';
   const MAX = 600 * 1024 * 1024;
   return new Promise((resolve, reject) => {
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { reject(e); return; }
-    const hash = crypto.createHash('sha256');
+    /* BUILD 2102: disk space for download + install (3x installer),
+     * checked on the download volume AND the install volume. */
+    try {
+      const need2102 = (lastUpdateOffer2102.size || 300 * 1024 * 1024) * 3;
+      for (const vol2102 of [dir, app.getPath('exe')]) {
+        const st2102 = fs.statfsSync(vol2102);
+        if (st2102.bavail * st2102.bsize < need2102) {
+          reject(new Error('not enough free disk space for the update (needs about ' +
+            Math.round(need2102 / 1048576) + ' MB free for download + install)'));
+          return;
+        }
+      }
+    } catch (e) { if (/not enough free/.test(e.message)) { reject(e); return; } }
+    /* BUILD 2102: old installers do not accumulate — keep only the
+     * incoming one (and its .part for resume). */
+    try {
+      for (const f2102 of fs.readdirSync(dir)) {
+        if (/^Ralysnd-Ember-.*-Windows-Setup-x64\.exe$/.test(f2102) && f2102 !== name) {
+          try { fs.unlinkSync(path.join(dir, f2102)); } catch {}
+        }
+      }
+    } catch {}
+    let hash = crypto.createHash('sha256');
     let bytes = 0;
+    /* BUILD 2102 resume: a kept .part is hashed first, then a Range
+     * request continues it; a server that ignores Range (200)
+     * restarts cleanly. Cancel keeps the .part for resume. */
+    let resumeFrom2102 = 0;
+    try {
+      const partSize2102 = fs.statSync(part).size;
+      if (partSize2102 > 0 && partSize2102 < MAX) {
+        const fd2102 = fs.openSync(part, 'r');
+        const buf2102 = Buffer.alloc(1024 * 1024);
+        let n2102;
+        while ((n2102 = fs.readSync(fd2102, buf2102, 0, buf2102.length, null)) > 0) {
+          hash.update(buf2102.subarray(0, n2102));
+        }
+        fs.closeSync(fd2102);
+        resumeFrom2102 = partSize2102;
+        bytes = partSize2102;
+      }
+    } catch { resumeFrom2102 = 0; bytes = 0; }
     let total2098 = 0;
     let lastProgress2098 = 0;
-    const out = fs.createWriteStream(part);
+    const out = fs.createWriteStream(part, { flags: resumeFrom2102 ? 'a' : 'w' });
     let settled2098 = false;
     const fail = (e) => { if (settled2098) return; settled2098 = true;
       if (updateDownloadCancel2098 === cancel2098) updateDownloadCancel2098 = null;
-      try { out.destroy(); } catch {} try { fs.unlinkSync(part); } catch {} reject(e); };
+      /* BUILD 2102: keep .part on cancel/network failure for resume;
+       * only a digest mismatch (handled at end) deletes it. */
+      try { out.destroy(); } catch {} reject(e); };
     /* BUILD 2098 (scan Low): progress push + real cancel. */
     let activeReq2098 = null;
     const cancel2098 = () => {
@@ -2339,7 +2405,9 @@ function downloadUpdate(params) {
     updateDownloadCancel2098 = cancel2098;
     const get = (u, hops) => {
       if (hops > 5) { fail(new Error('update download: too many redirects')); return; }
-      const req = https.get(u, { headers: { 'User-Agent': 'RalysndEmber/' + app.getVersion() } }, res => {
+      const headers2102 = { 'User-Agent': 'RalysndEmber/' + app.getVersion() };
+      if (resumeFrom2102 > 0) headers2102.Range = 'bytes=' + resumeFrom2102 + '-';
+      const req = https.get(u, { headers: headers2102 }, res => {
         activeReq2098 = req;
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
@@ -2348,8 +2416,13 @@ function downloadUpdate(params) {
           get(res.headers.location, hops + 1);
           return;
         }
-        if (res.statusCode !== 200) { res.resume(); fail(new Error('update download failed: HTTP ' + res.statusCode)); return; }
-        total2098 = Number(res.headers['content-length']) || 0;
+        if (res.statusCode !== 200 && res.statusCode !== 206) { res.resume(); fail(new Error('update download failed: HTTP ' + res.statusCode)); return; }
+        if (resumeFrom2102 > 0 && res.statusCode === 200) {
+          /* Server ignored Range: restart from zero honestly. */
+          resumeFrom2102 = 0; bytes = 0; hash = crypto.createHash('sha256');
+          try { fs.truncateSync(part, 0); } catch {}
+        }
+        total2098 = (Number(res.headers['content-length']) || 0) + resumeFrom2102;
         res.on('data', c => {
           bytes += c.length;
           const now2098 = Date.now();
@@ -3180,6 +3253,15 @@ function httpLocalValidate(opts, label, allowDelete) {
   }
   if (method === 'DELETE' && !/^\/api\/(signin|accounts)\/[^/]+$/.test(parsedPath)) {
     return { refusal: { status: 0, error: 'net:httpLocal allows DELETE only for the sign-in session route (/api/signin/{id}) and the account route (/api/accounts/{id}).' } };
+  }
+  /* BUILD 2102 (security): the generic dashboard proxy was a public
+   * path around the typed Mozilla allowlist — any /api/* core route
+   * was reachable from the renderer. The only generic call the
+   * renderer actually makes is the locations ping (batch + stream);
+   * everything else rides the typed /api/mozilla/<name> routes.
+   * Exact method+path allowlist, query string refused. */
+  if (!(method === 'POST' && parsedPath === '/api/locations/ping' && p === parsedPath)) {
+    return { refusal: { status: 0, error: label + ' allows only POST /api/locations/ping — other Mozilla calls use the typed routes.' } };
   }
   return { method, path: p };
 }
@@ -4260,7 +4342,7 @@ function clearStaleEngineConfigs(opts) {
   }
   try {
     for (const name of fs.readdirSync(os.tmpdir())) {
-      if (!/^ember-(singbox-ping|v2ray-test)-.+\.json$/.test(name)) continue;
+      if (!/^ember-(singbox-ping|v2ray-test)-.+\.json$/.test(name) && !/^ember-.+\.(log|tmp)$/.test(name)) continue; // BUILD 2102: temp logs too
       try { fs.unlinkSync(path.join(os.tmpdir(), name)); removed++; } catch {}
     }
   } catch { /* best effort */ }

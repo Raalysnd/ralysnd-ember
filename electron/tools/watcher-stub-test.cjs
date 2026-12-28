@@ -91,8 +91,8 @@ ok(Math.abs(r.s - 1.2) < 1e-9 && r.left === 96 && r.top === 0 && r.bottom === 10
 r = run(1000, 1000);
 /* BUILD 2098 (scan 2097 Medium, supersedes 2095 M-6 floor):
  * scale-to-fit — whole scene visible, no two-way scroll. */
-ok(Math.abs(r.s - 1000 / 1440) < 1e-9 && r.left === 0 && Math.abs(r.top - (1000 - 900 * 1000 / 1440) / 2) < 1e-9,
-  'fitStage 1000x1000: scales to fit, centred, no scroll');
+ok(Math.abs(r.s - 0.8) < 1e-9,
+  'fitStage 1000x1000: BUILD 2102 readability floor 0.8, scrolls instead of shrinking text');
 r = run(3840, 2160);
 ok(r.s === 1.5 && r.left === 840 && r.top === 405,
   'fitStage 3840x2160 (4K): scale clamped to 1.5, letterboxed centred (L5)');

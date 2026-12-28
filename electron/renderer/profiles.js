@@ -5797,7 +5797,8 @@ function buildXrayConfig(profile, opts) {
    * dedupe to the first appended copy; distinct same-tag
    * objects rename + rewrite dialerProxy (appendEchOutbound). */
   appendEchOutbound(proxyOutbound, profile); // BUILD 2064 (M-2)
-  const logLevel = ['debug', 'info', 'warning', 'error', 'none'].includes(o.logLevel) ? o.logLevel : 'warning';
+  /* BUILD 2102 privacy: debug/info record accepted destinations — capped at warning. */
+  const logLevel = ['warning', 'error', 'none'].includes(o.logLevel) ? o.logLevel : 'warning';
   /* BUILD 2063 (H-4 + PattNG lows): per-protocol sniffing
    * switches (Sniff HTTP/TLS default ON = current shape and
    * v2rayNG's; Sniff QUIC default OFF per owner ruling) and

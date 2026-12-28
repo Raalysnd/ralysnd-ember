@@ -1058,6 +1058,14 @@ function disableWithReason(el, reason) {
   if (!el) return;
   el.classList.add('dis'); el.title = reason; el.style.cursor = 'not-allowed';
   el.onclick = null;
+  /* BUILD 2102: a grey control must say why — aria + visible row text. */
+  if (el.setAttribute) { el.setAttribute('aria-disabled', 'true'); el.setAttribute('aria-label', reason); }
+  const row2102 = el.closest ? el.closest('.srow,.krow') : null;
+  const desc2102 = row2102 ? row2102.querySelector('.d,.ds') : null;
+  if (desc2102 && !desc2102.dataset.reasonShown2102) {
+    desc2102.dataset.reasonShown2102 = '1';
+    desc2102.textContent = (desc2102.textContent ? desc2102.textContent + ' ' : '') + 'Unavailable: ' + reason;
+  }
 }
 /* BUILD 2071 (T-1): the inverse of disableWithReason. A control
  * its painter (re)binds must not keep the dead affordance an
@@ -1995,8 +2003,12 @@ function emberDialog(message, withInput, initial, inputType, imageDataUrl, opts)
     wrap.className = 'ember-dialog-wrap';
     const panel = document.createElement('div');
     panel.className = 'ember-dialog';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    const prevFocus2102 = document.activeElement;
     const label = document.createElement('div');
     label.className = 'ember-dialog-msg'; label.textContent = message;
+    label.id = 'ember-dialog-msg-2102'; panel.setAttribute('aria-labelledby', label.id);
     panel.appendChild(label);
     /* BUILD 2048J (H4): an optional image rendered IN the
      * dialog — the Mozilla need_captcha prompt carries the
@@ -2028,7 +2040,9 @@ function emberDialog(message, withInput, initial, inputType, imageDataUrl, opts)
     document.body.appendChild(wrap);
     const done = val => {
       if (emberDialog._dismiss === dismiss) { emberDialog._dismiss = null; emberDialog._dismissKind = null; }
-      wrap.remove(); document.removeEventListener('keydown', onKey, true); resolve(val);
+      wrap.remove(); document.removeEventListener('keydown', onKey, true);
+      if (prevFocus2102 && prevFocus2102.focus) { try { prevFocus2102.focus(); } catch {} }
+      resolve(val);
     };
     /* BUILD 2048 G5 (N3): a programmatic dismiss — the
      * sign-in answer prompt must not outlive its race (the
@@ -2043,7 +2057,16 @@ function emberDialog(message, withInput, initial, inputType, imageDataUrl, opts)
     emberDialog._dismissKind = dialogKind;
     const onKey = ev => {
       if (ev.key === 'Escape') { ev.stopPropagation(); done(withInput ? null : false); }
-      if (ev.key === 'Enter') { ev.stopPropagation(); done(withInput ? input.value : true); }
+      if (ev.key === 'Enter' && !(ev.target && ev.target.tagName === 'BUTTON')) { ev.stopPropagation(); done(withInput ? input.value : true); }
+      /* BUILD 2102 focus trap: Tab cycles inside the dialog only. */
+      if (ev.key === 'Tab') {
+        const focusables = [...panel.querySelectorAll('button,input,[tabindex]')]
+          .filter(el => !el.disabled && el.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0], last = focusables[focusables.length - 1];
+        if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+        else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+      }
     };
     document.addEventListener('keydown', onKey, true);
     cancel.onclick = () => done(withInput ? null : false);
@@ -2093,35 +2116,26 @@ const DOCK_ICONS = {
   lantern: '<rect x="7" y="3" width="10" height="18" rx="3"/><path d="M10 8h4M10 16h4"/>',
 };
 function railHTML(active) {
-  /* BUILD 2060 win-fresh: the 232px left rail, shared by every page
-   * (templates.json bakes the same markup; this builds it for the
-   * JS-rendered account/logs pages). Nav groups ENGINES + APP;
-   * the active item is baked by the caller. The rail footer carries
-   * the live status ids refreshRailStates paints. */
-  const shield = '<img class="brandshield" src="assets/logo.png" alt="">';
-  const ic = (eng) => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + DOCK_ICONS[eng] + '</svg>';
-  const homeIc = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>';
-  const tabIc = {
-    settings: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>',
-    account: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>',
-  };
-  const item = (screen, label, icon, eng) =>
-    '<div class="nitem' + (screen === active ? ' on' : '') + '" data-screen="' + screen + '"' + (eng ? ' data-eng="' + eng + '"' : '') + '>' +
-    '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
+  /* BUILD 2102 Poster: numbered top nav 01..06 in the approved
+   * render order (Home, V2Ray, Mozilla, Lantern, Settings,
+   * Account), below the drag strip so every item is clickable.
+   * Templates bake the identical markup. */
+  const item = (screen, num, label, eng) =>
+    '<div class="nitem' + (screen === active ? ' on' : '') + '" data-screen="' + screen + '"' +
+    (eng ? ' data-eng="' + eng + '"' : '') + '><span class="pnum">' + num + '</span>' +
+    '<span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
-  return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2101</div></div></div>' +
-    '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
-    /* The rail's visual order is the approved sample's: Mozilla,
-     * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
-     * pinned by repair2047). Templates bake the same order. */
-    ['mozilla', 'lantern', 'v2ray'].map(eng => item(eng, ENGINE_LABEL[eng], ic(eng), eng)).join('') +
-    '<div class="sec">App</div>' +
-    item('settings', 'Settings', tabIc.settings, null) +
-    item('account', 'Account', tabIc.account, null) + '</div>' +
-    '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
+  return '<div class="rail"><div class="brand" title="Home">' +
+    '<img class="brandshield" src="assets/logo.png" alt="">' +
+    '<div class="brandwords"><div class="name">EMBER</div>' +
+    '<div class="sub">Windows &middot; Poster &middot; v2102</div></div></div>' +
+    '<nav class="nav" aria-label="Main">' +
+    item('home', '01', 'Home', null) + item('v2ray', '02', 'V2Ray', 'v2ray') +
+    item('mozilla', '03', 'Mozilla', 'mozilla') + item('lantern', '04', 'Lantern', 'lantern') +
+    item('settings', '05', 'Settings', null) + item('account', '06', 'Account', null) +
+    '</nav><div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2101</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2102</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2186,13 +2200,22 @@ function applyFrame() {
  * so the overlay holds the only #win-* elements in the DOM. */
 
 function accountHTML() {
-  // BUILD 2060 win-fresh: the approved Account sample, built on the
-  // shared rail shell. Profile shows display name "Ralysnd" (never
-  // the owner's full name). NO Data & privacy / Licences / About card —
-  // owner order, added later as real features. Live ids preserved
-  // (acct-ver, update-word, acct-svc, acct-svc-val, [data-action=update]).
-  return shellHTML('account', `<div class="head"><div><div class="eyebrow">Profile &middot; Mozilla &middot; Session</div><h1>Account</h1><div class="hint">Your account on this machine.</div></div><div class="hact"><span class="btn btn-ghost" data-action="account-edit-profile">Firefox account settings</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div></div>
-<div class="grid" style="grid-template-columns:1fr 1fr;flex:1;min-height:0">
+  /* BUILD 2102 Poster Account: the approved list rows (Mozilla
+   * account / About / Credits / Privacy / Licences), each a real
+   * action, with the live detail panels below in scroll. Display
+   * name "Ralysnd" only — never the owner's full name. */
+  return shellHTML('account', `<div class="poster-scroll">
+<div class="eyebrow poster-eyebrow">EMBER &mdash; IDENTITY</div>
+<div class="poster-title-row"><h1 class="poster-h1">ACCOUNT</h1>
+<div class="hact"><span class="btn btn-ghost" data-action="account-edit-profile">Firefox account settings</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div></div>
+<section class="panel poster-account">
+ <div class="poster-acctrow" data-action="account-open-mozilla"><div><div class="t">Mozilla account</div><div class="d" id="acct-moz-title">Account state unknown</div></div><span class="pill" id="acct-moz-pill"><span class="dot"></span><span id="acct-moz-pill-txt">Unknown</span></span><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2102</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-credits"><div><div class="t">Credits</div><div class="d">armanlife &middot; patterniha</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-privacy"><div><div class="t">Privacy</div><div class="d">No telemetry &middot; no activity logging</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-licences"><div><div class="t">Licences</div><div class="d">Open-source components</div></div><span class="poster-chev">&rsaquo;</span></div>
+</section>
+<div class="poster-secondary"><div class="grid" style="grid-template-columns:1fr 1fr;min-height:0">
  <div style="display:flex;flex-direction:column;gap:16px;min-height:0">
   <div class="panel" style="padding:24px">
    <div class="phead"><span class="ptitle">Profile</span></div>
@@ -2204,28 +2227,23 @@ function accountHTML() {
    <div class="kv" style="margin-top:14px"><span class="k">Account type</span><span class="v">Local profile on this machine</span></div>
    <div class="kv"><span class="k">Cloud account</span><span class="v">None — Ember has no account server</span></div>
   </div>
-  <div class="panel" style="flex:1">
+  <div class="panel">
    <div class="phead"><span class="ptitle">Session</span></div>
    <div class="note">Signing out removes the local session and the stored Mozilla sign-in on this machine. Subscriptions and configs stay on the device.</div>
-   <div style="display:flex;gap:10px;margin-top:16px">
-    <span class="btn btn-red" data-action="account-signout">Sign out</span>
-   </div>
-   <div style="margin-top:16px"><span class="ptitle">This session</span></div>
-   <div class="kv" style="margin-top:6px"><span class="k">Windows &middot; this device</span><span class="v" style="color:#3ED598">Active now</span></div>
+   <div style="display:flex;gap:10px;margin-top:16px"><span class="btn btn-red" data-action="account-signout">Sign out</span></div>
+   <div class="kv" style="margin-top:12px"><span class="k">Windows &middot; this device</span><span class="v" style="color:#3ED598">Active now</span></div>
   </div>
  </div>
  <div style="display:flex;flex-direction:column;gap:16px;min-height:0">
   <div class="panel">
-   <div class="phead"><span class="ptitle">Mozilla account</span><span class="pill" id="acct-moz-pill"><span class="dot"></span><span id="acct-moz-pill-txt">Unknown</span></span></div>
-   <div style="font-size:17px;font-weight:700" id="acct-moz-title">Account state unknown</div>
-   <div class="note" style="margin-top:5px" id="acct-moz-note">Checking the Mozilla core&hellip;</div>
+   <div class="phead"><span class="ptitle">Mozilla account</span></div>
+   <div class="note" id="acct-moz-note">Checking the Mozilla core&hellip;</div>
    <div class="kv" style="margin-top:10px"><span class="k">Subscription</span><span class="v" id="acct-moz-sub">&mdash;</span></div>
    <div class="kv"><span class="k">Guardian relay</span><span class="v" id="acct-moz-relay">&mdash;</span></div>
-   <div style="margin-top:14px"><span class="btn" data-action="account-open-mozilla">Open Mozilla page</span></div>
   </div>
-  <div class="panel" style="flex:1">
+  <div class="panel">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; <span id="acct-ver">…</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2102</span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2237,7 +2255,7 @@ function accountHTML() {
    </div>
   </div>
  </div>
-</div>`);
+</div></div></div>`);
 }
 
 /* BUILD 2049 (Item 1, D6): the Mozilla status refresh cadence
@@ -2290,7 +2308,29 @@ function render() {
   if (currentScreen === 'account') html = accountHTML();
   else if (currentScreen === 'logs') html = logsHTML();
   else html = templates[currentScreen] || templates.home;
-  document.getElementById('app').innerHTML = html;
+  /* BUILD 2102 perf: keep the persistent Poster nav node across
+   * page changes — only .main swaps, nav active state updates in
+   * place. Full innerHTML only on first paint / frame change. */
+  const appRoot2102 = document.getElementById('app');
+  const oldRail2102 = appRoot2102.querySelector ? appRoot2102.querySelector('.rail') : null;
+  const oldMain2102 = appRoot2102.querySelector ? appRoot2102.querySelector('.main') : null;
+  let swapped2102 = false;
+  if (oldRail2102 && oldMain2102 && typeof document.createElement === 'function') {
+    const tpl2102 = document.createElement('template');
+    tpl2102.innerHTML = html;
+    const newMain2102 = tpl2102.content && tpl2102.content.querySelector ? tpl2102.content.querySelector('.main') : null;
+    if (newMain2102) {
+      oldMain2102.replaceWith(newMain2102);
+      oldRail2102.querySelectorAll('.nitem[data-screen]').forEach(item => {
+        item.classList.toggle('on', item.getAttribute('data-screen') === currentScreen ||
+          (currentScreen === 'home-connected' && item.getAttribute('data-screen') === 'home'));
+      });
+      swapped2102 = true;
+    }
+  }
+  if (!swapped2102) appRoot2102.innerHTML = html;
+  const splash2102 = document.getElementById('boot-splash');
+  if (splash2102 && splash2102.remove) splash2102.remove();
   // BUILD 2048 (A-5): the painted markup IS the approved Center
   // Stage frame — templates.json ships it and the JS-rendered
   // pages build it (the unscaled overlay in index.html owns the
@@ -2319,6 +2359,11 @@ function render() {
       if (f && f.focus) f.focus();
     }
   }
+  if (prevScreen !== currentScreen) {
+    const ps2102 = document.querySelector('.poster-scroll');
+    if (ps2102) ps2102.scrollTop = 0;
+    if (window.scrollTo) window.scrollTo(0, 0);
+  }
   const v = document.getElementById('acct-ver'); if (v && meta.version) v.textContent = meta.version;
   decorateA11y2095(); // BUILD 2095 M-5
 }
@@ -2335,12 +2380,12 @@ function decorateA11y2095(roots2099) {
    * rows, single-Ping chips, filter/subscription chips, kebabs
    * and Mozilla location rows. Async paints are covered by the
    * MutationObserver below. */
-  const sel = '[data-action],[data-screen],[data-eng],[data-profile],' +
+  const sel = '[data-action],[data-screen],[data-profile],' +
     '[data-pingone],[data-chip],[data-subping],[data-substop],' +
     '[data-subkebab],[data-expand],[data-clearfilters],[data-country],' +
     '[data-code],[data-per-app-mode],[data-pool-strategy],[data-donor],' +
-    '.btn,.nitem,.srow,.tgl,.seg span,.chipbtn,.icobtn,.krow,.pingone,' +
-    '.chip,.pill,.pchip,.kebab,.ember-dialog-btn,.mozilla-location-row,' +
+    '.btn,.nitem,.tgl,.seg span,.chipbtn,.icobtn,.pingone,' +
+    '.chip,.pchip,.kebab,.mozilla-location-row,.poster-acctrow,.srvrow,' +
     '.ember-menu-item,.winbtn,.brand,.avatar';
   /* BUILD 2099 (UI smoothness): async paints decorate ONLY the
    * subtrees they added. The 2098 observer re-scanned the whole
@@ -2362,6 +2407,13 @@ function decorateA11y2095(roots2099) {
   }
   targets2099.forEach(el => {
     if (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'A') return;
+    /* BUILD 2102: no duplicate tab stops — a control nested inside
+     * another decorated control (row + its toggle, card + button)
+     * is reached through its parent or its own handler only when
+     * it is the toggle itself. */
+    if (!el.classList.contains('tgl') && el.parentElement &&
+        el.parentElement.closest('[data-action],[data-screen]') &&
+        el.parentElement.closest('[data-action],[data-screen]') !== el) return;
     if (typeof el.setAttribute !== 'function' || typeof el.hasAttribute !== 'function') return;
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
     const isSwitch = el.classList.contains('tgl');
@@ -2408,6 +2460,22 @@ if (typeof MutationObserver === 'function' && typeof document !== 'undefined' &&
     });
   });
   a11yObserver2098.observe(document.body, { childList: true, subtree: true });
+  /* BUILD 2102: aria state follows class paints (stale aria fix). */
+  const ariaObserver2102 = new MutationObserver((muts) => {
+    for (const m of muts) {
+      const el = m.target;
+      if (!el || !el.classList) continue;
+      if (el.classList.contains('tgl')) el.setAttribute('aria-checked', el.classList.contains('on') ? 'true' : 'false');
+      if (el.classList.contains('chip') || el.classList.contains('pchip') || el.classList.contains('srvrow')) {
+        el.setAttribute('aria-pressed', (el.classList.contains('on') || el.classList.contains('sel')) ? 'true' : 'false');
+      }
+      if (el.classList.contains('nitem')) {
+        if (el.classList.contains('on')) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
+      }
+    }
+  });
+  ariaObserver2102.observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
 }
 if (typeof document.addEventListener === 'function') document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -2468,7 +2536,10 @@ function fitStage() {
    * controls off-screen both axes. The whole composition is
    * now always visible; text is smaller there, never clipped
    * or scrolled away. */
-  const s = raw;
+  /* BUILD 2102: readability floor 0.8 — below it text fell under
+   * ~10px and targets under 24px at 150% Windows scaling. The
+   * stage scrolls instead of shrinking or clipping. */
+  const s = Math.max(raw, 0.8);
   const appEl = typeof document.getElementById === 'function' ? document.getElementById('app') : null;
   const scaledW = 1440 * s, scaledH = 900 * s;
   const scrolls = scaledW > window.innerWidth + 1 || scaledH > window.innerHeight + 1;
@@ -2870,7 +2941,23 @@ let v2raySubsUpdating = false;
  * after; awaiters still resolve after the final paint. */
 let v2raySubsPaintPromise = null;
 let v2raySubsPaintDirty = false;
+let v2raySubsLastPaint2102 = 0;
 async function paintV2raySubs() {
+  /* BUILD 2102 perf: ping progress repainted the whole list every
+   * ~500ms. Coalesce bursts to one paint per 500ms with a trailing
+   * paint, so results still land but the list stops thrashing. */
+  const now2102 = Date.now();
+  if (now2102 - v2raySubsLastPaint2102 < 500 && v2raySubsLastPaint2102) {
+    if (!paintV2raySubs._trailing2102) {
+      paintV2raySubs._trailing2102 = setTimeout(() => {
+        paintV2raySubs._trailing2102 = null;
+        v2raySubsLastPaint2102 = 0;
+        paintV2raySubs().catch(() => {});
+      }, 500 - (now2102 - v2raySubsLastPaint2102));
+    }
+    return;
+  }
+  v2raySubsLastPaint2102 = now2102;
   if (v2raySubsPaintPromise) {
     v2raySubsPaintDirty = true;
     return v2raySubsPaintPromise;
@@ -3082,7 +3169,7 @@ async function paintV2raySubsNow() {
       return '<div data-srvslot="' + esc(r.id) + '"><div class="krow' + (isSel ? ' sel' : '') + '" data-profile="' + esc(r.id) + '" data-ember-wired="1">' +
         '<span class="flag">' + esc(flag) + '</span>' +
         '<div class="t"><div class="nm">' + esc(r.name) + (isSel ? ' \u25cf' : '') + '</div><div class="ds">' + esc(PROTO_LABEL[r.protocol] || (r.protocol || '').toUpperCase()) + (r.security ? ' \u00b7 ' + esc(secLabel(r.security)) : '') + ' \u00b7 ' + esc(r.address + ':' + r.port) + '</div></div>' +
-        (typeof r.ms === 'number' && r.ms > 0 ? pingChipHtml(r.ms) : '<span class="pingchip n"><i></i>' + esc(r.error ? 'Failed' : '\u2014 ms') + '</span>') +
+        (typeof r.ms === 'number' && r.ms > 0 ? pingChipHtml(r.ms) : '<span class="pingplain ping-none">' + esc(r.error ? 'Failed' : '\u2014 ms') + '</span>') +
         '<span class="pingone" data-pingone="' + esc(r.id) + '" data-ember-wired="1">Ping</span></div></div>';
     }).join('');
     const extra = Math.max(0, list.length - showN);
@@ -3993,6 +4080,9 @@ async function startV2rayDonorFace() {
     };
     const lanPass = settingGet('lanSharing')
       ? await secretsGet('lanAuthPass').catch(() => null) : null;
+    if (settingGet('lanSharing') && (!settingGet('lanAuthUser') || !lanPass)) {
+      throw new Error('Allow LAN connections is on but no LAN username/password is set — refusing to expose an unauthenticated proxy. Set LAN auth in Settings or turn LAN sharing off.');
+    }
     let issueFace = recheckFacesAtIssue();
     if (issueFace) return issueFace;
     const donorSocksPort = (CTRLS.v2ray.cfg && CTRLS.v2ray.cfg.socksPort) || settingGet('socksPort');
@@ -4489,6 +4579,64 @@ function paintRouteBar(barEng) {
   const statusPanel = document.getElementById('home-status-panel');
   if (statusPanel) statusPanel.classList.toggle('lit', connected);
 }
+/* BUILD 2102 Poster paint: giant exit city, eyebrow, ring and
+ * plain ping follow the same proof word as every other surface.
+ * Full orange ring ONLY on Connected; Unproven amber; in-flight
+ * amber-dim; idle grey. Never invents an exit: no profile = the
+ * state word itself. */
+function paintPoster2102(eng) {
+  if (!eng || typeof document === 'undefined') return;
+  const word = String(engineState.get(eng) || 'Idle');
+  const w = word.trim().toLowerCase();
+  const connected = isConnectedWord(word);
+  const unproven = w === 'unproven';
+  const busy = isInFlightWord(word);
+  document.querySelectorAll('.poster-ring').forEach(ring => {
+    const ringEng = ring.getAttribute('data-ring');
+    const e2 = ringEng === 'home' ? eng : ringEng;
+    const w2 = String(engineState.get(e2) || 'Idle').trim().toLowerCase();
+    ring.classList.toggle('lit', w2 === 'connected');
+    ring.classList.toggle('unproven', w2 === 'unproven');
+    ring.classList.toggle('busy', isInFlightWord(w2));
+  });
+  document.querySelectorAll('.poster-ringword').forEach(el => {
+    const ringEng = el.getAttribute('data-ringword');
+    const e2 = ringEng === 'home' ? eng : ringEng;
+    const w2 = String(engineState.get(e2) || 'Idle');
+    el.textContent = isConnectedWord(w2) ? 'CONNECTED'
+      : w2.trim().toLowerCase() === 'unproven' ? 'UNPROVEN'
+      : isInFlightWord(w2) ? w2.toUpperCase() : 'DISCONNECTED';
+  });
+  const city = document.getElementById('poster-home-city');
+  if (!city) return;
+  const p = (connected || unproven || busy) ? connectedProfileFor(eng) : selectedProfileFor(eng);
+  const live = p ? liveProfileOf(p) : null;
+  const ms = live && live.ms != null ? live.ms : (p ? p.ping : null);
+  const eyebrow = document.getElementById('poster-home-eyebrow');
+  if (eyebrow) {
+    eyebrow.textContent = connected ? 'CONNECTED — EXIT'
+      : unproven ? 'UNPROVEN — EXIT NOT PROVEN'
+      : busy ? word.toUpperCase() + ' — ' + (ENGINE_LABEL[eng] || eng).toUpperCase()
+      : 'DISCONNECTED — NO EXIT';
+    eyebrow.classList.toggle('amber', unproven || busy);
+  }
+  city.textContent = (connected || unproven)
+    ? String((p && (cityCountryOf(p).split(',')[0] || p.name)) || ENGINE_LABEL[eng] || eng).toUpperCase()
+    : busy ? word.toUpperCase() : 'DISCONNECTED';
+  const country = document.getElementById('poster-home-country');
+  if (country) country.textContent = p
+    ? cityCountryOf(p) + ' · ' + (ENGINE_LABEL[eng] || eng)
+    : 'Pick an engine and connect';
+  const pingHtml = ms != null && ms > 0 ? pingChipHtml(ms) : '<span class="pingplain ping-none">—</span>';
+  const bigPing = document.getElementById('poster-home-ping');
+  if (bigPing) bigPing.innerHTML = pingHtml + ' <small>ms ping</small>';
+  const bottomPing = document.getElementById('poster-home-bottom-ping');
+  if (bottomPing) bottomPing.innerHTML = pingHtml;
+  const name = document.getElementById('poster-home-name');
+  if (name) name.textContent = p ? displayNameOf(p) : 'No config selected';
+  const dot = document.getElementById('poster-home-dot');
+  if (dot) { dot.classList.toggle('lit', connected); dot.classList.toggle('unproven', unproven || busy); }
+}
 function refreshConnectBar() {
   const eng = engineOf(currentScreen);
   if (!eng) {
@@ -4504,6 +4652,7 @@ function refreshConnectBar() {
       (sel === 'mozilla' && mozillaBootstrapAttempt())); // ADV13-3 + ADV14-3
     paintRouteBar(sel);
     paintV2rayConnectChip(); // BUILD 2089: chip follows state, never stale
+    paintPoster2102(sel);
     return;
   }
   const word = engineState.get(eng);
@@ -4560,6 +4709,7 @@ function refreshConnectBar() {
   // paint path.
   paintRouteBar(eng);
   paintV2rayConnectChip(); // BUILD 2089: both buttons, one mapping
+  paintPoster2102(eng);
 }
 
 /* BUILD 2044 (F5 fidelity): the frame wiring that replaces the
@@ -4680,7 +4830,14 @@ function toggleBinding(label, ctx) {
   if (/fakedns/.test(l)) return { key: 'fakeDns' };
   if (/sniffing/.test(l)) return { key: 'sniffing' };
   if (/connected but blocked/.test(l)) return { key: 'connectedButBlocked' };
-  if (/share on lan/.test(l)) return { key: 'lanSharing' };
+  if (/share on lan|allow lan/.test(l)) return { key: 'lanSharing' };
+  if (/^routing rules$/.test(l)) return { custom: 'routingRules' };
+  if (/^dns$/.test(l)) return { custom: 'dnsTransport' };
+  if (/^dns over https$/.test(l)) return { custom: 'dnsTransport' };
+  if (/^fragment$/.test(l)) return { key: 'fragment' };
+  if (/chain \/ detour/.test(l)) return { key: 'chainEnabled' };
+  if (/^inbound$/.test(l)) return { key: 'httpInbound' };
+  if (/auto-update subscriptions/.test(l)) return { key: 'subscriptionAutoUpdate' };
   if (/require username and password/.test(l)) return { custom: 'lanAuth' };
   if (/connect on startup|auto-connect/.test(l)) return { key: 'autoConnect' };
   /* BUILD 2062 (appearance/H-4): Auto-reconnect IS implemented now
@@ -5477,6 +5634,26 @@ function bindSrowValRow(row, val, fn) {
     fn(e);
   };
 }
+/* BUILD 2102: poster XRAY FEATURES / Settings rows whose state is
+ * not a plain boolean key. Routing rules on = bypass-lan preset,
+ * off = global (v2rayNG default); DNS on = DoH transport, off = TCP.
+ * Both persist the same canonical keys the Settings chips write. */
+function wirePosterCustomToggle2102(tgl, kind) {
+  const isOn = () => kind === 'routingRules'
+    ? settingGet('routingPreset') !== 'global' && settingGet('routingPreset') !== 'direct-all'
+    : settingGet('dnsTransport') === 'doh';
+  tgl.classList.toggle('on', isOn());
+  tgl.style.cursor = 'pointer';
+  tgl.onclick = async e => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const on = !isOn();
+    tgl.classList.toggle('on', on);
+    try {
+      if (kind === 'routingRules') await persistSetting('routingPreset', on ? 'bypass-lan' : 'global');
+      else await persistSetting('dnsTransport', on ? 'doh' : 'tcp');
+    } catch (err) { tgl.classList.toggle('on', !on); throw err; }
+  };
+}
 function wireToggles() {
   document.querySelectorAll('#app .tgl').forEach(tgl => {
     // Round-1 F5 painting rule: a template-baked 'on' class must
@@ -5490,6 +5667,7 @@ function wireToggles() {
     const b = toggleBinding(label.trim(), { engineSection: inEngineSection, engine: selectedWordEngine() });
     if (b && b.custom === 'lanAuth') { wireLanAuthToggle(tgl); bindSrowToggleRow(row, tgl); return; }
     if (b && b.custom === 'sessionBudget') { wireSessionBudgetToggle(tgl); bindSrowToggleRow(row, tgl); return; }
+    if (b && (b.custom === 'routingRules' || b.custom === 'dnsTransport')) { wirePosterCustomToggle2102(tgl, b.custom); bindSrowToggleRow(row, tgl); return; }
     if (!b || b.disabled) {
       disableWithReason(tgl, b ? b.disabled : 'No behaviour is bound to this switch in this build.');
       return;
@@ -5506,6 +5684,16 @@ function wireToggles() {
        * bound to the same key is repainted from the setting, so
        * both always show the same state. */
       const on = !settingGet(b.key);
+      /* BUILD 2102 (security): LAN sharing without a vault password
+       * was an unauthenticated SOCKS on the network. Refuse to turn
+       * it on until LAN auth is set (Settings > Advanced). */
+      if (b.key === 'lanSharing' && on) {
+        const hasPass2102 = await secretsHas('lanAuthPass').catch(() => false);
+        if (!settingGet('lanAuthUser') || !hasPass2102) {
+          showSvcError(new Error('Allow LAN connections needs a username and password first — set them in Settings (Require username and password), then turn LAN on. Nothing was shared.'));
+          return;
+        }
+      }
       /* BUILD 2097 (owner: buttons feel dead): paint the
        * flip in the click frame, persist behind it; a
        * failed persist repaints the old state. */
@@ -8094,7 +8282,10 @@ async function applyBackupData(data, opts) {
    * inline values ARE the secrets for this boot, and the persist
    * below rewrites ember-state.json clean. Subscription URLs are
    * migrated the same way (inline url → vault, then stripped). */
-  try { await rehydrateProfileCredentials(); } catch {}
+  /* BUILD 2102 boot: start vault decrypt, paint first (splash
+   * drops), then await decrypt before wiring/reconcile. Connect
+   * taps during the window wait on the same promise. */
+  window.__emberRehydratePromise = rehydrateProfileCredentials().catch(() => {});
   window.__emberSettings = store.settings || {};
   render();
   let note = 'Backup imported — ' + profiles.length + ' profile(s) imported, ' + dropped + ' invalid entr' + (dropped === 1 ? 'y' : 'ies') + ' dropped.';
@@ -8480,6 +8671,14 @@ function logsHTML() {
   <div class="fieldbox" id="logs-view" style="white-space:pre-wrap;overflow:auto;flex:1;min-height:0;margin-top:14px;text-align:left;font-size:11.5px;line-height:1.5"></div>
 </div>`);
 }
+/* BUILD 2102 privacy: live access lines name destinations — the
+ * Logs view shows that traffic was accepted, never where to. */
+function scrubAccessLines2102(text) {
+  return String(text || '').split('\n').map(line =>
+    /accepted\s+(tcp|udp):/i.test(line)
+      ? line.replace(/accepted\s+(tcp|udp):\S+/i, 'accepted $1:[destination hidden]')
+      : line).join('\n');
+}
 function fillLogs() {
   const view = document.getElementById('logs-view');
   if (!view) return;
@@ -8512,7 +8711,7 @@ function fillLogs() {
       (c.totalLines && c.totalLines > c.lines ? ' (newest of ' + c.totalLines + ')' : '') +
       (c.truncated && !c.totalLines ? ' (tail)' : '') +
       (logsSource === 'lantern' ? ' — scrubbed' : '');
-    view.textContent = c.text || ('No ' + logsSource + ' lines yet' + (c.note ? ' — ' + c.note : '') + '.');
+    view.textContent = scrubAccessLines2102(c.text) || ('No ' + logsSource + ' lines yet' + (c.note ? ' — ' + c.note : '') + '.');
     view.scrollTop = view.scrollHeight;
     return;
   }
@@ -8520,8 +8719,8 @@ function fillLogs() {
   const count = document.getElementById('logs-count');
   if (count) count.textContent = lines.length + ' line(s)' + (logsSource === 'all' ? ' across all sources' : ' from ' + logsSource);
   view.textContent = lines.length
-    ? lines.map(e => (logsSource === 'all' && e.key ? '[' + e.key + '] ' : '') +
-        new Date(e.ts).toLocaleTimeString() + '  ' + e.line).join('\n')
+    ? scrubAccessLines2102(lines.map(e => (logsSource === 'all' && e.key ? '[' + e.key + '] ' : '') +
+        new Date(e.ts).toLocaleTimeString() + '  ' + e.line).join('\n'))
     : 'No log lines received yet — connect an engine and they will appear here.';
   view.scrollTop = view.scrollHeight; // auto-scrollback: newest lines in view
 }
@@ -10552,7 +10751,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2099');
+  lines.push('Build: 2102');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -10721,7 +10920,11 @@ async function speedTestProfile(p) {
  * instance to ride, so for them (when not live) the inspector
  * keeps the button disabled with the true reason. */
 async function dnsPingProfile(p, dnsChain) {
-  const dnsServer = (dnsChain || []).find(s => /^\d{1,3}(\.\d{1,3}){3}$/.test(s)) || '8.8.8.8';
+  /* BUILD 2102: no invented plain-DNS fallback — probe the chain's
+   * own plain server or the configured local DNS, else refuse. */
+  const dnsServer = (dnsChain || []).find(s => /^\d{1,3}(\.\d{1,3}){3}$/.test(s)) ||
+    (/^\d{1,3}(\.\d{1,3}){3}$/.test(String(settingGet('localDns') || '')) ? String(settingGet('localDns')) : null);
+  if (!dnsServer) throw new Error('DNS ping needs a plain DNS server in the chain — this config is DoH-only, so there is no plain server to probe.');
   const live = liveProfileSession(p);
   if (live) {
     /* ADV9-1 audit: cfg-missing fallback is face-aware too
@@ -10846,11 +11049,11 @@ function pingChipHtml(ms) {
   if (ms == null || ms === '' || typeof ms === 'boolean' ||
       Array.isArray(ms) || !Number.isFinite(Number(ms)) ||
       Number(ms) <= 0) {
-    return '<span class="pingchip n"><i></i>\u2014 ms</span>';
+    return '<span class="pingplain ping-none">\u2014 <small>ms</small></span>';
   }
   const v = Math.round(Number(ms));
-  const cls = v <= 120 ? 'g' : v < 400 ? 'y' : 'r';
-  return '<span class="pingchip ' + cls + '"><i></i>' + v + ' ms</span>';
+  const cls = v <= 120 ? 'ping-good' : v < 400 ? 'ping-mid' : 'ping-bad';
+  return '<span class="pingplain ' + cls + '">' + v + ' <small>ms</small></span>';
 }
 function buildServerRow(p) {
   const row = document.createElement('div');
@@ -10878,7 +11081,7 @@ function buildServerRow(p) {
     ${p.protocol === EP.CUSTOM_OUTBOUND_PROTOCOL ? '<span class="badge-custom">Raw outbound</span>' : ''}
     ${insecure ? '<span class="badge-ns">Not secure — unencrypted</span>' : ''}
     ${p.quarantined ? '<span class="badge-ns">QUARANTINED — restore via ⋮</span>' : ''}</div>
-    ${rowMs != null ? pingChipHtml(rowMs) : '<span class="pingchip n"><i></i>\u2014 ms</span>'}
+    ${pingChipHtml(rowMs)}
     <span class="pingone" title="Ping this config">Ping</span>
     <span class="kebab" title="Connect / ping / edit / share / delete">⋮</span>`;
   row.style.cursor = 'pointer';
@@ -11717,6 +11920,11 @@ function wireAccountPage() {
    * implementation (exportDiagnostics, below) — same secret-free
    * report + save-dialog path as the problem report. */
   bind('account-export-diag', async () => { await exportDiagnostics(); });
+  /* BUILD 2102 Poster Account rows: real dialogs, real text. */
+  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build 2102. Engines: V2Ray (Xray by patterniha), Mozilla (by armanlife, credited in-app), Lantern. Full orange means traffic is proven; amber means unproven.', false); });
+  bind('account-credits', async () => { await emberDialog('Credits: Mozilla engine by armanlife (firefox-vpn-client), credited in-app. Xray core by patterniha. Lantern by the Lantern team. Ember shell and service are original work.', false); });
+  bind('account-privacy', async () => { await emberDialog('Privacy: no telemetry, no analytics, no activity logging. Logs stay on this device unless you export a problem report yourself. Secrets live in the Windows DPAPI vault. After quit: no live tunnel, no resident service, no persistent firewall rule, no auto-connect.', false); });
+  bind('account-licences', async () => { await emberDialog('Licences: Xray-core (MPL-2.0, patterniha fork), sing-box (GPL-3.0), Lantern Radiance (Apache-2.0), Mozilla Firefox VPN client components by armanlife, Electron (MIT), Chromium (BSD). Full notices ship in the licences folder beside the app; components whose upstream licence could not be verified are named there as unverified, never guessed.', false); });
   paintAccountMozilla().catch(() => {});
 }
 
@@ -11842,6 +12050,15 @@ function wireControls() {
   // leaving the section's toggles live-looking but inert).
   if (currentScreen === 'settings') wireEngineSection();
   if (currentScreen === 'settings') wireSettingsPage();
+  /* BUILD 2102 XRAY FEATURES rows (V2Ray page, third column). */
+  document.querySelectorAll('[data-action="xray-logs"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { location.hash = '#/logs'; }; });
+  document.querySelectorAll('[data-action="xray-settings"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { location.hash = '#/settings'; }; });
+  document.querySelectorAll('[data-action="xray-speed-test"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = async () => {
+    const p2102 = selectedProfileFor('v2ray');
+    if (!p2102) { showSvcError(new Error('Select a V2Ray config first — speed test measures the selected config.')); return; }
+    try { const r2102 = await speedTestProfile(p2102); showSvcNote('Speed test: ' + JSON.stringify(r2102).slice(0, 160)); }
+    catch (e) { showSvcError(e); }
+  }; });
   if (currentScreen === 'v2ray') wireV2rayList();
   if (currentScreen === 'logs') wireLogsPage();
 }
@@ -13080,6 +13297,9 @@ function paintLanternSessions() {
 }
 async function toggleConnect(engine) {
   if (appLocked) { shellLog('shell toggleConnect ignored: app is locked'); return; }
+  if (typeof window !== 'undefined' && window.__emberRehydratePromise) {
+    await window.__emberRehydratePromise; // BUILD 2102: never connect on half-decrypted profiles
+  }
   /* ADV10-1 choke point: a face is never an engine — any
    * caller still passing 'singbox' lands on the v2ray word
    * and the full funnel (connect AND disconnect cleanup),
@@ -13297,6 +13517,9 @@ async function toggleConnect(engine) {
         // LAN auth password comes from the vault, never the store.
         const lanPass = settingGet('lanSharing')
           ? await secretsGet('lanAuthPass').catch(() => null) : null;
+        if (settingGet('lanSharing') && (!settingGet('lanAuthUser') || !lanPass)) {
+          throw new Error('Allow LAN connections is on but no LAN username/password is set — refusing to expose an unauthenticated proxy. Set LAN auth in Settings or turn LAN sharing off.');
+        }
         /* ADV4-2 audit (hop/pre-controller variant): a
          * cancel during this await stopped the faces, but
          * this attempt had not issued its face start yet —
@@ -13728,6 +13951,9 @@ async function boot() {
     // in the rail as in the page (set per render below).
     window.__shootConnected = true;
   }
+  render();
+  await window.__emberRehydratePromise;
+  render();
   wireServiceEvents();
   // Boot reconciliation (audit W3): adopt whatever engines the
   // host already holds — with the same proofs as a fresh connect
@@ -13921,7 +14147,14 @@ async function boot() {
   // Home corner SESSION clock tick (1 s): repaints only the time
   // span when Home is on screen with a live session.
   telemetryEvery(() => {
+    if (typeof document !== 'undefined' && document.hidden) return; // BUILD 2102: no idle tick work hidden
     const eng = engineOf(currentScreen);
+    const posterSess = document.getElementById('poster-home-session');
+    if (posterSess) {
+      const st2102 = eng ? sessionStartByEngine[eng] : null;
+      const txt2102 = st2102 ? fmtElapsed(Date.now() - st2102) : '00:00:00';
+      if (posterSess.textContent !== txt2102) posterSess.textContent = txt2102;
+    }
     const t = document.querySelector('.cs-sess-time');
     if (t) {
       const start = eng ? sessionStartByEngine[eng] : null;

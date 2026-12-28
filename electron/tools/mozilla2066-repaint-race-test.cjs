@@ -431,7 +431,7 @@ async function pingInFlight(src) {
     run.onRec({ code: 'DE', ping_ms: 888 }); // duplicate
     run.onRec({ code: 'XX', ping_ms: 1 });   // never requested
     ok(h.panel.innerHTML.includes('Testing delay 1/2'), 'A-M3: duplicates do not advance progress past the truth');
-    ok(h.panel.innerHTML.includes('40 ms') && !h.panel.innerHTML.includes('999 ms'),
+    ok(h.panel.innerHTML.includes('40 <small>ms</small>') && !h.panel.innerHTML.includes('999'),
       'A-M3: duplicate record does not overwrite the first answer');
     ok(!h.panel.innerHTML.includes('data-code="XX"'), 'A-M3: unrequested code adds no phantom row');
     run.onRec({ code: 'NL', ping_ms: 60 });
