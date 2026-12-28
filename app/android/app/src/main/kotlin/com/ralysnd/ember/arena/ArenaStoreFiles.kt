@@ -26,8 +26,30 @@ object StoreFiles {
      */
     // B2180: store-copy lookup dropped (no store catalogue in Ember) —
     // straight context.assets.open, donor fallback behaviour.
-    fun open(context: Context, asset: String): InputStream =
-        context.assets.open(asset)
+    //
+    // Scan C M3 (2255 queue): worker scripts that ship BOTH as
+    // Flutter assets (assets/cloudflare/, read by the Dart
+    // deployers) and as Android assets (read here) were two
+    // identical copies in the APK (~1.7 MB for the four below).
+    // The Android-asset copies are deleted; native reads the
+    // single Flutter-asset copy through flutter_assets/. The
+    // plain name stays as fallback so a build that ever
+    // re-adds an Android copy (or drops the Flutter one)
+    // still resolves instead of breaking deploys.
+    private val FLUTTER_BUNDLED = setOf(
+        "mlm_worker.js", "worker.js", "edg_worker.js", "nahan_worker.js",
+    )
+
+    fun open(context: Context, asset: String): InputStream {
+        if (asset in FLUTTER_BUNDLED) {
+            try {
+                return context.assets.open("flutter_assets/assets/cloudflare/$asset")
+            } catch (e: Exception) {
+                // Fall through to the plain Android-asset name.
+            }
+        }
+        return context.assets.open(asset)
+    }
 
     fun readText(context: Context, asset: String): String =
         open(context, asset).bufferedReader().use { it.readText() }

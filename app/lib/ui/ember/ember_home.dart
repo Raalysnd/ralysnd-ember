@@ -1946,6 +1946,7 @@ class _PsiphonHome extends StatelessWidget {
                                   .emberHomeDisconnected),
                       ),
                       style: Ember.hero,
+                      textScaler: Ember.heroScaler(context),
                     ),
                     if (on && exit != null) ...[
                       const SizedBox(height: 4),
@@ -2061,6 +2062,7 @@ class _ConnectedHero extends StatelessWidget {
                 : AppLocalizations.of(context).emberShellConnectedNotAnswering),
           ),
           style: Ember.hero,
+          textScaler: Ember.heroScaler(context),
         ),
         // Build 2246 (#7): gate on — the proven exit flag
         // big, the claimed server flag small/split when it
@@ -2694,6 +2696,7 @@ class _DisconnectedHero extends StatelessWidget {
         Text(
           AppLocalizations.of(context).emberHomeDisconnected,
           style: Ember.hero,
+          textScaler: Ember.heroScaler(context),
         ),
       ],
     );
@@ -2920,6 +2923,7 @@ class _RateColumn extends StatelessWidget {
               child: Text(
                 localizeEngineMessage(AppLocalizations.of(context), (figure)),
                 style: Ember.hero,
+                textScaler: Ember.heroScaler(context),
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,

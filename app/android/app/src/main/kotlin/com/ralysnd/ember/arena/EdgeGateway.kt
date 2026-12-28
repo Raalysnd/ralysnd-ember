@@ -85,9 +85,18 @@ object EdgeGateway {
     fun modules(context: Context): List<Pair<String, String>> = cachedModules ?: synchronized(this) {
         cachedModules ?: run {
             val assets = context.applicationContext.assets
-            val names = assets.list(ASSET_DIR).orEmpty().filter { it.endsWith(".js") }.sorted()
+            // Scan C M3 (2255 queue): the edge_gateway modules
+            // ship once, as Flutter assets; the identical
+            // Android-asset copy is deleted. Plain dir stays
+            // as fallback.
+            var dir = "flutter_assets/assets/cloudflare/$ASSET_DIR"
+            var names = assets.list(dir).orEmpty().filter { it.endsWith(".js") }.sorted()
+            if (Gateway.MAIN_MODULE !in names) {
+                dir = ASSET_DIR
+                names = assets.list(dir).orEmpty().filter { it.endsWith(".js") }.sorted()
+            }
             check(Gateway.MAIN_MODULE in names) { "the gateway Worker's code is missing from the app" }
-            names.map { n -> n to assets.open("$ASSET_DIR/$n").use { it.readBytes().toString(Charsets.UTF_8) }.replace("\r\n", "\n") }
+            names.map { n -> n to assets.open("$dir/$n").use { it.readBytes().toString(Charsets.UTF_8) }.replace("\r\n", "\n") }
         }.also { cachedModules = it }
     }
 

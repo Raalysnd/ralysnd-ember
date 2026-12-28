@@ -287,6 +287,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
           // Build 2144: the page title in the samples' light
           // display type (hero style at the display step).
           style: Ember.hero.copyWith(fontSize: Ember.fontDisplay),
+          textScaler: Ember.heroScaler(context),
         ),
         actions: [
           Semantics(

@@ -809,7 +809,14 @@ class _Captcha extends StatelessWidget {
         // Build 2074 (audit item 15): the dialog's control
         // radius (18), not the old stock 8 dp box.
         borderRadius: BorderRadius.circular(18),
-        child: Image.memory(bytes, height: 120, fit: BoxFit.contain),
+        // Scan B L7: decode at the 120dp slot x DPR
+        // (captcha stays legible; cacheHeight only).
+        child: Image.memory(
+          bytes,
+          height: 120,
+          fit: BoxFit.contain,
+          cacheHeight: (120 * MediaQuery.devicePixelRatioOf(context)).round(),
+        ),
       );
     } on FormatException {
       return _ErrorBox(AppLocalizations.of(context).captchaBroken);

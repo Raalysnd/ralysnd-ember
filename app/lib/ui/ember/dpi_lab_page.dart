@@ -209,35 +209,38 @@ class _DpiLabPageState extends State<DpiLabPage> {
                     ),
                   ),
                   Expanded(
-                    child: ListView(
-                      children: [
-                        for (final p in _eligible)
-                          ListTile(
-                            leading: Icon(
-                              p.id == _profileId
-                                  ? Icons.radio_button_checked_rounded
-                                  : Icons.radio_button_unchecked_rounded,
-                              color: Ember.orange,
-                              size: 19,
-                            ),
-                            title: Text(
-                              localizeEngineMessage(
-                                AppLocalizations.of(context),
-                                (p.displayName),
-                              ),
-                              style: Ember.body.copyWith(color: Ember.text),
-                            ),
-                            subtitle: Text(
-                              localizeEngineMessage(
-                                AppLocalizations.of(context),
-                                ('${localizeEngineMessage(AppLocalizations.of(context), p.protocol.label)} · ${p.address}:${p.port}'),
-                              ),
-                              style: Ember.caption,
-                            ),
-                            selected: p.id == _profileId,
-                            onTap: () => Navigator.of(pageContext).pop(p.id),
+                    // Scan B M3 (2255 queue): builder, not
+                    // eager children over every eligible profile.
+                    child: ListView.builder(
+                      itemCount: _eligible.length,
+                      itemBuilder: (context, i) {
+                        final p = _eligible[i];
+                        return ListTile(
+                          leading: Icon(
+                            p.id == _profileId
+                                ? Icons.radio_button_checked_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            color: Ember.orange,
+                            size: 19,
                           ),
-                      ],
+                          title: Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (p.displayName),
+                            ),
+                            style: Ember.body.copyWith(color: Ember.text),
+                          ),
+                          subtitle: Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              ('${localizeEngineMessage(AppLocalizations.of(context), p.protocol.label)} · ${p.address}:${p.port}'),
+                            ),
+                            style: Ember.caption,
+                          ),
+                          selected: p.id == _profileId,
+                          onTap: () => Navigator.of(pageContext).pop(p.id),
+                        );
+                      },
                     ),
                   ),
                 ],

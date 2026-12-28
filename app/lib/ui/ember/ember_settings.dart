@@ -172,17 +172,17 @@ class EmberSettings extends StatelessWidget {
   }
 
   Widget _buildGuarded(BuildContext context) {
-    final v2ray = settings.emberMode == 1;
     // Build 2248: rebuild on settings edits only (see
     // XrayController.settingsVersion) — before this the
     // page listened to nothing and toggles looked dead.
-    if (v2ray) {
-      return ValueListenableBuilder<int>(
-        valueListenable: xray.settingsVersion,
-        builder: (context, _, _) => _settingsList(context),
-      );
-    }
-    return _settingsList(context);
+    // Scan B M1 (2255 queue): listen in EVERY mode, not
+    // only V2Ray — the cross-engine panel (daily report,
+    // tunnel MTU) renders in all modes, and outside V2Ray
+    // its controls stayed stale after a tap.
+    return ValueListenableBuilder<int>(
+      valueListenable: xray.settingsVersion,
+      builder: (context, _, _) => _settingsList(context),
+    );
   }
 
   Widget _settingsList(BuildContext context) {
@@ -196,15 +196,18 @@ class EmberSettings extends StatelessWidget {
     final masqueMode = settings.emberMode == 7;
     final urMode = settings.emberMode == 8;
     final qeliMode = settings.emberMode == 9;
-    return ListView(
-      // Build 2248 (lag): a smaller cache window builds
-      // fewer heavy panels ahead of the viewport.
-      cacheExtent: 120,
-      // Build 2074 (audit item 26): the bottom padding was
-      // 8 dp — the last rows and the credit sat flush against
-      // the shell's bottom bar. 32 dp clears it.
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-      children: [
+    // Scan B M4/M2 (2255 queue): panels are builder
+    // closures in a ListView.builder — off-screen panels
+    // are never built, and a settingsVersion rebuild
+    // re-runs only the visible items instead of the whole
+    // mega-list. Each closure reproduces its former
+    // top-level child verbatim inside a stretch Column
+    // (the ListView's own cross-axis behaviour).
+    final panels = <Widget Function()>[
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         // Build 2144 (reskin, pro6-settings sample): the
         // page title is the samples' huge light hero word.
         Align(
@@ -215,7 +218,19 @@ class EmberSettings extends StatelessWidget {
             textScaler: Ember.heroScaler(context),
           ),
         ),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         const SizedBox(height: 16),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         if (v2ray)
           _XraySection(
             xray: xray,
@@ -259,6 +274,12 @@ class EmberSettings extends StatelessWidget {
         // Build 2249: V2Ray feature panels moved to the
         // V2Ray engine page (owner: Settings too crowded).
         const SizedBox(height: 14),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         // Build 2065: the automation surface — the cross-engine
         // fallback chain (item 5), the auto-connect triggers
         // (item 14) and the read-only filtering probe (item 6).
@@ -471,6 +492,9 @@ class EmberSettings extends StatelessWidget {
                     selected: xray.settings.tunnelMtu == n,
                     onTap: () async {
                       xray.settings.tunnelMtu = n;
+                      // Scan B M1: repaint the chip selection
+                      // at once (save() alone never notifies).
+                      xray.notifySettingsChanged();
                       // The Mozilla connect path reads this
                       // mirror (AndroidCore.tunnelMtu); the
                       // shell sets it at load, this keeps it
@@ -483,6 +507,12 @@ class EmberSettings extends StatelessWidget {
             ),
           ],
         ),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         // Build 2095 (feature 7): the per-session
         // data budget. The shell warns at 80% and
         // disconnects at the cap.
@@ -524,7 +554,19 @@ class EmberSettings extends StatelessWidget {
             ],
           ),
         ),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         const SizedBox(height: 14),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         // Build 2159 (B11): the Assistant section — two
         // independent opt-ins (checks / changes, both
         // DEFAULT OFF) and the row into the diagnostics page.
@@ -576,10 +618,34 @@ class EmberSettings extends StatelessWidget {
             ),
           ],
         ),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         const SizedBox(height: 14),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         // Build 2075: Ember's own update feed (GitHub Releases).
         const _AppUpdatesPanel(),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         const SizedBox(height: 14),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         // Build 2096 (post-2095 audit L32): the settings
         // damage surface — build 2095 set the flag and
         // nothing ever read it, so a user whose settings
@@ -621,6 +687,12 @@ class EmberSettings extends StatelessWidget {
           ),
           const SizedBox(height: 14),
         ],
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         // Build 2097 (post-2096 audit C-L10): a failed save
         // is visible — saveError used to be write-only, set
         // by every failed save and read by nothing, so a
@@ -646,6 +718,12 @@ class EmberSettings extends StatelessWidget {
           ),
           const SizedBox(height: 14),
         ],
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         // Build 2075 (feature items 11 + 20): the PIN app
         // lock and the encrypted GitHub sync.
         MapSettingsPanel(
@@ -708,7 +786,19 @@ class EmberSettings extends StatelessWidget {
             ),
           ],
         ),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         const SizedBox(height: 14),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         MapSettingsPanel(
           title: l.generalSection,
           children: [
@@ -875,15 +965,45 @@ class EmberSettings extends StatelessWidget {
             ),
           ],
         ),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         const SizedBox(height: 18),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         Center(
           child: Text(
             AppLocalizations.of(context).emberBuiltBy,
             style: TextStyle(fontSize: Ember.fontMicro, color: MapUi.faint),
           ),
         ),
+          ],
+        ),
+        () => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
         const SizedBox(height: 6),
-      ],
+          ],
+        ),
+    ];
+    return ListView.builder(
+      // Build 2248 (lag): a smaller cache window builds
+      // fewer heavy panels ahead of the viewport.
+      cacheExtent: 120,
+      // Build 2074 (audit item 26): the bottom padding was
+      // 8 dp — the last rows and the credit sat flush against
+      // the shell's bottom bar. 32 dp clears it.
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      itemCount: panels.length,
+      itemBuilder: (context, i) => panels[i](),
     );
   }
 }

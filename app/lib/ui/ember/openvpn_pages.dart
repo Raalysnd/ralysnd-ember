@@ -1869,6 +1869,7 @@ class OpenVpnStatusView extends StatelessWidget {
                 style: Ember.hero.copyWith(
                   shadows: const [Shadow(color: Colors.black, blurRadius: 6)],
                 ),
+                textScaler: Ember.heroScaler(context),
               ),
             ),
             const SizedBox(height: 16),

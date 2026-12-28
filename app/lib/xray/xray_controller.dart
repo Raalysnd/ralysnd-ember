@@ -174,6 +174,44 @@ const int helperReadErrorJournalMaxInWindow = 2;
 /// Build 2248: worker-isolate store encoder (see _writeStore).
 String _encodeStoreDoc(Map<String, Object?> doc) => jsonEncode(doc);
 
+/// Scan B M2 (2255 queue): scrub + encode the store
+/// document in a worker isolate. The raw document is
+/// built on the UI isolate (it reads live profile/
+/// settings objects), but the deep scrub of every
+/// profile/subscription and the JSON encode — the
+/// O(store) CPU that stalled toggle taps — run here.
+/// Pure top-level so compute() can spawn it and tests
+/// can lock its equivalence with the inline scrub in
+/// _buildStoreDoc(scrubSecrets: true): live and damaged
+/// entries scrub through the same functions
+/// (scrubDamaged*Json delegate to scrub*Json), settings
+/// through scrubSettingsSecrets, warp through
+/// scrubWarpProfileJson, and the direct-exit baseline
+/// address blanks exactly as the inline shape does.
+/// The raw (unscrubbed) document never leaves process
+/// memory: the worker returns only the encoded string,
+/// and the caller writes nothing when vaulting failed.
+String scrubAndEncodeStoreDoc((Map<String, Object?>, bool) args) {
+  final (doc, scrub) = args;
+  if (!scrub) return jsonEncode(doc);
+  Map<String, dynamic> asJsonMap(Object? v) =>
+      Map<String, dynamic>.from(v as Map);
+  final out = Map<String, Object?>.of(doc);
+  out['profiles'] = [
+    for (final e in doc['profiles'] as List) scrubProfileJson(asJsonMap(e)),
+  ];
+  out['subscriptions'] = [
+    for (final e in doc['subscriptions'] as List)
+      scrubSubscriptionJson(asJsonMap(e)),
+  ];
+  out['settings'] = scrubSettingsSecrets(
+    Map<String, Object?>.from(doc['settings'] as Map),
+  );
+  out['warpProfile'] = scrubWarpProfileJson(asJsonMap(doc['warpProfile']));
+  out['directExitBaselineIp'] = '';
+  return jsonEncode(out);
+}
+
 class _HelperReadErrorJournal {
   _HelperReadErrorJournal(this.epoch, this.windowStartMs);
   final int epoch;
@@ -4846,6 +4884,11 @@ class XrayController extends ChangeNotifier {
   /// persists the setting with the store.
   Future<void> setProblemReportEnabled(bool v) async {
     settings.dailyProblemReport = v;
+    // Scan B M1 (2255 queue): bump settingsVersion at
+    // once so the Settings toggle + conditional report
+    // row repaint immediately in every engine mode —
+    // notifyListeners alone never rebuilt that page.
+    notifySettingsChanged();
     if (v) await _loadProblemJournal();
     await _save();
     notifyListeners();
@@ -6016,14 +6059,19 @@ class XrayController extends ChangeNotifier {
       final tmp = File('${file.path}.tmp');
       // Build 2248 (lag/battery): encoding the whole store
       // (every profile) ran on the UI isolate per save.
-      // The document is plain JSON values, so encode it in
-      // a worker isolate; fall back inline if it refuses.
-      final doc = _buildStoreDoc(scrubSecrets: scrubbed);
+      // Scan B M2 (2255 queue): the deep scrub joins the
+      // encode in the worker — the raw document is plain
+      // JSON values built from live objects here, then
+      // scrubAndEncodeStoreDoc scrubs (when vaulted) and
+      // encodes off the UI isolate. The inline fallback
+      // runs the SAME function, so a refused isolate can
+      // never write an unscrubbed document.
+      final doc = _buildStoreDoc(scrubSecrets: false);
       String encoded;
       try {
-        encoded = await compute(_encodeStoreDoc, doc);
+        encoded = await compute(scrubAndEncodeStoreDoc, (doc, scrubbed));
       } catch (_) {
-        encoded = jsonEncode(doc);
+        encoded = scrubAndEncodeStoreDoc((doc, scrubbed));
       }
       await tmp.writeAsString(encoded, flush: true);
       await tmp.rename(file.path);
@@ -10677,7 +10725,13 @@ class XrayController extends ChangeNotifier {
     // future build that changes the document shape can refuse
     // a backup it cannot read, instead of half-restoring it.
     doc['schemaVersion'] = backupSchemaVersion;
-    return jsonEncode(doc);
+    // Scan B M2: encode off the UI isolate (the document
+    // is already scrubbed above); inline fallback.
+    try {
+      return await compute(_encodeStoreDoc, doc);
+    } catch (_) {
+      return jsonEncode(doc);
+    }
   }
 
   /// Restores a backup document; returns null when it is not

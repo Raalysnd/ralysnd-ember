@@ -297,6 +297,20 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
                                     : Image.memory(
                                         snap.data!,
                                         gaplessPlayback: true,
+                                        // Scan B L7: decode at the
+                                        // 40dp slot, not full icon size.
+                                        cacheWidth:
+                                            (40 *
+                                                    MediaQuery.devicePixelRatioOf(
+                                                      context,
+                                                    ))
+                                                .round(),
+                                        cacheHeight:
+                                            (40 *
+                                                    MediaQuery.devicePixelRatioOf(
+                                                      context,
+                                                    ))
+                                                .round(),
                                       ),
                               ),
                             ),

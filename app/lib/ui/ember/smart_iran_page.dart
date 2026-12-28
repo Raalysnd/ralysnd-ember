@@ -329,7 +329,16 @@ class _AppRow extends StatelessWidget {
                 }
                 return ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.memory(bytes, width: 32, height: 32),
+                  // Scan B L7: decode at the 32dp slot x DPR.
+                  child: Image.memory(
+                    bytes,
+                    width: 32,
+                    height: 32,
+                    cacheWidth: (32 * MediaQuery.devicePixelRatioOf(context))
+                        .round(),
+                    cacheHeight: (32 * MediaQuery.devicePixelRatioOf(context))
+                        .round(),
+                  ),
                 );
               },
             ),

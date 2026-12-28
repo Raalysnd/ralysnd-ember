@@ -38,17 +38,21 @@ Future<Profile?> _pickProfile(
 ) => showModalBottomSheet<Profile>(
   context: context,
   builder: (sheetContext) => SafeArea(
-    child: ListView(
+    // Scan B M3 (2255 queue): builder, not eager children
+    // — a store with thousands of profiles built every
+    // row before the sheet could open.
+    child: ListView.builder(
       shrinkWrap: true,
-      children: [
-        ListTile(title: Text(title)),
-        for (final p in profiles)
-          ListTile(
-            title: Text(p.displayName),
-            subtitle: Text('${p.protocol.name} • ${p.address}'),
-            onTap: () => Navigator.pop(sheetContext, p),
-          ),
-      ],
+      itemCount: profiles.length + 1,
+      itemBuilder: (context, i) {
+        if (i == 0) return ListTile(title: Text(title));
+        final p = profiles[i - 1];
+        return ListTile(
+          title: Text(p.displayName),
+          subtitle: Text('${p.protocol.name} • ${p.address}'),
+          onTap: () => Navigator.pop(sheetContext, p),
+        );
+      },
     ),
   ),
 );

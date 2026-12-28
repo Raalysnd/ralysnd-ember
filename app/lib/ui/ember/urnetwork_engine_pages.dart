@@ -53,6 +53,7 @@ class UrHomePage extends StatelessWidget {
               Text(
                 AppLocalizations.of(context).emberUrnetworkPageUrnetwork,
                 style: Ember.hero,
+                textScaler: Ember.heroScaler(context),
               ),
               const SizedBox(height: 8),
               Row(

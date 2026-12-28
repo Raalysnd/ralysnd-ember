@@ -2143,6 +2143,7 @@ class WireGuardAboutView extends StatelessWidget {
               child: Text(
                 AppLocalizations.of(context).emberWireguardPagesWireguard,
                 style: Ember.hero,
+                textScaler: Ember.heroScaler(context),
               ),
             ),
             Center(

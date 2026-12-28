@@ -2646,6 +2646,7 @@ class AetherAboutView extends StatelessWidget {
                 // Build 2145: the About title at the samples'
                 // hero scale, like the WireGuard About title.
                 style: Ember.hero,
+                textScaler: Ember.heroScaler(context),
               ),
             ),
             Center(

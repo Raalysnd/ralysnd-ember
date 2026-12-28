@@ -762,9 +762,13 @@ class _LocationRow extends StatelessWidget {
       if (ms > 0)
         // Build 2214 (rescan 2213 B4): stale was dimming
         // only — TalkBack read the old number as fresh.
+        // Scan B L5 (2255 queue): the ping band word rides
+        // here too — Mozilla rows were the one ping surface
+        // where good/fair/poor was colour-alone.
         stale
-            ? '${latDigits(ms)} ${l.msUnit}, ${l.emberServersStalePing}'
-            : '${latDigits(ms)} ${l.msUnit}'
+            ? '${latDigits(ms)} ${l.msUnit}, ${pingBandWord(ms)}, '
+                  '${l.emberServersStalePing}'
+            : '${latDigits(ms)} ${l.msUnit}, ${pingBandWord(ms)}'
       else if (location.pingError.isNotEmpty)
         AppLocalizations.of(context).emberServersFailed,
     ].join(', ');
@@ -1608,6 +1612,26 @@ class _V2rayServersState extends State<_V2rayServers> {
         : base;
   }
 
+  /// Scan B L1 (2255 queue): per-profile lower-cased
+  /// search haystack, cached by profile id and validated
+  /// against the exact source fields — typing in search
+  /// used to lower-case three strings per profile per
+  /// build. A rename/address change misses the cache by
+  /// construction (the source key differs), never stale.
+  final Map<String, (String, String)> _searchHaystacks = {};
+
+  String _haystack(Profile p) {
+    final source = '${p.displayName}\u0000${p.name}\u0000${p.address}';
+    final hit = _searchHaystacks[p.id];
+    if (hit != null && hit.$1 == source) return hit.$2;
+    if (_searchHaystacks.length > xray.profiles.length * 2 + 64) {
+      _searchHaystacks.clear();
+    }
+    final hay = source.toLowerCase();
+    _searchHaystacks[p.id] = (source, hay);
+    return hay;
+  }
+
   List<Profile> _shown(List<Profile> all) {
     // Round-2 (NEW-5): unfiltered = the list itself, no
     // O(n) copy per group per tick. Callers only read.
@@ -1621,10 +1645,11 @@ class _V2rayServersState extends State<_V2rayServers> {
       if (_query.isEmpty) return true;
       // Build 2045: search matches the name the user sees AND the
       // server name, so a renamed config is still found by the
-      // name the provider gave it.
-      return p.displayName.toLowerCase().contains(q) ||
-          p.name.toLowerCase().contains(q) ||
-          p.address.toLowerCase().contains(q);
+      // name the provider gave it. Scan B L1: one cached
+      // haystack contains() instead of three lower-cases;
+      // the NUL separators keep a query from matching
+      // across field boundaries.
+      return _haystack(p).contains(q);
     }).toList();
   }
 

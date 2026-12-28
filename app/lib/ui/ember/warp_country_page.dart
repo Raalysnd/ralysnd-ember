@@ -525,6 +525,7 @@ class _WarpCountryPageState extends State<WarpCountryPage>
         title: Text(
           l.warpCountryTitle,
           style: Ember.hero.copyWith(fontSize: Ember.fontDisplay),
+          textScaler: Ember.heroScaler(context),
         ),
       ),
       body: EmberBackground(

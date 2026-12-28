@@ -478,6 +478,7 @@ class _AppLockPageState extends State<AppLockPage> {
                               style: Ember.hero.copyWith(
                                 fontSize: Ember.fontLockTitle,
                               ),
+                              textScaler: Ember.heroScaler(context),
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 8),
@@ -610,6 +611,10 @@ class _AppLockPageState extends State<AppLockPage> {
                                                     // numerals are the hero
                                                     // step, light.
                                                     style: Ember.hero,
+                                                    textScaler:
+                                                        Ember.heroScaler(
+                                                          context,
+                                                        ),
                                                   ),
                                           ),
                                         ),

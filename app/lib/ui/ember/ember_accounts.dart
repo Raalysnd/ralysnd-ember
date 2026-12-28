@@ -150,6 +150,7 @@ class _MozillaAccounts extends StatelessWidget {
                       (l.modeMozilla.isEmpty ? '?' : l.modeMozilla[0]),
                     ),
                     style: Ember.hero.copyWith(color: Ember.orange),
+                    textScaler: Ember.heroScaler(context),
                   ),
                 ),
               ),
@@ -213,25 +214,31 @@ class _MozillaAccounts extends StatelessWidget {
                   core,
                   browserFallbackOffer: signinBrowserFallbackOffer,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.add_rounded,
-                        size: 18,
-                        color: Ember.orange,
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        l.addFirefoxAccount,
-                        style: const TextStyle(
-                          fontSize: Ember.fontTitle,
-                          fontWeight: FontWeight.w600,
+                // Scan B L3 (2255 queue): guaranteed 48dp
+                // tap height (14+14 padding + text was
+                // borderline under 48 at small font scales).
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.add_rounded,
+                          size: 18,
                           color: Ember.orange,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 10),
+                        Text(
+                          l.addFirefoxAccount,
+                          style: const TextStyle(
+                            fontSize: Ember.fontTitle,
+                            fontWeight: FontWeight.w600,
+                            color: Ember.orange,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -868,25 +875,30 @@ class V2raySubsPage extends StatelessWidget {
                   child: InkWell(
                     onTap: () => Navigator.of(context).maybePop(),
                     borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 15,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.arrow_back_rounded,
-                            size: 18,
-                            color: Ember.orange,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            AppLocalizations.of(context).emberShellBack,
-                            style: Ember.microLabelOrange,
-                          ),
-                        ],
+                    // Scan B L3: guaranteed 48dp tap height
+                    // (15+15 padding + 18 icon was borderline).
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 15,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 18,
+                              color: Ember.orange,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              AppLocalizations.of(context).emberShellBack,
+                              style: Ember.microLabelOrange,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
