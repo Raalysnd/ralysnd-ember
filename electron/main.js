@@ -993,7 +993,9 @@ const httpApi = createHttpApi({
    * the PIN and gates sensitive routes while locked
    * (host/http-api.js APP_LOCK_ALLOW). */
   appLock: { isLocked: appLockIsLocked, status: appLockStatus, unlock: appLockUnlock,
-    resetLegacyPin: appLockResetLegacyPin },
+    resetLegacyPin: appLockResetLegacyPin,
+    verifyCurrent: appLockVerifyCurrent, setPin: appLockSetPin,
+    removePin: appLockRemovePin },
 });
 
 /* ---------- paths ----------
@@ -4109,6 +4111,155 @@ async function appLockResetLegacyPin(pin) {
   }
   try { hostLog.log('ember-host: app-lock: legacy PIN re-set completed'); } catch {}
   return { reset: true };
+}
+/* BUILD 2103 (scan L-3): Settings PIN change used to fetch
+ * the PIN hash into the renderer and verify/write there.
+ * Main owns all three now — verify-current (turn-off /
+ * pre-check), set-pin (first set + change; re-verifies the
+ * current PIN itself, never trusts a prior verify), and
+ * remove-pin. Same lockout counters as unlock, same legacy
+ * upgrade + re-set marker, same legacy same-PIN refusal as
+ * the forced reset. Routes are NOT in APP_LOCK_ALLOW: a
+ * locked session cannot reach them, and an armed-but-locked
+ * session is refused here too. Lock OFF with a PIN set is
+ * the normal Settings case and verifies normally. */
+function appLockPinHashCreate2103(pin) {
+  const salt = crypto.randomBytes(16);
+  const bits = crypto.pbkdf2Sync(String(pin), salt, 210000, 32, 'sha256');
+  return 'v2:' + salt.toString('hex') + ':210000:' + bits.toString('hex');
+}
+function appLockLegacyOutstanding2103(stored) {
+  if (!stored) return false;
+  if (!String(stored).startsWith('v2:')) return true;
+  try {
+    const marker = secretGet(APP_LOCK_LEGACY_RESET_KEY);
+    return typeof marker === 'string' && marker.length > 0;
+  } catch { return false; }
+}
+/* One wrong try against the shared lockout (mirrors unlock):
+ * returns a result object when the lockout trips, else null. */
+function appLockNoteWrong2103() {
+  appLockWrong++;
+  if (appLockWrong >= 5) {
+    appLockWrong = 0;
+    appLockLockedUntil = Date.now() + appLockLockoutMs;
+    const waitMs = appLockLockoutMs;
+    appLockLockoutMs = Math.min(appLockLockoutMs * 2, 300000);
+    try { hostLog.log('ember-host: app-lock: 5 wrong PINs — PIN verification locked out for ' + Math.round(waitMs / 1000) + ' s'); } catch {}
+    return { retryAfterMs: waitMs,
+      error: 'Too many wrong PINs — wait ' + Math.round(waitMs / 1000) + ' s.' };
+  }
+  return null;
+}
+function appLockLockoutWait2103() {
+  const wait = appLockLockedUntil - Date.now();
+  return wait > 0 ? { retryAfterMs: wait,
+    error: 'Too many wrong PINs — wait ' + Math.ceil(wait / 1000) + ' s.' } : null;
+}
+function appLockSessionGate2103() {
+  const a = appLockArmed();
+  if (a.armed && !appLockSessionUnlocked) {
+    return 'Unlock Ember first, then change the PIN.';
+  }
+  if (a.error) return 'Ember is locked — ' + a.error + '.';
+  return null;
+}
+/* Verify a PIN against the stored hash with lockout +
+ * legacy upgrade. Returns { ok, stored } or { ok:false,
+ * error, retryAfterMs? }. stored is the PRE-upgrade value
+ * (legacy same-PIN checks compare against it). */
+async function appLockVerifyStored2103(pin) {
+  const wait = appLockLockoutWait2103();
+  if (wait) return { ok: false, ...wait };
+  let stored = null;
+  try { stored = secretGet(APP_LOCK_PIN_KEY); } catch {
+    return { ok: false, error: 'The PIN vault could not be read.' };
+  }
+  if (!stored) return { ok: false, stored: null, error: 'No app-lock PIN is set.' };
+  const ok = await appLockPinVerify(pin == null ? '' : pin, stored);
+  if (!ok) {
+    const tripped = appLockNoteWrong2103();
+    if (tripped) return { ok: false, stored, ...tripped };
+    return { ok: false, stored, error: 'Wrong PIN — try again.' };
+  }
+  appLockWrong = 0;
+  appLockLockoutMs = 30000;
+  if (!String(stored).startsWith('v2:')) {
+    try {
+      secretSet(APP_LOCK_PIN_KEY, appLockPinHashCreate2103(pin));
+      secretSet(APP_LOCK_LEGACY_RESET_KEY, '1');
+    } catch {}
+  }
+  return { ok: true, stored };
+}
+async function appLockVerifyCurrent(pin) {
+  const gate = appLockSessionGate2103();
+  if (gate) return { verified: false, error: gate };
+  const r = await appLockVerifyStored2103(pin);
+  if (!r.ok) return { verified: false, error: r.error,
+    ...(r.retryAfterMs ? { retryAfterMs: r.retryAfterMs } : {}) };
+  return { verified: true,
+    legacyPin: appLockLegacyOutstanding2103(r.stored) };
+}
+async function appLockSetPin(body) {
+  const gate = appLockSessionGate2103();
+  if (gate) return { set: false, error: gate };
+  const next = body && body.newPin != null ? String(body.newPin) : '';
+  if (next.length < 4) {
+    return { set: false, error: 'A new PIN of at least 4 characters is required.' };
+  }
+  let stored = null;
+  try { stored = secretGet(APP_LOCK_PIN_KEY); } catch {
+    return { set: false, error: 'The PIN vault could not be read.' };
+  }
+  if (stored) {
+    const cur = body && body.currentPin != null ? String(body.currentPin) : '';
+    const r = await appLockVerifyStored2103(cur);
+    if (!r.ok) return { set: false, error: r.error,
+      ...(r.retryAfterMs ? { retryAfterMs: r.retryAfterMs } : {}) };
+    /* Legacy demand outstanding (weak hash format and/or
+     * marker — verify above may have just upgraded the
+     * format, so the marker leg matters): the SAME PIN is
+     * refused, exactly like the forced reset. Compare
+     * against the current stored hash (post-upgrade shape
+     * still verifies the same PIN). */
+    let current = null;
+    try { current = secretGet(APP_LOCK_PIN_KEY); } catch { current = r.stored; }
+    if (appLockLegacyOutstanding2103(r.stored) &&
+        await appLockPinVerify(next, current)) {
+      return { set: false, samePin: true,
+        error: 'That is the current PIN — the old hash was weak, so the new PIN must be different.' };
+    }
+  }
+  try {
+    secretSetMany({
+      [APP_LOCK_PIN_KEY]: appLockPinHashCreate2103(next),
+      [APP_LOCK_LEGACY_RESET_KEY]: '',
+    });
+  } catch (e) {
+    return { set: false,
+      error: 'The new PIN could not be stored: ' + String((e && e.message) || e) };
+  }
+  try { hostLog.log('ember-host: app-lock: PIN set'); } catch {}
+  return { set: true };
+}
+async function appLockRemovePin(pin) {
+  const gate = appLockSessionGate2103();
+  if (gate) return { removed: false, error: gate };
+  const r = await appLockVerifyStored2103(pin);
+  if (!r.ok) return { removed: false, error: r.error,
+    ...(r.retryAfterMs ? { retryAfterMs: r.retryAfterMs } : {}) };
+  try {
+    secretSetMany({
+      [APP_LOCK_PIN_KEY]: '',
+      [APP_LOCK_LEGACY_RESET_KEY]: '',
+    });
+  } catch (e) {
+    return { removed: false,
+      error: 'The PIN could not be removed: ' + String((e && e.message) || e) };
+  }
+  try { hostLog.log('ember-host: app-lock: PIN removed'); } catch {}
+  return { removed: true };
 }
 /* ---------- window controls (owner requirement C) ----------
  * The frameless window's minimize / maximize / close, driven by the

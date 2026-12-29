@@ -824,6 +824,12 @@ async function buildHost() {
     windowMinimize: H.windowMinimize, windowMaximizeToggle: H.windowMaximizeToggle,
     windowClose: H.windowClose, windowIsMaximized: H.windowIsMaximized,
     windowStateSnapshot: () => (fakeWin && !fakeWin.isDestroyed() ? { maximized: fakeWin.isMaximized() } : null),
+    /* BUILD 2103 (scan L-3): real main app-lock handlers —
+     * Settings PIN verify/set/remove never fetch the hash. */
+    appLock: { isLocked: H.appLockIsLocked, status: H.appLockStatus,
+      unlock: H.appLockUnlock, resetLegacyPin: H.appLockResetLegacyPin,
+      verifyCurrent: H.appLockVerifyCurrent, setPin: H.appLockSetPin,
+      removePin: H.appLockRemovePin },
   });
   const started = await httpApi.start();
   apiPort = started.port;
@@ -2630,7 +2636,7 @@ test('T19 app.js boot + wrappers — DOM-stubbed boot against the live host', as
     okBtn.onclick();
   }
   const appSrc = fs.readFileSync(path.join(ROOT, 'renderer', 'app.js'), 'utf8');
-  eval(appSrc + '\n;window.__emberAppTest = { storeGet, storeSet, secretsGet, secretsHas, secretsSet, checkUpdate, exportBackup, importBackup, setPinFlow, wireWindowControls, sha256Hex };');
+  eval(appSrc + '\n;window.__emberAppTest = { storeGet, storeSet, secretsGet, secretsHas, secretsSet, checkUpdate, exportBackup, importBackup, setPinFlow, wireWindowControls };');
   const AT = global.window.__emberAppTest;
   ok(AT && typeof AT.storeGet === 'function', 'app.js eval exposes the test seam');
   /* boot() runs at load: wait for its meta + whole-store
@@ -2681,7 +2687,7 @@ test('T19 app.js boot + wrappers — DOM-stubbed boot against the live host', as
   await answerDialog('1234');
   await answerDialog('1234');
   eq(await pinP, true, 'app.js setPinFlow completes with matching PINs');
-  ok(/^v2:[0-9a-f]{32}:\d+:[0-9a-f]{64}$/.test(await AT.secretsGet('appLockPinHash')), 'app.js PIN flow stores a salted PBKDF2 hash in the vault');
+  ok(/^v2:[0-9a-f]{32}:\d+:[0-9a-f]{64}$/.test(H.secretGet('appLockPinHash') || ''), 'app.js PIN flow stores a salted PBKDF2 hash in the vault (BUILD 2103: written main-side, read here via main handlers only)');
   eq(await AT.secretsHas('appLockPinHash'), true, 'app.js PIN flow: the PIN hash exists afterwards');
   /* Window controls through the app's own wiring. */
   AT.wireWindowControls();

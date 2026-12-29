@@ -693,65 +693,66 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
        'final7 L-2 prepare settle retires spawn-gate ownership flag');
   }
 
-  /* L-4 behavioural: same PIN refused in Settings when the
-   * stored hash is legacy-format even with no marker; the
-   * renderer upgrade persists the demand; v2 same-PIN
-   * change (no weak hash) is not over-blocked. */
+  /* L-4 behavioural (BUILD 2103: moved main-side, scan L-3):
+   * same PIN refused when the stored hash is legacy-format
+   * even with no marker; the main upgrade persists the
+   * demand; v2 same-PIN change is not over-blocked. The
+   * renderer never holds the hash. */
   {
     const nodeCrypto = require('crypto');
-    const pinCode = slice(appSrc, 'const APP_LOCK_PIN_KEY',
-      'async function wireAppLockRows');
     const legacyHash = nodeCrypto.createHash('sha256').update('1234').digest('hex');
+    const pinCode = slice(mainSrc, "const APP_LOCK_PIN_KEY = 'appLockPinHash';",
+      '/* ---------- window controls');
     const makePin = (seed) => {
-      const store = new Map(Object.entries(seed || {}));
-      const S = { prompts: [], errors: [] };
+      const store = Object.assign({}, seed || {});
       const ctx = {
-        secretsGet: async (k) => (store.has(k) ? store.get(k) : null),
-        secretsHas: async (k) => !!(store.get(k) && store.get(k).length),
-        secretsSet: async (k, v) => { store.set(k, v); },
-        emberPrompt: async () => S.prompts.shift(),
-        showSvcError: (e) => S.errors.push(e.message),
-        showSvcNote: () => {},
+        crypto: nodeCrypto, SHOOT: false, secretsCorrupt: false,
+        hostLog: { log: () => {} },
+        loadState: () => ({ settings: {} }),
+        readSecrets: () => store,
+        secretGet: (k) => (store[k] ? store[k] : null),
+        secretSet: (k, v) => { if (v) store[k] = v; else delete store[k]; },
+        secretSetMany: (e) => { for (const [k, v] of Object.entries(e)) {
+          if (v) store[k] = v; else delete store[k]; } },
       };
       const F = new Function(...Object.keys(ctx),
-        pinCode + '\nreturn { setPinFlow, pinVerify, pinHashCreate, pinVerifyAndUpgrade };')
+        pinCode + '\nreturn { appLockVerifyCurrent, appLockSetPin };')
         (...Object.values(ctx));
-      return { store, S, F };
+      return { store, F };
     };
     {
-      const { store, S, F } = makePin({ appLockPinHash: legacyHash });
-      S.prompts = ['1234', '1234', '1234'];
-      const same = await F.setPinFlow();
-      ok(same === false && S.errors.some(m => /must be different/.test(m)) &&
-         store.get('appLockLegacyResetRequired') === '1' &&
-         String(store.get('appLockPinHash')).startsWith('v2:'),
-         'final7 L-4 legacy hash, no marker: same PIN refused in Settings, demand persisted',
-         JSON.stringify([same, S.errors, store.get('appLockLegacyResetRequired')]));
-      S.prompts = ['1234', '5678', '5678'];
-      const changed = await F.setPinFlow();
-      ok(changed === true && store.get('appLockLegacyResetRequired') === '' &&
-         await F.pinVerify('5678', store.get('appLockPinHash')),
+      const { store, F } = makePin({ appLockPinHash: legacyHash });
+      const same = await F.appLockSetPin({ currentPin: '1234', newPin: '1234' });
+      ok(same.set === false && /must be different/.test(same.error) &&
+         store.appLockLegacyResetRequired === '1' &&
+         String(store.appLockPinHash).startsWith('v2:'),
+         'final7 L-4 legacy hash, no marker: same PIN refused main-side, demand persisted',
+         JSON.stringify([same, store.appLockLegacyResetRequired]));
+      const changed = await F.appLockSetPin({ currentPin: '1234', newPin: '5678' });
+      ok(changed.set === true && !store.appLockLegacyResetRequired &&
+         (await F.appLockVerifyCurrent('5678')).verified === true,
          'final7 L-4 different PIN completes and clears the demand');
     }
     {
       const { store, F } = makePin({ appLockPinHash: legacyHash });
-      ok(await F.pinVerifyAndUpgrade('9999') === false &&
-         !store.get('appLockLegacyResetRequired') &&
-         store.get('appLockPinHash') === legacyHash,
+      ok((await F.appLockVerifyCurrent('9999')).verified === false &&
+         !store.appLockLegacyResetRequired &&
+         store.appLockPinHash === legacyHash,
          'final7 L-4 wrong PIN: no upgrade, no marker');
-      ok(await F.pinVerifyAndUpgrade('1234') === true &&
-         store.get('appLockLegacyResetRequired') === '1' &&
-         String(store.get('appLockPinHash')).startsWith('v2:'),
-         'final7 L-4 renderer legacy upgrade persists the re-set demand');
+      ok((await F.appLockVerifyCurrent('1234')).verified === true &&
+         store.appLockLegacyResetRequired === '1' &&
+         String(store.appLockPinHash).startsWith('v2:'),
+         'final7 L-4 main legacy upgrade persists the re-set demand');
     }
     {
       const seed = makePin({});
-      const v2 = await seed.F.pinHashCreate('1234');
-      const { S, F } = makePin({ appLockPinHash: v2 });
-      S.prompts = ['1234', '1234', '1234'];
-      ok(await F.setPinFlow() === true,
+      await seed.F.appLockSetPin({ newPin: '1234' });
+      const { F } = makePin({ appLockPinHash: seed.store.appLockPinHash });
+      ok((await F.appLockSetPin({ currentPin: '1234', newPin: '1234' })).set === true,
          'final7 L-4 v2 hash, no marker: same-PIN change not over-blocked');
     }
+    ok(!appSrc.includes('secretsGet(APP_LOCK_PIN_KEY)'),
+       'BUILD 2103 L-3 renderer never fetches the PIN hash');
   }
 
   /* L-3 behavioural: sync leg reads only known sensitive

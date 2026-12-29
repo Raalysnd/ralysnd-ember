@@ -242,8 +242,11 @@ function extractFn(src, marker) {
     'T-4: unmeasured is unknown, never green');
   ok(pingHealth(120.4).cls === 'h-ok' && pingChipHtml(120.4).includes('pingplain ping-good'),
     'T-4: rounding agrees with chip (120.4 green)');
-  ok(/pingHealth\(pingMs\)/.test(appSrc) && /pingHealth\(r\.ms\)/.test(appSrc),
-    'T-4: Home selected + fastest rows route through pingHealth');
+  /* BUILD 2103 (scan L-2): Home selected ping is the plain
+   * chip now; fastest rows keep the health word. */
+  ok(/pingChipHtml\(pingMs\)/.test(appSrc) && !/pingHealth\(pingMs\)/.test(appSrc) &&
+     /pingHealth\(r\.ms\)/.test(appSrc),
+    'T-4: Home selected ping = plain chip (2103), fastest rows route through pingHealth');
   ok(!/pingMs <= 120 \? 'h-ok'/.test(appSrc) &&
     !/fast \? 'h-ok' : 'h-slow'/.test(appSrc),
     'T-4: no binary Home colour ternary remains');
@@ -253,17 +256,17 @@ function extractFn(src, marker) {
 
 /* ---- Stamps + suite parity ---- */
 {
-  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2102'),
+  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2103'),
     'stamps: rail/footer 2099 (2086 re-pin)');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('v2093') && tpl.includes('v2102') && tpl.includes('BUILD 2102'),
+  ok(!tpl.includes('v2093') && tpl.includes('v2103') && tpl.includes('BUILD 2103'),
     'stamps: templates v2072, no 2071 stamp remains (2072 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts',
     'build-windows.ps1'), 'utf8');
-  ok(ps1.includes('$BuildNumber = 2102'), 'stamps: ps1 default 2099 (2086 re-pin)');
+  ok(ps1.includes('$BuildNumber = 2103'), 'stamps: ps1 default 2099 (2086 re-pin)');
   const wf = fs.readFileSync(path.join(electronDir, '..', '.github',
     'workflows', 'windows.yml'), 'utf8');
-  ok((wf.match(/-BuildNumber 2102/g) || []).length === 3 &&
+  ok((wf.match(/-BuildNumber 2103/g) || []).length === 3 &&
     !wf.includes('-BuildNumber 2087'), 'stamps: workflow 2099 x3 (2086 re-pin)');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);

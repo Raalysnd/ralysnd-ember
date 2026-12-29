@@ -58,7 +58,10 @@ const sliceOf = (src, from, to) => {
 };
 
 const helpersChunk = sliceOf(appSrc, 'const ENGINES =',
-  'let templates');
+  'let templates') +
+  /* BUILD 2103 (scan L-2): paintHome's selected ping is the
+   * shared plain chip now — extract it too. */
+  sliceOf(appSrc, 'function pingChipHtml', 'function buildServerRow');
 const engineOfChunk = sliceOf(appSrc, 'function engineOf',
   'function esc');
 const selChunk = sliceOf(appSrc, 'function selectedProfile()',

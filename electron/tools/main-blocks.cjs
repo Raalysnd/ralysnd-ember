@@ -167,7 +167,11 @@ function loadMainHandlers(mainSrc, stubs) {
     'tcpPingProbe, fetchTextNet, speedTestNet, fetchTextViaSocksNet, socksHttpsGet, dnsProbeNet, ' +
     'saveTextFile, saveDailyReport, backupExport, backupImport, writeEngineConfig, ' +
     'windowMinimize, windowMaximizeToggle, windowClose, windowIsMaximized, ' +
-    'shellOpen, appMeta, setProtection };';
+    'shellOpen, appMeta, setProtection, ' +
+    /* BUILD 2103: real main app-lock (verify/set/remove) for
+     * the contract host deps. */
+    'appLockIsLocked, appLockStatus, appLockUnlock, appLockResetLegacyPin, ' +
+    'appLockVerifyCurrent, appLockSetPin, appLockRemovePin };';
   /* appRoot reads main.js's own __dirname (path.join(__dirname,
    * '..') in dev); a `new Function` body has no module scope, so
    * pass the real electron dir as a parameter of the same name. */

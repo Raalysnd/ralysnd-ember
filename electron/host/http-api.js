@@ -909,7 +909,8 @@ function createHttpApi(deps) {
     { method: 'POST', pattern: ['api', 'net', 'fetch-text-via-socks'], run: (c) => needFn('fetchTextViaSocks')(c.body) },
     { method: 'POST', pattern: ['api', 'net', 'dns-probe'], run: (c) => needFn('dnsProbe')(c.body) },
     // K. store / secrets — K4 (secrets.get) implemented: the
-    // post-cut renderer reads lanAuthPass + appLockPinHash.
+    // BUILD 2103: renderer reads lanAuthPass; the app-lock
+    // PIN hash is main-only (verify/set/remove routes).
     { method: 'GET', pattern: ['api', 'store'], run: () => needFn('storeGet')(undefined) },
     { method: 'GET', pattern: ['api', 'store', ':key'], run: (c) => needFn('storeGet')(c.params.key) },
     { method: 'PUT', pattern: ['api', 'store', ':key'], run: (c) => {
@@ -987,6 +988,31 @@ function createHttpApi(deps) {
           return { reset: false, error: 'PIN re-set is not available in this build.' };
         }
         return deps.appLock.resetLegacyPin(c.body && c.body.pin);
+      } },
+    /* BUILD 2103 (scan L-3): Settings PIN verify/set/remove
+     * in main — the hash never enters the renderer. NOT in
+     * APP_LOCK_ALLOW (a locked session cannot reach them);
+     * main re-checks the session + lockout + legacy rules. */
+    { method: 'POST', pattern: ['api', 'app-lock', 'verify-current'],
+      run: async (c) => {
+        if (!deps.appLock || typeof deps.appLock.verifyCurrent !== 'function') {
+          return { verified: false, error: 'PIN verification is not available in this build.' };
+        }
+        return deps.appLock.verifyCurrent(c.body && c.body.pin);
+      } },
+    { method: 'POST', pattern: ['api', 'app-lock', 'set-pin'],
+      run: async (c) => {
+        if (!deps.appLock || typeof deps.appLock.setPin !== 'function') {
+          return { set: false, error: 'PIN set is not available in this build.' };
+        }
+        return deps.appLock.setPin(c.body || {});
+      } },
+    { method: 'POST', pattern: ['api', 'app-lock', 'remove-pin'],
+      run: async (c) => {
+        if (!deps.appLock || typeof deps.appLock.removePin !== 'function') {
+          return { removed: false, error: 'PIN removal is not available in this build.' };
+        }
+        return deps.appLock.removePin(c.body && c.body.pin);
       } },
     { method: 'POST', pattern: ['api', 'protection'], run: (c) => needFn('setProtection')(c.body.word) },
     { method: 'POST', pattern: ['api', 'reports', 'save-text'], run: (c) => needFn('saveTextFile')(c.body) },

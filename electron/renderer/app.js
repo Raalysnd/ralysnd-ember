@@ -17,7 +17,8 @@ const { controllers: CTRLS, engineState, wireServiceEvents, isConnectedWord, rec
  * store keys ride the path, values ride {value} (K1–K3); secrets
  * ride /api/secrets/:key (K4–K6 — the renderer reads vault values
  * back in live flows: lanAuthPass for the Xray config build,
- * appLockPinHash for the PIN check; pins §5.3). */
+ * the app-lock PIN hash never enters the renderer —
+ * BUILD 2103: main verifies/sets it; pins §5.3). */
 async function storeSet(key, value) { return apiPut('/api/store/' + encodeURIComponent(key), { value }); }
 async function storeGet(key) {
   return (key === undefined || key === null)
@@ -2127,14 +2128,14 @@ function railHTML(active) {
   return '<div class="rail"><div class="brand" title="Home">' +
     '<img class="brandshield" src="assets/logo.png" alt="">' +
     '<div class="brandwords"><div class="name">EMBER</div>' +
-    '<div class="sub">Windows &middot; Poster &middot; v2102</div></div></div>' +
+    '<div class="sub">Windows &middot; Poster &middot; v2103</div></div></div>' +
     '<nav class="nav" aria-label="Main">' +
     item('home', '01', 'Home', null) + item('v2ray', '02', 'V2Ray', 'v2ray') +
     item('mozilla', '03', 'Mozilla', 'mozilla') + item('lantern', '04', 'Lantern', 'lantern') +
     item('settings', '05', 'Settings', null) + item('account', '06', 'Account', null) +
     '</nav><div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2102</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2103</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2209,7 +2210,7 @@ function accountHTML() {
 <div class="hact"><span class="btn btn-ghost" data-action="account-edit-profile">Firefox account settings</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div></div>
 <section class="panel poster-account">
  <div class="poster-acctrow" data-action="account-open-mozilla"><div><div class="t">Mozilla account</div><div class="d" id="acct-moz-title">Account state unknown</div></div><span class="pill" id="acct-moz-pill"><span class="dot"></span><span id="acct-moz-pill-txt">Unknown</span></span><span class="poster-chev">&rsaquo;</span></div>
- <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2102</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2103</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-credits"><div><div class="t">Credits</div><div class="d">armanlife &middot; patterniha</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-privacy"><div><div class="t">Privacy</div><div class="d">No telemetry &middot; no activity logging</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-licences"><div><div class="t">Licences</div><div class="d">Open-source components</div></div><span class="poster-chev">&rsaquo;</span></div>
@@ -2242,7 +2243,7 @@ function accountHTML() {
   </div>
   <div class="panel">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2102</span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2103</span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -7332,7 +7333,8 @@ function wireEngineSection() {
  * the safeStorage vault under the secret key 'appLockPinHash'
  * (the vault). settings.appLock (bool) arms the lock. */
 const APP_LOCK_PIN_KEY = 'appLockPinHash';
-const APP_LOCK_LEGACY_RESET_KEY = 'appLockLegacyResetRequired'; // L-3 marker (main.js)
+/* BUILD 2103: only existence is read here (secretsHas);
+ * the hash + legacy marker are main-only. */
 /* H15: true from boot until the PIN gate passes — connect
  * paths (shortcut included) refuse while locked. REPAIR 2091
  * (Low): locked from the FIRST tick — the global shortcut is
@@ -7340,75 +7342,25 @@ const APP_LOCK_LEGACY_RESET_KEY = 'appLockLegacyResetRequired'; // L-3 marker (m
  * initially-false flag left it live pre-gate. appLockGate
  * clears it only when the lock is off/absent/passed. */
 let appLocked = true;
-async function sha256Hex(text) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-const PIN_PBKDF2_ITERATIONS = 210000;
-function bytesToHex(bytes) { return [...bytes].map(b => b.toString(16).padStart(2, '0')).join(''); }
-function hexToBytes(hex) {
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
-  return out;
-}
-/* Salted PBKDF2: 'v2:<saltHex>:<iterations>:<hashHex>' — an
- * extracted vault value no longer falls to a PIN dictionary. */
-async function pinHashCreate(pin) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations: PIN_PBKDF2_ITERATIONS, hash: 'SHA-256' }, key, 256);
-  return 'v2:' + bytesToHex(salt) + ':' + PIN_PBKDF2_ITERATIONS + ':' + bytesToHex(new Uint8Array(bits));
-}
-async function pinVerify(pin, stored) {
-  if (!stored) return false;
-  if (String(stored).startsWith('v2:')) {
-    const parts = String(stored).split(':');
-    if (parts.length !== 4) return false;
-    const iterations = Number(parts[2]);
-    if (!Number.isInteger(iterations) || iterations < 10000 || iterations > 2000000) return false;
-    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits(
-      { name: 'PBKDF2', salt: hexToBytes(parts[1]), iterations, hash: 'SHA-256' }, key, 256);
-    return bytesToHex(new Uint8Array(bits)) === parts[3];
-  }
-  /* Legacy unsalted SHA-256 — accepted once, upgraded by caller. */
-  return await sha256Hex(pin) === stored;
-}
-async function pinVerifyAndUpgrade(pin) {
-  const stored = await secretsGet(APP_LOCK_PIN_KEY);
-  if (!(await pinVerify(pin, stored))) return false;
-  if (stored && !String(stored).startsWith('v2:')) {
-    /* final7 L-4: upgrading a legacy hash in the renderer
-     * must persist the same re-set demand main's unlock
-     * path sets — otherwise the format evidence is erased
-     * with no marker, and the (possibly cracked) PIN can
-     * be re-set / re-armed as-is. The demand clears only
-     * on a completed different-PIN re-set (setPinFlow /
-     * forced reset) or PIN removal. */
-    try {
-      await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(pin));
-      await secretsSet(APP_LOCK_LEGACY_RESET_KEY, '1');
-    } catch {}
-  }
-  return true;
+/* BUILD 2103 (scan L-3): the PIN hash never enters the
+ * renderer. Main verifies the current PIN (with the same
+ * lockout + legacy-hash upgrade/marker as unlock) and owns
+ * the set/remove writes; Settings only posts PINs. */
+async function pinVerifyCurrent(pin) {
+  let r = null;
+  try { r = await apiPost('/api/app-lock/verify-current', { pin }); }
+  catch (e) { return { verified: false, error: String((e && e.message) || e) }; }
+  return r || { verified: false, error: 'PIN verification did not complete.' };
 }
 async function setPinFlow() {
   const has = await secretsHas(APP_LOCK_PIN_KEY).catch(() => false);
-  /* final7 L-4: read the stored hash FORMAT before
-   * pinVerifyAndUpgrade can upgrade it — a legacy hash
-   * with no marker (lock was off, main never demanded a
-   * re-set) must refuse the same PIN exactly like the
-   * marker does, even if the upgrade/marker write fails. */
-  let legacyHashBeforeUpgrade = false;
+  let cur = null;
   if (has) {
-    const cur = await emberPrompt('Current PIN:', '', 'password');
+    cur = await emberPrompt('Current PIN:', '', 'password');
     if (cur == null) return false;
-    const storedBefore = await secretsGet(APP_LOCK_PIN_KEY).catch(() => null);
-    legacyHashBeforeUpgrade = !!storedBefore &&
-      !String(storedBefore).startsWith('v2:');
-    if (!(await pinVerifyAndUpgrade(cur))) {
-      showSvcError(new Error('Wrong current PIN.')); return false;
+    const v = await pinVerifyCurrent(cur);
+    if (!v.verified) {
+      showSvcError(new Error(v.error || 'Wrong current PIN.')); return false;
     }
   }
   const p1 = await emberPrompt('New PIN (at least 4 characters):', '', 'password');
@@ -7416,24 +7368,16 @@ async function setPinFlow() {
   if (p1.length < 4) { showSvcError(new Error('PIN must be at least 4 characters.')); return false; }
   const p2 = await emberPrompt('Confirm the new PIN:', '', 'password');
   if (p2 !== p1) { showSvcError(new Error('PINs do not match.')); return false; }
-  /* final6 L-3 sibling + final7 L-4: while the legacy
-   * re-set demand is outstanding — marker present OR the
-   * hash was legacy-format when this flow started —
-   * re-setting the SAME PIN here must not clear it either
-   * (main enforces this on the forced path; this is the
-   * Settings path). */
-  const legacyOutstanding = legacyHashBeforeUpgrade ||
-    await secretsHas(APP_LOCK_LEGACY_RESET_KEY).catch(() => false);
-  if (legacyOutstanding) {
-    const stored = await secretsGet(APP_LOCK_PIN_KEY).catch(() => null);
-    if (stored && await pinVerify(p1, stored)) {
-      showSvcError(new Error('That is the current PIN — the old hash was weak, so the new PIN must be different.'));
-      return false;
-    }
+  /* Main re-verifies the current PIN itself (a prior
+   * verify-current is never trusted) and refuses the SAME
+   * PIN while a legacy re-set demand is outstanding. */
+  let r = null;
+  try { r = await apiPost('/api/app-lock/set-pin', { currentPin: cur, newPin: p1 }); }
+  catch (e) { showSvcError(e); return false; }
+  if (!r || !r.set) {
+    showSvcError(new Error((r && r.error) || 'The PIN could not be set.'));
+    return false;
   }
-  await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(p1));
-  /* L-3: a completed re-set clears the legacy demand. */
-  try { await secretsSet(APP_LOCK_LEGACY_RESET_KEY, ''); } catch {}
   showSvcNote('App-lock PIN set.');
   return true;
 }
@@ -7462,8 +7406,9 @@ async function wireAppLockRows() {
         } else {
           const pin = await emberPrompt('Enter your PIN to turn off the app lock:', '', 'password');
           if (pin == null) return;
-          if (!(await pinVerifyAndUpgrade(pin))) {
-            showSvcError(new Error('Wrong PIN.')); return;
+          const vOff = await pinVerifyCurrent(pin);
+          if (!vOff.verified) {
+            showSvcError(new Error(vOff.error || 'Wrong PIN.')); return;
           }
           await persistSetting('appLock', false);
           showSvcNote('App lock off.');
@@ -7496,11 +7441,12 @@ async function wireAppLockRows() {
         if (!has) { showSvcNote('No app-lock PIN is set.'); return; }
         const pin = await emberPrompt('Enter your PIN to remove it:', '', 'password');
         if (pin == null) return;
-        if (!(await pinVerifyAndUpgrade(pin))) {
-          showSvcError(new Error('Wrong PIN.')); return;
+        let rRem = null;
+        try { rRem = await apiPost('/api/app-lock/remove-pin', { pin }); }
+        catch (e) { showSvcError(e); return; }
+        if (!rRem || !rRem.removed) {
+          showSvcError(new Error((rRem && rRem.error) || 'Wrong PIN.')); return;
         }
-        await secretsSet(APP_LOCK_PIN_KEY, '');
-        try { await secretsSet(APP_LOCK_LEGACY_RESET_KEY, ''); } catch {}
         await persistSetting('appLock', false);
         showSvcNote('App-lock PIN removed; app lock off.');
         render();
@@ -10755,7 +10701,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2102');
+  lines.push('Build: 2103');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -11702,7 +11648,10 @@ function paintHome() {
     set('home-sel-name', displayNameOf(p));
     set('home-sel-meta', (PROTO_LABEL[p.protocol] || p.protocol) + (p.security ? ' · ' + secLabel(p.security) : '') + (p.address ? ' · ' + p.address + ':' + p.port : ' · verbatim JSON') + ((p.params && p.params.fp) ? ' · fingerprint ' + p.params.fp : ''));
     const pingEl = document.getElementById('home-sel-ping');
-    if (pingEl) { const ph = pingHealth(pingMs); pingEl.innerHTML = pingMs != null ? esc(pingMs + ' ms') + ' · <span class="' + ph.cls + '">' + ph.label + '</span>' : 'Not measured yet'; }
+    /* BUILD 2103 (scan L-2): plain coloured number+ms via the
+     * shared chip (green <=120, amber 121-399, red >=400) —
+     * no '123 ms · Fast' health word on Home either. */
+    if (pingEl) pingEl.innerHTML = pingChipHtml(pingMs);
     /* BUILD 2062 FIX (matrix MATRIX2-2): the Subscription row used
      * to read only the LIVE subscription groups, so it showed "—"
      * until a refresh populated them in-session — even though the
@@ -11925,7 +11874,7 @@ function wireAccountPage() {
    * report + save-dialog path as the problem report. */
   bind('account-export-diag', async () => { await exportDiagnostics(); });
   /* BUILD 2102 Poster Account rows: real dialogs, real text. */
-  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build 2102. Engines: V2Ray (Xray by patterniha), Mozilla (by armanlife, credited in-app), Lantern. Full orange means traffic is proven; amber means unproven.', false); });
+  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build 2103. Engines: V2Ray (Xray by patterniha), Mozilla (by armanlife, credited in-app), Lantern. Full orange means traffic is proven; amber means unproven.', false); });
   bind('account-credits', async () => { await emberDialog('Credits: Mozilla engine by armanlife (firefox-vpn-client), credited in-app. Xray core by patterniha. Lantern by the Lantern team. Ember shell and service are original work.', false); });
   bind('account-privacy', async () => { await emberDialog('Privacy: no telemetry, no analytics, no activity logging. Logs stay on this device unless you export a problem report yourself. Secrets live in the Windows DPAPI vault. After quit: no live tunnel, no resident service, no persistent firewall rule, no auto-connect.', false); });
   bind('account-licences', async () => { await emberDialog('Licences: Xray-core (MPL-2.0, patterniha fork), sing-box (GPL-3.0), Lantern Radiance (Apache-2.0), Mozilla Firefox VPN client components by armanlife, Electron (MIT), Chromium (BSD). Full notices ship in the licences folder beside the app; components whose upstream licence could not be verified are named there as unverified, never guessed.', false); });

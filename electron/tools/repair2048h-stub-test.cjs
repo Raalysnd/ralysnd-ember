@@ -359,13 +359,50 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
        * dpiScanCancelRequested between strategies. */
       const origApiPost = apiPost;
       apiPost = async (url, body) => {
-        /* REPAIR 2092 (A-M2): unlock verifies in "main" (here:
-         * the extracted pinVerifyAndUpgrade) — the gate itself
-         * never sees the hash. */
+        /* BUILD 2103 (scan L-3): PIN verify/set/remove live in
+         * MAIN — this driver is the main double (PBKDF2 v2 hash
+         * in secretsMap, never returned to the renderer code);
+         * the real main functions are proven in repair2103 +
+         * the HTTP contract suite. */
+        const pinHash = async (pin, saltHex) => {
+          const salt = saltHex
+            ? Uint8Array.from(saltHex.match(/../g).map(h => parseInt(h, 16)))
+            : crypto.getRandomValues(new Uint8Array(16));
+          const key = await crypto.subtle.importKey('raw',
+            new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+          const bits = await crypto.subtle.deriveBits(
+            { name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' }, key, 256);
+          const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+          return 'v2:' + hex(salt) + ':210000:' + hex(bits);
+        };
+        const pinOk = async (pin) => {
+          const stored = secretsMap.get('appLockPinHash');
+          if (!stored) return false;
+          const parts = String(stored).split(':');
+          return parts.length === 4 && await pinHash(pin, parts[1]) === stored;
+        };
         if (url === '/api/app-lock/unlock') {
-          const okPin = await pinVerifyAndUpgrade(body && body.pin);
+          const okPin = await pinOk(body && body.pin);
           if (okPin) R.lockUnlocked = true;
           return okPin ? { unlocked: true } : { unlocked: false, error: 'Wrong PIN — try again.' };
+        }
+        if (url === '/api/app-lock/verify-current') {
+          const okPin = await pinOk(body && body.pin);
+          return okPin ? { verified: true } : { verified: false, error: 'Wrong PIN — try again.' };
+        }
+        if (url === '/api/app-lock/set-pin') {
+          if (secretsMap.get('appLockPinHash') && !(await pinOk(body && body.currentPin))) {
+            return { set: false, error: 'Wrong PIN — try again.' };
+          }
+          secretsMap.set('appLockPinHash', await pinHash(body && body.newPin));
+          secretsMap.delete('appLockLegacyResetRequired');
+          return { set: true };
+        }
+        if (url === '/api/app-lock/remove-pin') {
+          if (!(await pinOk(body && body.pin))) return { removed: false, error: 'Wrong PIN — try again.' };
+          secretsMap.delete('appLockPinHash');
+          secretsMap.delete('appLockLegacyResetRequired');
+          return { removed: true };
         }
         if (url === '/api/net/speed-test') {
           R.scanFetches = R.scanFetches || []; R.scanFetches.push(body);
@@ -732,7 +769,7 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
   ok(appLockRowsSrc.includes('if (!has && !(await setPinFlow())) { await paint(); return; }') &&
      appLockRowsSrc.includes("await persistSetting('appLock', true);") &&
      appLockRowsSrc.includes("await persistSetting('appLock', false);") &&
-     appLockRowsSrc.includes("await secretsSet(APP_LOCK_PIN_KEY, '');"),
+     appLockRowsSrc.includes("apiPost('/api/app-lock/remove-pin'"),
     'E App Lock rows: arm requires a PIN (setPinFlow first), disarm requires PIN verification, Remove PIN clears the vault hash AND disarms');
   ok(/appLockGate\(\)/.test(appSrc) && sliceOf(appSrc, 'async function boot()', '').includes('appLockGate'),
     'E App Lock: boot() runs appLockGate (the gate proven in C is on the real boot path)');
