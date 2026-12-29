@@ -92,7 +92,7 @@ throwable: java.lang.NullPointerException: boom at 203.0.113.9
     expect(c, contains('String lastCrashReason'));
     expect(c, contains('lastCrashSummary(text)'));
     expect(c, contains("'Last crash: \$lastCrashReason'"));
-    expect(c, contains('chain state recovered'));
+    expect(c, contains('legacySsWarpSessionReaped2258')); // 2258 reap
     expect(c, contains('previous session crash: \$lastCrashReason'));
   });
 

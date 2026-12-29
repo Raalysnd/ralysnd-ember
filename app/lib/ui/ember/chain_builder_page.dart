@@ -64,6 +64,11 @@ String? validateChainEntry({
   // shadow-tls plugin + the fronting setting on) is
   // sidecar-served too — the same refusal, for the same
   // reason.
+  if (exit.servedBySidecar ||
+      (shadowTlsFronting && exit.shadowTlsPlugin != null)) {
+    return (l?.emberChainBuilderPageThatConfigIsServed ??
+        'That config is served by the sidecar core — a chain underlay cannot carry it. Pick a config the Xray core serves directly.');
+  }
   // Build 2258: SS-inside-WARP removed — a saved or new
   // warp-underlay chain with an SS exit is refused at
   // save AND apply (SS ignores dialerProxy; it would
@@ -72,11 +77,6 @@ String? validateChainEntry({
     return 'Shadowsocks inside WARP was removed — a '
         'Shadowsocks exit cannot ride the WARP underlay. '
         'Pick another exit or another first hop.';
-  }
-  if (exit.servedBySidecar ||
-      (shadowTlsFronting && exit.shadowTlsPlugin != null)) {
-    return (l?.emberChainBuilderPageThatConfigIsServed ??
-        'That config is served by the sidecar core — a chain underlay cannot carry it. Pick a config the Xray core serves directly.');
   }
   // Build 2123 (C-4(i), psiphon-chain-fix-plan §4): the
   // Psiphon underlay's stock SOCKS proxy cannot carry UDP

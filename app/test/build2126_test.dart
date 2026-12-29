@@ -82,24 +82,30 @@ void main() {
 
     test('absent version defaults to 3; v1/v2 honoured', () {
       expect(
-        _ss(plugin: 'shadow-tls;host=h.example;password=p').shadowTlsPlugin
+        _ss(plugin: 'shadow-tls;host=h.example;password=p')
+            .shadowTlsPlugin
             ?.version,
         3,
       );
       expect(
-        _ss(plugin: 'shadow-tls;host=h.example;version=2').shadowTlsPlugin
+        _ss(plugin: 'shadow-tls;host=h.example;version=2')
+            .shadowTlsPlugin
             ?.version,
         2,
       );
       expect(
-        _ss(plugin: 'shadow-tls;host=h.example;version=1').shadowTlsPlugin
+        _ss(plugin: 'shadow-tls;host=h.example;version=1')
+            .shadowTlsPlugin
             ?.version,
         1,
       );
     });
 
     test('a future or malformed version is NOT frontable', () {
-      expect(_ss(plugin: 'shadow-tls;host=h;version=4').shadowTlsPlugin, isNull);
+      expect(
+        _ss(plugin: 'shadow-tls;host=h;version=4').shadowTlsPlugin,
+        isNull,
+      );
       expect(
         _ss(plugin: 'shadow-tls;host=h;version=x').shadowTlsPlugin,
         isNull,
@@ -108,7 +114,10 @@ void main() {
 
     test('other plugins and empty plugin parse to null', () {
       expect(_ss(plugin: 'obfs-local;obfs=http').shadowTlsPlugin, isNull);
-      expect(_ss(plugin: 'v2ray-plugin;mode=websocket').shadowTlsPlugin, isNull);
+      expect(
+        _ss(plugin: 'v2ray-plugin;mode=websocket').shadowTlsPlugin,
+        isNull,
+      );
       expect(_ss().shadowTlsPlugin, isNull);
     });
 
@@ -141,9 +150,7 @@ void main() {
     });
 
     test('an ss:// link carries the plugin into the parse', () {
-      final userInfo = base64Url.encode(
-        utf8.encode('aes-128-gcm:ss-password'),
-      );
+      final userInfo = base64Url.encode(utf8.encode('aes-128-gcm:ss-password'));
       final plugin = Uri.encodeComponent(_pluginV3);
       final p = parseLink(
         'ss://$userInfo@203.0.113.7:8388?plugin=$plugin#fronted',
@@ -238,10 +245,7 @@ void main() {
   group('build 2126 — the settings gate', () {
     test('shadowTlsFronting defaults OFF and persists', () {
       expect(XraySettings().shadowTlsFronting, isFalse);
-      expect(
-        XraySettings().toJson(),
-        containsPair('shadowTlsFronting', false),
-      );
+      expect(XraySettings().toJson(), containsPair('shadowTlsFronting', false));
       final on = XraySettings()..shadowTlsFronting = true;
       expect(XraySettings.fromJson(on.toJson()).shadowTlsFronting, isTrue);
       // A pre-2126 store (no key) keeps it off.
@@ -269,9 +273,7 @@ void main() {
       final controller = _dart('xray/xray_controller.dart');
       expect(
         controller,
-        contains(
-          'settings.shadowTlsFronting && p.shadowTlsPlugin != null',
-        ),
+        contains('settings.shadowTlsFronting && p.shadowTlsPlugin != null'),
       );
       // Every controller sidecar decision reads the
       // effective predicate, not the profile getter alone.
@@ -313,14 +315,28 @@ void main() {
       expect(refusal, contains('served by the sidecar core'));
     });
 
-    test('fronting OFF keeps the 2125 answer (no refusal)', () {
-      final refusal = validateChainEntry(
-        name: 'c',
-        underlay: 'warp',
-        profileId: 'ss1',
-        profiles: [exit()],
+    test('fronting OFF: psiphon keeps 2125 answer, warp refused (2258)', () {
+      // 2258: SS-inside-WARP removed, so warp+SS is now
+      // refused even with fronting off; other underlays
+      // keep the 2125 no-refusal answer.
+      expect(
+        validateChainEntry(
+          name: 'c',
+          underlay: 'psiphon',
+          profileId: 'ss1',
+          profiles: [exit()],
+        ),
+        isNull,
       );
-      expect(refusal, isNull);
+      expect(
+        validateChainEntry(
+          name: 'c',
+          underlay: 'warp',
+          profileId: 'ss1',
+          profiles: [exit()],
+        ),
+        contains('Shadowsocks inside WARP was removed'),
+      );
     });
   });
 
@@ -403,9 +419,7 @@ void main() {
       await dir.delete(recursive: true);
     });
 
-    Future<EmberUpdater> updaterIn(
-      Future<String> Function(Uri) fetcher,
-    ) async {
+    Future<EmberUpdater> updaterIn(Future<String> Function(Uri) fetcher) async {
       final settings = await AppSettings.load(dir.path);
       return EmberUpdater(
         settings: settings,
@@ -554,9 +568,9 @@ void main() {
   });
 
   group('build 2126 — A26 native pins (Kotlin)', () {
-    String kt(String rel) => File(
-      'android/app/src/main/kotlin/com/ralysnd/ember/$rel',
-    ).readAsStringSync();
+    String kt(String rel) =>
+        File('android/app/src/main/kotlin/com/ralysnd/ember/$rel')
+            .readAsStringSync();
 
     test('A26-04: the OpenVPN hold reads a latch, not the live phase', () {
       final src = kt('OpenVpnService.kt');
@@ -570,10 +584,7 @@ void main() {
       final src = kt('XrayVpnService.kt');
       final at = src.indexOf('override fun onRevoke');
       expect(at, greaterThan(0));
-      expect(
-        src.substring(at, at + 400),
-        contains('userStopped = true'),
-      );
+      expect(src.substring(at, at + 400), contains('userStopped = true'));
     });
 
     test('A26-09 + A26-29: claim failure journals; tmp orphans sweep', () {

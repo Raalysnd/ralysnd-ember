@@ -23835,8 +23835,8 @@ class XrayController extends ChangeNotifier {
         throw StateError(
           'underlay-failed: WARP underlay not ready'
           '${warpState.error.isEmpty ? '' : ' — ${warpState.error}'}'
-          ' (stage ${warpState.stage}). No WARP-only exit '
-          'was left standing.',
+          ' (stage ${warpState.stage}); '
+          'no WARP-only exit was left standing.',
         );
       }
       // Build 2097 (post-2096 audit C2): the underlay wait
