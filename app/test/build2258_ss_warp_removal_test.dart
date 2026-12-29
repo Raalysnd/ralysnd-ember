@@ -177,6 +177,11 @@ void main() {
         _src('lib/ui/ember/chain_panels_2249.dart'),
         contains('WgExitChainPanel'),
       );
+      // Build 2258 (scan M9): Aether settled-idle poll
+      // stretch, same policy as Xray/Lantern.
+      final aether = _src('lib/aether/aether_controller.dart');
+      expect(aether, contains('settledSessionPollPeriod('));
+      expect(aether, contains('connected && !connecting && !dataPlaneStale'));
       // WARP-country card kept.
       expect(
         _src('lib/ui/ember/aether_pages.dart'),

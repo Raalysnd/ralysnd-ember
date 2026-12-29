@@ -751,6 +751,15 @@ class AetherController extends ChangeNotifier {
       downRate = 0;
     }
     _lastTick = now;
+    // Build 2258 (battery, scan M9): settled-idle
+    // accounting for the poll stretch below — flat
+    // counters while connected count up, any movement
+    // (or no session) resets to the live cadence.
+    if (tunRunning && upBytes == beforeUp && downBytes == beforeDown) {
+      _idlePollTicks++;
+    } else {
+      _idlePollTicks = 0;
+    }
     _syncPoller();
     // Build 2213 (C1): an unchanged poll tick does not
     // rebuild the shell.
@@ -869,6 +878,9 @@ class AetherController extends ChangeNotifier {
   void setForeground(bool fg) {
     if (fg == _foreground) return;
     _foreground = fg;
+    // Build 2258 (battery): a lifecycle flip executes
+    // the next poll tick at once (Lantern/Xray shape).
+    _nextPollDueMs = 0;
     if (_poller != null) {
       _poller!.cancel();
       _poller = null;
@@ -876,24 +888,55 @@ class AetherController extends ChangeNotifier {
     }
   }
 
+  int _idlePollTicks = 0;
+  int _nextPollDueMs = 0;
+
   void _syncPoller() {
     if (_anyLive && _poller == null) {
       _poller = Timer.periodic(
         enginePollPeriod(foreground: _foreground),
-        // Build 2205 (scan 40): a poll tick never becomes
-        // an unhandled async error.
-        (_) => unawaited(
-          refresh(poll: true).catchError((Object e) {
-            _lastError = 'State refresh failed: $e';
-          }),
-        ),
+        (_) => _pollTimerTick(),
       );
     } else if (!_anyLive && _poller != null) {
       _poller!.cancel();
       _poller = null;
+      _idlePollTicks = 0;
+      _nextPollDueMs = 0;
       upRate = 0;
       downRate = 0;
     }
+  }
+
+  /// Build 2258 (battery, scan M9): the settled-idle
+  /// poll stretch Xray/Lantern already ride, now for
+  /// WARP/MASQUE too. Settled = connected, not
+  /// connecting, data plane not stale; flat counters
+  /// stretch foreground 2 s -> 5 s -> 10 s (deep-idle
+  /// background 30 s -> 60 s). Connecting/unproven/
+  /// moving traffic keeps the live cadence exactly;
+  /// the data-plane probe is time-based, so its
+  /// cadence is untouched. Tradeoff (same as 2228): a
+  /// drop of a long-idle session is noticed seconds
+  /// later; counters are cumulative, nothing is lost.
+  void _pollTimerTick() {
+    final period = settledSessionPollPeriod(
+      foreground: _foreground,
+      settled: connected && !connecting && !dataPlaneStale,
+      idleTicks: _idlePollTicks,
+    );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (period > enginePollPeriod(foreground: _foreground) &&
+        nowMs < _nextPollDueMs) {
+      return;
+    }
+    _nextPollDueMs = nowMs + period.inMilliseconds;
+    // Build 2205 (scan 40): a poll tick never becomes
+    // an unhandled async error.
+    unawaited(
+      refresh(poll: true).catchError((Object e) {
+        _lastError = 'State refresh failed: $e';
+      }),
+    );
   }
 
   /// Connects the slot end to end (see the class doc). Throws a
