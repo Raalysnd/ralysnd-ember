@@ -65,7 +65,16 @@ void main() {
     expect(c, contains('bool get ssChainProven'));
     expect(c, contains('ssChainExitWarning = ssChainUnverifiedWarning;'));
     // Empty-country answer is not proof in either gate.
-    expect(c, contains("resolved.countryCode.trim().length != 2"));
+    // Build 2257 (A-M4/A-L4): both gates share the pure
+    // ssChainExitVerdict table — no country (trimmed code
+    // not two letters) is unproven there, and the live
+    // fetch stamps the unverified warning from that
+    // verdict instead of the old inline length check.
+    expect(
+      c,
+      contains('if (cc.length != 2) return SsChainExitVerdict.unproven;'),
+    );
+    expect(c, contains('verdict == SsChainExitVerdict.unproven'));
   });
 
   test('M1 cfwarp exempt while chain converting', () {

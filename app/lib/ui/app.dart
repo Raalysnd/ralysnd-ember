@@ -280,8 +280,17 @@ class _ShellState extends State<Shell> {
   SettingsSection? _settingsOpening;
 
   @override
+  // Build 2257 (B-M1 follow-up): MaterialApp now rebuilds
+  // only on appearance, so the Shell — which reads
+  // settings itself (firstRun) and hands settings to
+  // pages that read them in build without their own
+  // listenable (OverviewPage's showPublicIp, the Ember
+  // shell's exit-IP cell / sign-in offer) — must listen
+  // to settings directly, or those surfaces go stale
+  // until an incidental core notify. The Ember pages
+  // cache still skips identical page subtrees.
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.core,
+    listenable: Listenable.merge([widget.core, widget.settings]),
     builder: (context, _) {
       final l = AppLocalizations.of(context);
       final core = widget.core;
