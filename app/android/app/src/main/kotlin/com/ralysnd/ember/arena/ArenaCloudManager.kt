@@ -152,7 +152,7 @@ class CloudManager(private val context: Context) {
                     }
                 }
             } catch (e: Exception) {
-                Log.w("CloudManager", "subdomain fetch failed: ${e.message}")
+                Log.w("CloudManager", "subdomain fetch failed: ${e.javaClass.simpleName}")
             }
 
             // ---- 2. the scripts --------------------------------------------------------------
@@ -266,7 +266,7 @@ class CloudManager(private val context: Context) {
                     }
                 }
             } catch (e: Exception) {
-                Log.w("CloudManager", "workers analytics failed: ${e.message}")
+                Log.w("CloudManager", "workers analytics failed: ${e.javaClass.simpleName}")
             }
 
             Pair(

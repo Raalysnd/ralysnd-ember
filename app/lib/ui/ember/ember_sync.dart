@@ -21,6 +21,7 @@
 /// transactional importBackup — a bad password or a damaged
 /// document changes nothing.
 
+import 'dart:async';
 import 'dart:convert';
 
 import '../../l10n/app_localizations.dart';
@@ -514,10 +515,62 @@ class _SyncPageState extends State<SyncPage> {
     // failure stayed invisible here until the user
     // typed in the field.
     _tokenVaultFailed = widget.settings.syncTokenVaultWriteFailed;
+    _tokenFocus.addListener(() {
+      if (!_tokenFocus.hasFocus) _flushToken();
+    });
+    _gistFocus.addListener(() {
+      if (!_gistFocus.hasFocus) _flushGist();
+    });
+  }
+
+  // Build 2257 (B-M3): token/gist persist debounced —
+  // every keystroke used to vault-write a partial token
+  // and rewrite settings. Flush on focus loss/dispose
+  // so the final value always lands.
+  Timer? _tokenDebounce;
+  Timer? _gistDebounce;
+  final _tokenFocus = FocusNode();
+  final _gistFocus = FocusNode();
+
+  Future<void> _flushToken() async {
+    final pending = _tokenDebounce != null;
+    _tokenDebounce?.cancel();
+    _tokenDebounce = null;
+    if (!pending && _token.text.trim() == widget.settings.syncGithubToken) {
+      return;
+    }
+    await widget.settings.update(syncGithubToken: _token.text.trim());
+    if (mounted &&
+        widget.settings.syncTokenVaultWriteFailed != _tokenVaultFailed) {
+      setState(
+        () => _tokenVaultFailed = widget.settings.syncTokenVaultWriteFailed,
+      );
+    }
+  }
+
+  void _flushGist() {
+    final pending = _gistDebounce != null;
+    _gistDebounce?.cancel();
+    _gistDebounce = null;
+    if (!pending && _gistId.text.trim() == widget.settings.syncGistId) {
+      return;
+    }
+    widget.settings.update(syncGistId: _gistId.text.trim());
   }
 
   @override
   void dispose() {
+    // Flush pending debounced values before teardown.
+    if (_tokenDebounce != null) {
+      _tokenDebounce!.cancel();
+      widget.settings.update(syncGithubToken: _token.text.trim());
+    }
+    if (_gistDebounce != null) {
+      _gistDebounce!.cancel();
+      widget.settings.update(syncGistId: _gistId.text.trim());
+    }
+    _tokenFocus.dispose();
+    _gistFocus.dispose();
     _token.dispose();
     _gistId.dispose();
     _password.dispose();
@@ -525,6 +578,10 @@ class _SyncPageState extends State<SyncPage> {
   }
 
   Future<void> _run(Future<void> Function() op) async {
+    // Build 2257 (B-M3): a push/pull uses the typed
+    // token/gist — flush any pending debounce first.
+    if (_tokenDebounce != null) await _flushToken();
+    if (_gistDebounce != null) _flushGist();
     setState(() {
       _busy = true;
       _status = '';
@@ -618,21 +675,18 @@ class _SyncPageState extends State<SyncPage> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _token,
+                      focusNode: _tokenFocus,
                       obscureText: true,
                       style: Ember.body,
                       // Build 2092 (item 49): the shared
                       // field, not a stock decoration.
                       decoration: emberField(context, 'ghp_… or github_pat_…'),
-                      onChanged: (v) async {
-                        await settings.update(syncGithubToken: v.trim());
-                        if (mounted &&
-                            settings.syncTokenVaultWriteFailed !=
-                                _tokenVaultFailed) {
-                          setState(
-                            () => _tokenVaultFailed =
-                                settings.syncTokenVaultWriteFailed,
-                          );
-                        }
+                      onChanged: (v) {
+                        _tokenDebounce?.cancel();
+                        _tokenDebounce = Timer(
+                          const Duration(milliseconds: 600),
+                          _flushToken,
+                        );
                       },
                     ),
                     if (_tokenVaultFailed) ...[
@@ -654,12 +708,19 @@ class _SyncPageState extends State<SyncPage> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _gistId,
+                      focusNode: _gistFocus,
                       style: Ember.body,
                       decoration: emberField(
                         context,
                         AppLocalizations.of(context).emberSyncPasteAGistId,
                       ),
-                      onChanged: (v) => settings.update(syncGistId: v.trim()),
+                      onChanged: (v) {
+                        _gistDebounce?.cancel();
+                        _gistDebounce = Timer(
+                          const Duration(milliseconds: 600),
+                          _flushGist,
+                        );
+                      },
                     ),
                     const SizedBox(height: 16),
                     Text(

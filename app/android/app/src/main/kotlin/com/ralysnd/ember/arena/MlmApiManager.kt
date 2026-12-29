@@ -79,7 +79,7 @@ class MlmApiManager(private val context: Context) {
             }
         } catch (e: Exception) {
             lastGetUsersError = "${e.javaClass.simpleName}: ${e.message}"
-            android.util.Log.e("MlmApi", "getUsers Exception: ${e.message}", e)
+            android.util.Log.e("MlmApi", "getUsers Exception: ${e.javaClass.simpleName}")
         }
         return@withContext null
     }
@@ -145,7 +145,7 @@ class MlmApiManager(private val context: Context) {
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.e("MlmApi", "getProxySettings Exception: ${e.message}", e)
+            android.util.Log.e("MlmApi", "getProxySettings Exception: ${e.javaClass.simpleName}")
         }
         return@withContext null
     }

@@ -19,7 +19,7 @@ String _src(String p) => File(p).readAsStringSync();
 
 void main() {
   test('version pin 2251', () {
-    expect(_src('pubspec.yaml'), contains('+2256'));
+    expect(_src('pubspec.yaml'), contains('+2257'));
   });
 
   test('generated SS-in-WARP config: SS exit, WARP first hop', () {

@@ -171,6 +171,16 @@ class EmberShell extends StatefulWidget {
 class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   int _tab = 0;
 
+  /// Build 2257 (B-M1): the tab pages, cached by mode.
+  /// Recreating the list on every shell build handed
+  /// every page a fresh widget and rebuilt all four
+  /// subtrees; identical widgets skip the rebuild and
+  /// each page's own controller listenables still drive
+  /// its internals. Locale/theme ride inherited-widget
+  /// notifications, which reach dependents regardless.
+  List<Widget>? _pagesCache;
+  (int, bool)? _pagesKey;
+
   /// The app lock's session state (build 2075): false while
   /// a PIN is set and not yet entered this launch.
   bool _unlocked = false;
@@ -506,7 +516,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // Build 2254: SS-inside-WARP entry = Aether cfwarp
     // proxy-only (20870); Xray owns the TUN above it.
     _xray.startAetherWarpProxy = () => _warp.startChainProxyOnly();
+    _warp.chainNote = (m) => _xray.diagnostics.add('chain', m);
     _xray.stopAetherWarpProxy = () => _warp.stopChainProxyOnly();
+    _xray.restoreAetherWarpProxy = () =>
+        _warp.stopChainProxyOnly(restoreConverted: true);
     // Scan A (L1/M5): alive means THIS process owns the
     // chain entry (chainProxyOnly) and it runs — a cached
     // running=true from before a UI restart, with no owner,
@@ -6254,107 +6267,113 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     final masqueMode = mode == 7;
     final urMode = mode == 8;
     final qeliMode = mode == 9;
-    final pages = [
-      EmberHome(
-        core: core,
-        xray: _xray,
-        psiphon: _psiphon,
-        lantern: _lantern,
-        openvpn: _openvpn,
-        warp: _warp,
-        masque: _masque,
-        ur: _ur,
-        qeli: _qeli,
-        mode: mode,
-        onModeChanged: (m) {
-          setState(() => mode = m);
-          _applyCadence();
-        },
-        onOpenServers: _openServersTab,
-        onOpenAccounts: () => setState(() => _tab = 2),
-        onPowerTap: () => unawaited(_powerToggle(context, mode)),
-        stopOtherEngine: stopXray,
-      ),
-      // In Psiphon mode the Servers tab is the exit-region list and
-      // the Accounts tab the no-account status page; Lantern mode
-      // swaps in its list-state view and its own status page.
-      // Build 2032: WireGuard swaps in its own configurations
-      // view; WARP/MASQUE swap in the endpoint view.
-      if (psiphonMode)
-        PsiphonRegionsView(psiphon: _psiphon)
-      else if (lanternMode)
-        LanternServersView(lantern: _lantern)
-      else if (openvpnMode)
-        OpenVpnServersView(openvpn: _openvpn)
-      else if (wgMode)
-        WireGuardServersView(
-          xray: _xray,
-          onClose: () => setState(() => _tab = 0),
-        )
-      else if (warpMode)
-        AetherServersView(controller: _warp)
-      else if (masqueMode)
-        AetherServersView(controller: _masque)
-      else if (urMode)
-        UrServersView(ur: _ur)
-      else if (qeliMode)
-        QeliServersView(qeli: _qeli)
-      else
-        EmberServers(
+    final pagesKey = (mode, widget.settings.signinBrowserFallbackOffer);
+    var pages = _pagesCache;
+    if (pages == null || _pagesKey != pagesKey) {
+      pages = [
+        EmberHome(
           core: core,
           xray: _xray,
-          v2ray: v2ray,
-          onOpenAccounts: () => setState(() => _tab = 2),
-          onClose: () => setState(() => _tab = 0),
           psiphon: _psiphon,
+          lantern: _lantern,
+          openvpn: _openvpn,
+          warp: _warp,
+          masque: _masque,
+          ur: _ur,
+          qeli: _qeli,
+          mode: mode,
+          onModeChanged: (m) {
+            setState(() => mode = m);
+            _applyCadence();
+          },
+          onOpenServers: _openServersTab,
+          onOpenAccounts: () => setState(() => _tab = 2),
+          onPowerTap: () => unawaited(_powerToggle(context, mode)),
+          stopOtherEngine: stopXray,
         ),
-      if (psiphonMode)
-        PsiphonAboutView(psiphon: _psiphon)
-      else if (lanternMode)
-        LanternAboutView(lantern: _lantern)
-      else if (openvpnMode)
-        OpenVpnStatusView(openvpn: _openvpn)
-      else if (wgMode)
-        WireGuardAboutView(xray: _xray)
-      else if (warpMode)
-        AetherAboutView(controller: _warp)
-      else if (masqueMode)
-        AetherAboutView(controller: _masque)
-      else if (urMode)
-        UrAboutView(ur: _ur)
-      else if (qeliMode)
-        QeliStatusView(qeli: _qeli)
-      else
-        EmberAccounts(
+        // In Psiphon mode the Servers tab is the exit-region list and
+        // the Accounts tab the no-account status page; Lantern mode
+        // swaps in its list-state view and its own status page.
+        // Build 2032: WireGuard swaps in its own configurations
+        // view; WARP/MASQUE swap in the endpoint view.
+        if (psiphonMode)
+          PsiphonRegionsView(psiphon: _psiphon)
+        else if (lanternMode)
+          LanternServersView(lantern: _lantern)
+        else if (openvpnMode)
+          OpenVpnServersView(openvpn: _openvpn)
+        else if (wgMode)
+          WireGuardServersView(
+            xray: _xray,
+            onClose: () => setState(() => _tab = 0),
+          )
+        else if (warpMode)
+          AetherServersView(controller: _warp)
+        else if (masqueMode)
+          AetherServersView(controller: _masque)
+        else if (urMode)
+          UrServersView(ur: _ur)
+        else if (qeliMode)
+          QeliServersView(qeli: _qeli)
+        else
+          EmberServers(
+            core: core,
+            xray: _xray,
+            v2ray: v2ray,
+            onOpenAccounts: () => setState(() => _tab = 2),
+            onClose: () => setState(() => _tab = 0),
+            psiphon: _psiphon,
+          ),
+        if (psiphonMode)
+          PsiphonAboutView(psiphon: _psiphon)
+        else if (lanternMode)
+          LanternAboutView(lantern: _lantern)
+        else if (openvpnMode)
+          OpenVpnStatusView(openvpn: _openvpn)
+        else if (wgMode)
+          WireGuardAboutView(xray: _xray)
+        else if (warpMode)
+          AetherAboutView(controller: _warp)
+        else if (masqueMode)
+          AetherAboutView(controller: _masque)
+        else if (urMode)
+          UrAboutView(ur: _ur)
+        else if (qeliMode)
+          QeliStatusView(qeli: _qeli)
+        else
+          EmberAccounts(
+            core: core,
+            xray: _xray,
+            v2ray: v2ray,
+            bootstrap: _bootstrap,
+            // Build 2105 (Mozilla feature 1): the failure-screen
+            // browser offer follows the owner's AppSettings toggle.
+            signinBrowserFallbackOffer:
+                widget.settings.signinBrowserFallbackOffer,
+          ),
+        EmberSettings(
           core: core,
           xray: _xray,
-          v2ray: v2ray,
+          psiphon: _psiphon,
+          lantern: _lantern,
+          openvpn: _openvpn,
+          settings: widget.settings,
+          // Build 2056 (audit A-H5): the WARP/MASQUE modes need
+          // their controllers for their own Settings sections.
+          warp: _warp,
+          masque: _masque,
           bootstrap: _bootstrap,
-          // Build 2105 (Mozilla feature 1): the failure-screen
-          // browser offer follows the owner's AppSettings toggle.
-          signinBrowserFallbackOffer:
-              widget.settings.signinBrowserFallbackOffer,
+          // Build 2156: the URnetwork engine's Settings section.
+          ur: _ur,
+          // Build 2209: the Qeli engine's Settings section.
+          qeli: _qeli,
+          // Build 2228: the Zurvan engine's Settings entry.
+          zurvan: _zurvan,
         ),
-      EmberSettings(
-        core: core,
-        xray: _xray,
-        psiphon: _psiphon,
-        lantern: _lantern,
-        openvpn: _openvpn,
-        settings: widget.settings,
-        // Build 2056 (audit A-H5): the WARP/MASQUE modes need
-        // their controllers for their own Settings sections.
-        warp: _warp,
-        masque: _masque,
-        bootstrap: _bootstrap,
-        // Build 2156: the URnetwork engine's Settings section.
-        ur: _ur,
-        // Build 2209: the Qeli engine's Settings section.
-        qeli: _qeli,
-        // Build 2228: the Zurvan engine's Settings entry.
-        zurvan: _zurvan,
-      ),
-    ];
+      ];
+      _pagesCache = pages;
+      _pagesKey = pagesKey;
+    }
     // Build 2050 (battery): hidden tabs get no tickers.
     // IndexedStack keeps every page mounted, so without this a
     // hidden page's perpetual animations (the Home power ring

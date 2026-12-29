@@ -185,7 +185,7 @@ class StudioDiscovery(private val context: Context) {
                     res.isSuccessful
                 }
             } catch (e: Exception) {
-                Log.w("StudioDiscovery", "delete $scriptName error: ${e.message}")
+                Log.w("StudioDiscovery", "delete $scriptName error: ${e.javaClass.simpleName}")
                 false
             }
         }
@@ -226,7 +226,7 @@ class StudioDiscovery(private val context: Context) {
             }
         }
     } catch (e: Exception) {
-        Log.w("StudioDiscovery", "settings read failed for $scriptName: ${e.message}")
+        Log.w("StudioDiscovery", "settings read failed for $scriptName: ${e.javaClass.simpleName}")
         null
     }
 

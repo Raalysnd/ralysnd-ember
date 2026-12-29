@@ -17,7 +17,7 @@ String src(String rel) => File(rel).readAsStringSync();
 
 void main() {
   test('version pin 2233 (batch 1)', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2256'));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2257'));
   });
 
   group('#1 fail-closed retarget', () {

@@ -415,7 +415,7 @@ class StudioDeployer(private val context: Context) {
             res.isSuccessful
         }
     } catch (e: Exception) {
-        Log.w("StudioDeployer", "secret $name error: ${e.message}")
+        Log.w("StudioDeployer", "secret $name error: ${e.javaClass.simpleName}")
         false
     }
 
@@ -443,7 +443,7 @@ class StudioDeployer(private val context: Context) {
             }
         }
     } catch (e: Exception) {
-        Log.w("StudioDeployer", "bootstrap error: ${e.message}")
+        Log.w("StudioDeployer", "bootstrap error: ${e.javaClass.simpleName}")
         null
     }
 
@@ -503,7 +503,7 @@ class StudioDeployer(private val context: Context) {
             }
         }
     } catch (e: Exception) {
-        Log.w("StudioDeployer", "d1 provisioning failed: ${e.message}")
+        Log.w("StudioDeployer", "d1 provisioning failed: ${e.javaClass.simpleName}")
         null
     }
 

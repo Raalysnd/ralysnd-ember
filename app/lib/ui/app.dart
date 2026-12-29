@@ -201,8 +201,11 @@ class VpnApp extends StatelessWidget {
   final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
+  // Build 2257 (B-M1): only language/theme rebuild
+  // MaterialApp; other settings changes rebuild their
+  // own surfaces through their own listenables.
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: settings,
+    listenable: settings.appearance,
     builder: (context, _) => MaterialApp(
       navigatorKey: navigatorKey,
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,

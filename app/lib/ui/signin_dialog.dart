@@ -81,7 +81,8 @@ class _SignInDialog extends StatefulWidget {
   State<_SignInDialog> createState() => _SignInDialogState();
 }
 
-class _SignInDialogState extends State<_SignInDialog> {
+class _SignInDialogState extends State<_SignInDialog>
+    with WidgetsBindingObserver {
   late final _email = TextEditingController(text: widget.email);
   final _password = TextEditingController();
   final _answer = TextEditingController();
@@ -114,11 +115,30 @@ class _SignInDialogState extends State<_SignInDialog> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.started != null) _follow(widget.started!);
+  }
+
+  /// Build 2257 (B-L3): the 1 s poll runs only while
+  /// foregrounded — backgrounding cancels it, resume
+  /// re-arms it for an unfinished sign-in.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final s = _state ?? _checking;
+      if (s != null && !s.finished && _poll == null) {
+        _poll = Timer.periodic(const Duration(seconds: 1), (_) => _read());
+        _read();
+      }
+    } else {
+      _poll?.cancel();
+      _poll = null;
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
     _email.dispose();
     _password.dispose();

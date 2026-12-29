@@ -629,9 +629,15 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
             ],
             selected: {s.byokProvider},
             onSelectionChanged: (v) async {
-              s.byokProvider = v.first;
-              await _saveSettings();
-              setState(() {});
+              // Build 2257 (B-L1): flip in the tap frame,
+              // roll back if the save fails.
+              final previous = s.byokProvider;
+              setState(() => s.byokProvider = v.first);
+              try {
+                await _saveSettings();
+              } catch (_) {
+                if (mounted) setState(() => s.byokProvider = previous);
+              }
             },
           ),
           const SizedBox(height: 8),

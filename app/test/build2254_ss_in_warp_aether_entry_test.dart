@@ -44,7 +44,7 @@ List<Map<String, dynamic>> _outbounds(Map<String, dynamic> c) =>
 
 void main() {
   test('version pin 2256', () {
-    expect(_src('pubspec.yaml'), contains('+2256'));
+    expect(_src('pubspec.yaml'), contains('+2257'));
   });
 
   test('SS chain config: SS exit dials through Aether 20870, '
@@ -175,14 +175,17 @@ void main() {
     // in the chain start (scanEndpoints keeps its own).
     final start = a.substring(
       a.indexOf('Future<void> startChainProxyOnly()'),
-      a.indexOf('Future<bool> stopChainProxyOnly()'),
+      a.indexOf('Future<bool> stopChainProxyOnly('),
     );
     expect(start, isNot(contains('clearPeer')));
     expect(start, contains('AetherPlatform.start(slot, options)'));
     expect(start, contains('_awaitEngineConnected'));
-    final stop = a.substring(a.indexOf('Future<bool> stopChainProxyOnly()'));
+    final stop = a.substring(a.indexOf('Future<bool> stopChainProxyOnly('));
     expect(stop, contains('AetherPlatform.stop(slot)'));
-    expect(stop.substring(0, 900), isNot(contains('setTun')));
+    // 2257 (A-M5): engine-only stop, except an entry
+    // converted from a plain WARP TUN restores that TUN.
+    expect(stop, contains('_chainConvertedFromTun'));
+    expect(stop, contains('on: true'));
   });
 
   test('shell: no mode switch to V2Ray, WARP shows chain, '

@@ -154,7 +154,7 @@ class WarpCountryProbe(val context: Context) {
                 _state.value = _state.value.copy(running = false, testing = emptySet())
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "ping failed: ${e.message}")
+                Log.w(TAG, "ping failed: ${e.javaClass.simpleName}")
                 err = e.message
                 _state.value = _state.value.copy(running = false, testing = emptySet(), error = e.message)
             } finally {

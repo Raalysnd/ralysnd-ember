@@ -123,7 +123,7 @@ class StudioHttpApi(
                 StudioResult.Ok(parsed)
             }
         } catch (e: Exception) {
-            android.util.Log.w("StudioNet", "$method ${path.substringBefore('?')} FAILED after ${System.currentTimeMillis() - t0} ms: ${e.javaClass.simpleName} ${e.message}")
+            android.util.Log.w("StudioNet", "$method ${path.substringBefore('?')} FAILED after ${System.currentTimeMillis() - t0} ms: ${e.javaClass.simpleName}")
             // Not reaching the engine is a different thing from the engine refusing, and a screen
             // has to say something different about each: one is retried, the other is acted on.
             StudioResult.Err(StudioError(StudioError.NETWORK, detail = e.message))

@@ -861,6 +861,32 @@ bool ssChainExitIsWarpCountry({
   return exitCountryCode.trim().toUpperCase() == warp;
 }
 
+/// Build 2257 (A-M4): the SS-in-WARP exit verdict as one
+/// pure decision table, shared by the connect proof gate
+/// and the live exit fetch so the two can never drift:
+/// an IR exit or the WARP country is a failed chain
+/// (teardown), no country is unproven (never proven),
+/// anything else is the SS exit proving the chain.
+enum SsChainExitVerdict { proven, iran, warpCountry, unproven }
+
+SsChainExitVerdict ssChainExitVerdict({
+  required String exitCountryCode,
+  required String warpCountrySelection,
+}) {
+  final cc = exitCountryCode.trim().toUpperCase();
+  if (cc == 'IR') return SsChainExitVerdict.iran;
+  if (ssChainExitIsWarpCountry(
+    sessionUnderlay: 'warp',
+    shadowsocks: true,
+    exitCountryCode: cc,
+    warpCountrySelection: warpCountrySelection,
+  )) {
+    return SsChainExitVerdict.warpCountry;
+  }
+  if (cc.length != 2) return SsChainExitVerdict.unproven;
+  return SsChainExitVerdict.proven;
+}
+
 /// Build 2164 (WS-3a): the per-session budget for exit-info
 /// lookups. Up to 2163 a failed lookup retried on the
 /// exitRetryDelay schedule FOREVER and silently
@@ -1353,7 +1379,7 @@ class XrayController extends ChangeNotifier {
   /// the question unasked (up to 2115 the WG leg never
   /// measured its exit at all, so a session exiting in
   /// Iran wore a plain "Connected"). Set only by
-  /// [_verifyWgExit]; cleared when a WG attempt starts and
+  /// the AWG adoption stamp (2257 A-M3); cleared when a WG attempt starts and
   /// when the tunnel stops. Never a gate: a failed
   /// measurement changes this flag and nothing else.
   bool wgExitUnverified = false;
@@ -1369,6 +1395,13 @@ class XrayController extends ChangeNotifier {
   /// untouched; alive = cached engine-running read.
   Future<void> Function()? startAetherWarpProxy;
   Future<bool> Function()? stopAetherWarpProxy;
+
+  /// Build 2257 (A-M5): SS-leg FAILURE reap — restores a
+  /// converted plain WARP session instead of stopping
+  /// it. User disconnect/teardown uses
+  /// [stopAetherWarpProxy] (both legs down, no
+  /// resurrection).
+  Future<bool> Function()? restoreAetherWarpProxy;
   bool Function()? aetherWarpProxyAlive;
 
   /// Set by the shell: whether launcher shortcuts are on (build
@@ -1815,6 +1848,34 @@ class XrayController extends ChangeNotifier {
       s.running && s.sinceMs != 0 && s.sinceMs == _proofVerifiedSinceMs
       ? s.withVerified(true)
       : s;
+
+  /// Build 2257 (H1): the ONE stamp for the session-kind
+  /// flags. Every platform state sample — poll tick,
+  /// refresh/adoption, connect adoption polls, teardown's
+  /// final read — recomputes BOTH flags from the sample
+  /// itself. Before, only refreshState stamped them, so a
+  /// WARP/AWG session ended by disconnect or poll-drop
+  /// left its flag standing and the next plain V2Ray
+  /// session was mislabelled EmberWarp/AmneziaWG (reproof
+  /// and watchdog stood down, the exit fetch dialed the
+  /// dead warp port). Transitions journal (A-L2).
+  void _stampSessionKind(XrayState sample) {
+    final warp = sample.running && sample.name == warpSessionName;
+    final awg = sample.running && sample.awg;
+    if (warp == warpSession && awg == awgSession) return;
+    warpSession = warp;
+    awgSession = awg;
+    diagnostics.add(
+      'connect',
+      'Session kind: ${warp
+          ? 'EmberWarp'
+          : awg
+          ? 'AmneziaWG'
+          : sample.running
+          ? 'V2Ray profile'
+          : 'none'}.',
+    );
+  }
 
   /// Build 2125 (audit A25-11 / P-12): the verified
   /// latch's re-proof, driven from the poll. Fires at most
@@ -4033,6 +4094,7 @@ class XrayController extends ChangeNotifier {
           upBytes: 0,
           downBytes: 0,
         );
+        _stampSessionKind(state); // 2257 H1
         diagnostics.add(
           'bridge',
           'The L3 bridge session ended on its own; the '
@@ -4752,6 +4814,7 @@ class XrayController extends ChangeNotifier {
   Future<void> _awaitPreviousEngineDown(void Function() checkAlive) async {
     for (var i = 0; i < 10; i++) {
       state = await XrayPlatform.state();
+      _stampSessionKind(state); // 2257 H1
       checkAlive();
       if (!state.running && !state.awgTunnelPresent) return;
       await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -5871,6 +5934,77 @@ class XrayController extends ChangeNotifier {
   /// save retries it (fail-closed unchanged).
   final Map<String, String> _vaultWritten = {};
 
+  /// Build 2257 (B-M2): per-profile secret-blob cache —
+  /// vault key → (secret values, encoded blob). A save
+  /// used to toJson + extract + jsonEncode EVERY
+  /// profile on the UI isolate even when nothing
+  /// changed; now unchanged profiles (exact value
+  /// compare, strings are immutable) skip all three.
+  /// The blob map is built in profileSecretFields
+  /// order, so the encoded bytes are identical to the
+  /// extractProfileSecrets(p.toJson()) shape. Vault
+  /// semantics unchanged: _vaultWritten still gates
+  /// the actual write, failures still fail closed.
+  final Map<String, (List<String>, String)> _secretBlobCache = {};
+
+  String _profileSecretBlobEncoded(Profile p) {
+    // Field order = profileSecretFields order.
+    final values = <String>[
+      p.uuidOrPassword,
+      p.username,
+      p.sshPassword,
+      p.sshPrivateKey,
+      p.sshPrivateKeyPassphrase,
+      p.secretKey,
+      p.preSharedKey,
+      p.obfsPassword,
+      p.tailscaleAuthKey,
+      p.vlessEncryption,
+      p.sudokuOptions,
+      p.trustTunnelOptions,
+      p.naiveExtraParams,
+      p.wgExtraKeys,
+      p.transportHeaders,
+      p.plugin,
+      p.wgPreUp,
+      p.wgPostUp,
+      p.wgPreDown,
+      p.wgPostDown,
+      p.sshUser,
+      p.shortId,
+      p.xhttpExtra,
+      p.finalMask,
+      p.tcpHeaderHeaders,
+      p.tcpHeaderResponse,
+      p.spiderX,
+      p.exitIp,
+      p.exitCountryCode,
+      // TUIC method rides only for TUIC (extract shape).
+      p.protocol == Protocol.tuic ? p.method : '',
+    ];
+    final key = profileSecretsVaultKey(p.id);
+    final cached = _secretBlobCache[key];
+    if (cached != null && cached.$1.length == values.length) {
+      var same = true;
+      for (var i = 0; i < values.length; i++) {
+        if (cached.$1[i] != values[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return cached.$2;
+    }
+    final fields = profileSecretFields.toList();
+    final blob = <String, Object?>{};
+    for (var i = 0; i < fields.length; i++) {
+      if (values[i].isNotEmpty) blob[fields[i]] = values[i];
+    }
+    if (values.last.isNotEmpty) blob['method'] = values.last;
+    final encoded = blob.isEmpty ? '' : jsonEncode(blob);
+    _secretBlobCache[key] = (values, encoded);
+    return encoded;
+  }
+
   Future<void> _save() {
     // Build 2218 (Medium C): every save is a store
     // mutation a running orphan sweep must not race.
@@ -6218,14 +6352,13 @@ class XrayController extends ChangeNotifier {
   /// exactly as in _vaultSettingsSecrets.
   Future<bool> _vaultStoreSecrets() async {
     var ok = true;
-    Future<void> put(
+    Future<void> putEncoded(
       String vaultKey,
-      Map<String, Object?> blob, {
+      String encoded, {
       String? legacyKey,
     }) async {
-      final encoded = blob.isEmpty ? '' : jsonEncode(blob);
       if (_vaultWritten[vaultKey] == encoded) return;
-      if (blob.isEmpty) {
+      if (encoded.isEmpty) {
         await SecretStore.delete(vaultKey);
         _vaultWritten[vaultKey] = encoded;
         if (legacyKey != null && legacyKey != vaultKey) {
@@ -6246,13 +6379,31 @@ class XrayController extends ChangeNotifier {
       }
     }
 
+    Future<void> put(
+      String vaultKey,
+      Map<String, Object?> blob, {
+      String? legacyKey,
+    }) => putEncoded(
+      vaultKey,
+      blob.isEmpty ? '' : jsonEncode(blob),
+      legacyKey: legacyKey,
+    );
+
     for (final p in profiles) {
-      await put(
+      // Build 2257 (B-M2): cached encoded blob (above);
+      // putEncoded shares put's vault semantics.
+      await putEncoded(
         profileSecretsVaultKey(p.id),
-        extractProfileSecrets(p.toJson()),
+        _profileSecretBlobEncoded(p),
         legacyKey: legacyProfileSecretsVaultKey(p.id),
       );
     }
+    // 2257 (B-M2): deleted profiles' cached secret
+    // values do not linger in memory.
+    final liveBlobKeys = {
+      for (final p in profiles) profileSecretsVaultKey(p.id),
+    };
+    _secretBlobCache.removeWhere((key, _) => !liveBlobKeys.contains(key));
     await put(
       warpProfileSecretsVaultKey,
       extractWarpProfileSecrets(warpProfile.toJson()),
@@ -11364,9 +11515,9 @@ class XrayController extends ChangeNotifier {
     // A standalone WARP session reports under its own name
     // (build 2030): the card's state follows the service, not
     // a local flag, so an app restart mid-session reads true.
-    warpSession = state.running && state.name == warpSessionName;
-    // An AmneziaWG session reports its own flag (build 2040).
-    awgSession = state.running && state.awg;
+    // Build 2257 (H1): one stamp for both flags, from
+    // the sample (see _stampSessionKind).
+    _stampSessionKind(state);
     // Build 2166: during a Lab real-check phase the session
     // on the service is a Lab test session — the adoption
     // bookkeeping below (expectation, connected id, pin
@@ -11905,6 +12056,11 @@ class XrayController extends ChangeNotifier {
 
   void _fetchExitInfo() {
     if (_exitFetching || exitInfo != null || !state.running) return;
+    // Build 2257 (A-M3): an AmneziaWG session has no
+    // SOCKS port to fetch through — dialing the Xray
+    // port would hit a dead (or another session's)
+    // listener. Its exit stays deliberately unverified.
+    if (awgSession) return;
     // A new session starts with a clean backoff schedule.
     if (_exitSessionStart != state.sinceMs) {
       _exitSessionStart = state.sinceMs;
@@ -11966,25 +12122,28 @@ class XrayController extends ChangeNotifier {
           // is an await too — the session may have ended
           // and another begun inside it.
           if (!stillThisSession()) return;
-          exitInfo = resolved;
-          // Build 2251: SS-in-WARP exit proof — an exit in
-          // the WARP country is not proof of the SS leg.
+          // Build 2257 (A-L4): judge the verdict BEFORE
+          // stamping exitInfo — a teardown verdict must
+          // not first present the IR/WARP-country exit
+          // as this session's proven exit.
           final wasUnverified = ssChainExitWarning == ssChainUnverifiedWarning;
-          final exitIsWarpCountry = ssChainExitIsWarpCountry(
-            sessionUnderlay: _sessionUnderlay,
-            shadowsocks:
-                _profileById(_connectedProfileId)?.protocol ==
-                Protocol.shadowsocks,
-            exitCountryCode: resolved.countryCode,
-            warpCountrySelection: settings.warpCountrySavedSelection,
-          );
-          // Scan A (M2): an answer with NO country proves
-          // nothing about the SS leg either — the chain
-          // stays explicitly unverified (no teardown: the
-          // exit may be fine, it is just unproven).
-          final exitIsIran =
-              _sessionAetherWarp &&
-              resolved.countryCode.trim().toUpperCase() == 'IR';
+          final verdict = _sessionAetherWarp
+              ? ssChainExitVerdict(
+                  exitCountryCode: resolved.countryCode,
+                  warpCountrySelection: settings.warpCountrySavedSelection,
+                )
+              : SsChainExitVerdict.proven;
+          final exitIsWarpCountry =
+              verdict == SsChainExitVerdict.warpCountry &&
+              ssChainExitIsWarpCountry(
+                sessionUnderlay: _sessionUnderlay,
+                shadowsocks:
+                    _profileById(_connectedProfileId)?.protocol ==
+                    Protocol.shadowsocks,
+                exitCountryCode: resolved.countryCode,
+                warpCountrySelection: settings.warpCountrySavedSelection,
+              );
+          final exitIsIran = verdict == SsChainExitVerdict.iran;
           ssChainExitWarning = exitIsIran
               ? 'Exit is in Iran (IR), not the Shadowsocks '
                     'exit — the SS leg is NOT proven and the '
@@ -11994,18 +12153,11 @@ class XrayController extends ChangeNotifier {
                     '(${resolved.countryCode}) — the '
                     'Shadowsocks leg is NOT proven. Pick an '
                     'SS profile in another country to verify.'
-              : (_sessionAetherWarp && resolved.countryCode.trim().length != 2)
+              : (_sessionAetherWarp && verdict == SsChainExitVerdict.unproven)
               ? ssChainUnverifiedWarning
               : '';
           if (exitIsWarpCountry || exitIsIran) {
             diagnostics.add('connect', ssChainExitWarning, ok: false);
-            // Build 2252 (owner verdict: NL SS, DE exit
-            // again): a warning alone left Germany
-            // standing as "connected". An SS-over-WARP
-            // session whose proven exit is the WARP
-            // country is torn down, whichever connect
-            // surface started it; the warning is
-            // re-stamped after disconnect clears it.
             final warning = ssChainExitWarning;
             unawaited(() async {
               await disconnect();
@@ -12013,12 +12165,9 @@ class XrayController extends ChangeNotifier {
               lastError = warning;
               notifyListeners();
             }());
+          } else {
+            exitInfo = resolved;
           }
-          // Scan A (M2): a non-WARP-country exit answer is
-          // the SS proof — the explicit unverified stamp
-          // clears here (the WARP-country branch above
-          // tears down instead). Only for chain sessions:
-          // a plain session's warning field stays untouched.
           if (_sessionAetherWarp &&
               wasUnverified &&
               ssChainExitWarning.isEmpty) {
@@ -12216,6 +12365,10 @@ class XrayController extends ChangeNotifier {
     _lastSample = sample;
     _lastSampleAt = now;
     state = _stampVerified(sample);
+    // Build 2257 (H1): the poll sample stamps the kind
+    // flags too — a drop or a kind change seen here must
+    // not leave the old session's flag standing.
+    _stampSessionKind(sample);
     // Build 2254: SS-in-WARP entry supervision — if the
     // Aether engine dies under a live chain session, the
     // tunnel is dead weight presented as connected. Two
@@ -12587,6 +12740,23 @@ class XrayController extends ChangeNotifier {
       _lastSample = null;
       _lastSampleAt = null;
       _connectedProfileId = '';
+      // Build 2257 (A-L1): a dropped chain session ends
+      // its chain claim here too — the entry stop below
+      // is teardown's job on the reconnect/disconnect
+      // path, but the flags must not label whatever
+      // connects next as SS-in-WARP. Journaled (A-L2).
+      if (_sessionAetherWarp || _ssInWarpConnecting || _ssInWarpProving) {
+        diagnostics.add(
+          'chain',
+          'SS inside WARP session dropped — chain flags cleared.',
+          ok: false,
+        );
+      }
+      _sessionAetherWarp = false;
+      _ssInWarpConnecting = false;
+      _ssInWarpProving = false;
+      _sessionUnderlay = '';
+      _sessionChainOverlay = '';
       // Build 2107 (verification iteration 3): the drop ends
       // the Lab-dial state BEFORE the stats save below, so
       // the document it writes never pairs an empty connected
@@ -14878,12 +15048,13 @@ class XrayController extends ChangeNotifier {
       );
       if (m != null) {
         final resolved = await exitInfoWithOfflineCountry(ExitInfo.fromMap(m));
-        if (ssChainExitIsWarpCountry(
-          sessionUnderlay: _sessionUnderlay,
-          shadowsocks: true,
+        // Build 2257 (A-M4): one verdict table with the
+        // live fetch (ssChainExitVerdict).
+        final verdict = ssChainExitVerdict(
           exitCountryCode: resolved.countryCode,
           warpCountrySelection: settings.warpCountrySavedSelection,
-        )) {
+        );
+        if (verdict == SsChainExitVerdict.warpCountry) {
           await fail(
             'Exit proved in the WARP country '
             '(${resolved.countryCode}), not the Shadowsocks '
@@ -14891,7 +15062,7 @@ class XrayController extends ChangeNotifier {
             'check the SS profile actually exits elsewhere.',
           );
         }
-        if (resolved.countryCode.trim().toUpperCase() == 'IR') {
+        if (verdict == SsChainExitVerdict.iran) {
           // Build 2256 (owner: exit must be the SS IP, not
           // Iran): an IR exit can never prove this chain —
           // with Warp country Auto the old gate accepted
@@ -14902,7 +15073,7 @@ class XrayController extends ChangeNotifier {
             'no Iran exit was left standing as connected.',
           );
         }
-        if (resolved.countryCode.trim().length != 2) {
+        if (verdict == SsChainExitVerdict.unproven) {
           // No country = no SS proof yet; keep waiting
           // inside the gate window.
           await Future<void>.delayed(const Duration(seconds: 3));
@@ -15417,6 +15588,7 @@ class XrayController extends ChangeNotifier {
       for (var i = 0; i < 40; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
         state = await XrayPlatform.state();
+        _stampSessionKind(state); // 2257 H1
         // Build 2098 (post-2097 audit M4): C2's order — the
         // aliveness check belongs AFTER the state read, so a
         // disconnect landing inside the await is seen before
@@ -15435,7 +15607,7 @@ class XrayController extends ChangeNotifier {
         }
         throw StateError('start-failed');
       }
-      warpSession = true;
+      _stampSessionKind(state); // 2257 H1: from the sample
       // Build 2123 (audit C-01): as on the V2Ray path —
       // an uncovered IPv6 family is journaled at adoption,
       // not left silent.
@@ -15477,6 +15649,7 @@ class XrayController extends ChangeNotifier {
         // a raised TUN down.
         if (startIssued) {
           state = await XrayPlatform.state();
+          _stampSessionKind(state); // 2257 H1
           if (state.running) await _stopTunnel();
         }
         if (!state.running) {
@@ -16798,6 +16971,7 @@ class XrayController extends ChangeNotifier {
       // stopForeground(REMOVE) would strip the AWG
       // notification sharing id 2.
       state = await XrayPlatform.state();
+      _stampSessionKind(state); // 2257 H1
       final wasHeld = state.killSwitchHeld;
       // Build 2104 (verification iteration 1, finding 10):
       // the problem SEQUENCE recorded before this start —
@@ -16829,6 +17003,7 @@ class XrayController extends ChangeNotifier {
       if (wasHeld) {
         for (var i = 0; i < 10; i++) {
           state = await XrayPlatform.state();
+          _stampSessionKind(state); // 2257 H1
           if (!state.killSwitchHeld) break;
           if (gen != _tunnelGen) throw const _ConnectCancelled();
           await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -16977,6 +17152,7 @@ class XrayController extends ChangeNotifier {
           throw const _ConnectCancelled();
         }
         state = await XrayPlatform.state();
+        _stampSessionKind(state); // 2257 H1
         if (state.running) break;
         // Build 2104 (verification iteration 1, finding 10;
         // iteration 2, M3): a NEW core problem — the problem
@@ -17015,6 +17191,7 @@ class XrayController extends ChangeNotifier {
         // during this window cancels the walk outright.
         for (var i = 0; i < 10; i++) {
           state = await XrayPlatform.state();
+          _stampSessionKind(state); // 2257 H1
           if (!state.running) break;
           await Future<void>.delayed(const Duration(milliseconds: 200));
         }
@@ -17070,10 +17247,25 @@ class XrayController extends ChangeNotifier {
       if (uncoveredNote != null) {
         diagnostics.add('awg', '${p.name}: $uncoveredNote', ok: false);
       }
-      // Build 2116 (audit WGX): the session's exit is
-      // measured once, off the adoption path — it stamps
-      // the session, it never gates it.
-      unawaited(_verifyWgExit(p, gen));
+      // Build 2257 (A-M3): the exit measurement that
+      // used to run here (_verifyWgExit via a throwaway
+      // core) has been dead since build 2243 refused
+      // live-WG temp-core tests (endpoint stealing) —
+      // every session paid the call and stamped
+      // unverified anyway. There is no live-tunnel exit
+      // read for AWG (no SOCKS port; the app is excluded
+      // from its own TUN), so stamp unverified
+      // deliberately and journal it once. The 2243 hole
+      // stays closed: no temp-core ping of the live peer.
+      wgExitUnverified = true;
+      diagnostics.add(
+        'awg',
+        'AmneziaWG exit unverified: no live exit read '
+            'exists for this engine and a test core must '
+            'not handshake the live peer — the session is '
+            'connected, where it exits is unproven.',
+        ok: false,
+      );
       if (state.awgHandshakeAgeSec >= 0) {
         diagnostics.add(
           'awg',
@@ -17161,81 +17353,6 @@ class XrayController extends ChangeNotifier {
   /// the NEW exit has answered. Returns false when the session
   /// cannot rotate, the rotation was refused, the session died,
   /// or the new exit never answered — the caller falls back to
-  /// Build 2116 (audit WGX): the live WG session's exit,
-  /// measured ONCE after adoption through a throwaway
-  /// measured config (the delay test's machinery — an
-  /// app-process fetch cannot ride the WG TUN, Ember
-  /// excludes its own UID from it). The result stamps
-  /// [exitInfo] and the profile's stored exit; an Iranian
-  /// exit on a full-tunnel profile is journaled as what it
-  /// is; a failed measurement stamps [wgExitUnverified].
-  /// Fire-and-forget by design: it never gates, delays or
-  /// tears down the session it describes (the 2104/2115
-  /// verification-teardown lessons).
-  Future<void> _verifyWgExit(Profile p, int gen) async {
-    try {
-      final (config, startedSidecar) = await _testConfigFor(p);
-      if (startedSidecar) {
-        // A WG profile never starts the sidecar; if that
-        // ever changes, the measurement's transport is no
-        // longer the honest one — say unverified instead.
-        if (gen == _tunnelGen && _connectedProfileId == p.id) {
-          wgExitUnverified = true;
-          notifyListeners();
-        }
-        return;
-      }
-      final r = await XrayPlatform.measureDelayEx(
-        config,
-        rounds: 1,
-        timeoutMs: settings.delayTestTimeoutMs,
-      );
-      if (gen != _tunnelGen || _connectedProfileId != p.id) return;
-      final ip = (r['ip'] as String?) ?? '';
-      final cc = (r['countryCode'] as String?) ?? '';
-      if (ip.isEmpty) {
-        wgExitUnverified = true;
-        diagnostics.add(
-          'awg',
-          'The exit of ${p.name} could not be verified — the '
-              'session is connected, but where it exits is '
-              'unproven.',
-          ok: false,
-        );
-      } else {
-        wgExitUnverified = false;
-        _stampExitIdentity(p, ip, cc);
-        exitInfo = ExitInfo(ip: ip, countryCode: cc, countryEn: '');
-        final routed = wgRoutedFamilies(p);
-        if (cc == 'IR' && routed.v4 && routed.v6) {
-          diagnostics.add(
-            'awg',
-            'Connected — exit: Iran ($ip). This profile '
-                'routes all traffic, so the server itself '
-                'exits in Iran (or the account is a local '
-                'one); the tunnel is working as configured.',
-            ok: false,
-          );
-        } else {
-          diagnostics.add(
-            'awg',
-            'Exit verified for ${p.name}: $ip'
-                '${cc.isNotEmpty ? ' ($cc)' : ''} — measured '
-                'through a test tunnel of the same profile.',
-            ok: true,
-          );
-        }
-        unawaited(_save());
-      }
-      notifyListeners();
-    } catch (_) {
-      if (gen == _tunnelGen && _connectedProfileId == p.id) {
-        wgExitUnverified = true;
-        notifyListeners();
-      }
-    }
-  }
-
   /// the full connect path. Never throws.
   Future<bool> switchServer(Profile next, {bool automatic = false}) async {
     // Build 2181 (F10): a refusal clears the last failure
@@ -17575,6 +17692,7 @@ class XrayController extends ChangeNotifier {
         if (_tunnelGen != gen) return false;
         try {
           state = await XrayPlatform.state();
+          _stampSessionKind(state); // 2257 H1
         } catch (_) {
           _noteSwitchRefusal(
             'The session state could not be read while proving '
@@ -23220,8 +23338,7 @@ class XrayController extends ChangeNotifier {
       // exit = SS. So an SS profile with the WARP underlay
       // armed is sidecar-served for THIS connect.
       final ssWarpChain =
-          settings.underlay == 'warp' &&
-          p.protocol == Protocol.shadowsocks;
+          settings.underlay == 'warp' && p.protocol == Protocol.shadowsocks;
       final sidecarServed = servedViaSidecar(p) || ssWarpChain;
       if (sidecarServed && !ssWarpChain && settings.underlay != 'none') {
         diagnostics.add(
@@ -23245,9 +23362,13 @@ class XrayController extends ChangeNotifier {
       // WARP entry and refuses an unchainable sidecar profile
       // instead of dialing its exit direct. Gate off: the
       // underlay flags are exactly as before.
+      // Build 2257 (A-M1): the SS-in-WARP chain IS the
+      // WARP entry (sing-box detour through the Aether
+      // SOCKS) — counting it sidecar-served here refused
+      // every chain connect while the gate was on.
       final exitEntry = exitEntryDecision(
         gateOn: settings.exitNeverDialedDirect,
-        sidecarServed: sidecarServed,
+        sidecarServed: sidecarServed && !ssWarpChain,
       );
       if (exitEntry == ExitEntryDecision.refuseSidecar) {
         diagnostics.add(
@@ -23266,8 +23387,7 @@ class XrayController extends ChangeNotifier {
       final entryFirst = exitEntry == ExitEntryDecision.viaWarpEntry;
       chained = settings.underlay == 'psiphon' && !sidecarServed && !entryFirst;
       warpChained =
-          ((settings.underlay == 'warp' || entryFirst) &&
-              !sidecarServed) ||
+          ((settings.underlay == 'warp' || entryFirst) && !sidecarServed) ||
           ssWarpChain;
       aetherWarpChained = ssWarpChain;
       dnsttChained =
@@ -24020,6 +24140,7 @@ class XrayController extends ChangeNotifier {
       while (DateTime.now().isBefore(adoptionDeadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
         state = await XrayPlatform.state();
+        _stampSessionKind(state); // 2257 H1
         // Build 2097 (post-2096 audit C2): the aliveness
         // check belongs AFTER the state read — a disconnect
         // landing inside the await used to be followed by
@@ -24288,7 +24409,9 @@ class XrayController extends ChangeNotifier {
           // above it.
           if (aetherWarpChained || _sessionAetherWarp)
             () async {
-              final stopEntry = stopAetherWarpProxy;
+              // 2257 (A-M5): failure reap restores a
+              // converted plain WARP session.
+              final stopEntry = restoreAetherWarpProxy ?? stopAetherWarpProxy;
               if (stopEntry != null && await stopEntry()) {
                 _sessionAetherWarp = false;
               }
@@ -24324,6 +24447,7 @@ class XrayController extends ChangeNotifier {
         // stop it rather than leaving it behind.
         if (startIssued) {
           state = await XrayPlatform.state();
+          _stampSessionKind(state); // 2257 H1
           if (state.running) await _stopTunnel();
         }
         return;
@@ -24398,6 +24522,13 @@ class XrayController extends ChangeNotifier {
       rethrow;
     } finally {
       connecting = false;
+      // Build 2257 (H2): a plain-surface chain connect
+      // (V2Ray page / auto-reconnect) sets
+      // _ssInWarpConnecting at entry start; only
+      // connectSsInWarp's finally cleared it, so it stuck
+      // true for the process and every later surface
+      // believed a chain connect was in flight.
+      _ssInWarpConnecting = false;
       if (_connectingProfileId == p.id) _connectingProfileId = '';
       notifyListeners();
     }
@@ -24452,7 +24583,10 @@ class XrayController extends ChangeNotifier {
     // an unconfirmed stop re-reads the native sample
     // there and running truthfully returns.
     final wasRunning = state.running;
-    if (wasRunning) state = state.withRunning(false);
+    if (wasRunning) {
+      state = state.withRunning(false);
+      _stampSessionKind(state); // 2257 H1
+    }
     // Build 2183 (features #3/#4): a manual disconnect
     // ends the lowered-MTU retry's override and clears the
     // freeze finding — unless this disconnect IS the
@@ -24670,6 +24804,7 @@ class XrayController extends ChangeNotifier {
       // over a live tunnel.
       try {
         state = await XrayPlatform.stateStrict();
+        _stampSessionKind(state); // 2257 H1
       } catch (_) {
         if (DateTime.now().isAfter(stopDeadline)) {
           lastError =
@@ -24736,6 +24871,7 @@ class XrayController extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
     state = await XrayPlatform.state();
+    _stampSessionKind(state); // 2257 H1
     // Build 2183 (diag bundle, per-session markers): the
     // session-end line (see the capture at this method's
     // head). The start/end latches end with the session,

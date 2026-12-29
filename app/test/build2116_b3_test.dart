@@ -45,7 +45,8 @@ Profile wg({
 
 void main() {
   group('B3-5 scripts round-trip (C2-19)', () {
-    const conf = '''
+    const conf =
+        '''
 [Interface]
 PrivateKey = $_key
 Address = 10.0.0.2/32
@@ -77,7 +78,8 @@ AllowedIPs = 0.0.0.0/0
   });
 
   group('B3-3 unmodelled keys preserved (W-03)', () {
-    const conf = '''
+    const conf =
+        '''
 [Interface]
 PrivateKey = $_key
 Address = 10.0.0.2/32
@@ -115,7 +117,8 @@ AllowedIPs = 0.0.0.0/0
   });
 
   group('B3-4 multi-peer hand-off (C2-07 companion)', () {
-    const conf = '''
+    const conf =
+        '''
 [Interface]
 PrivateKey = $_key
 Address = 10.0.0.2/32
@@ -152,10 +155,7 @@ AllowedIPs = 10.0.0.0/8
 
   group('B3-7 route coverage (WGX-1/WGX-2)', () {
     test('a v6-only profile leaves IPv4 uncovered', () {
-      final p = wg(
-        localAddress: 'fd00::2/128',
-        allowedIPs: '::/0',
-      );
+      final p = wg(localAddress: 'fd00::2/128', allowedIPs: '::/0');
       expect(wgRoutedFamilies(p), (v4: false, v6: true));
       expect(wgUncoveredFamilyNote(p), contains('IPv4 traffic stays'));
       expect(wgUncoveredChipLabel(p), contains('IPv4 stays outside'));
@@ -184,16 +184,16 @@ AllowedIPs = 10.0.0.0/8
   });
 
   group('B3-8 exit verification (WGX)', () {
-    test('the verification is hooked at adoption, never gating (pins)', () {
+    test('deliberate unverified stamp at adoption (2257 A-M3)', () {
+      // The throwaway-core verification died with the
+      // 2243 live-WG temp-core refusal; adoption stamps
+      // unverified deliberately, never gates, and no
+      // temp core handshakes the live peer.
       final src = File('lib/xray/xray_controller.dart').readAsStringSync();
       expect(src, contains('bool wgExitUnverified = false;'));
-      expect(src, contains('unawaited(_verifyWgExit(p, gen));'));
-      final verifyAt = src.indexOf('Future<void> _verifyWgExit');
-      final verifyEnd = src.indexOf('Future<bool> switchServer', verifyAt);
-      final segment = src.substring(verifyAt, verifyEnd);
-      expect(segment, contains('XrayPlatform.measureDelayEx'));
-      expect(segment, contains("cc == 'IR'"));
-      expect(segment, isNot(contains('_stopTunnel')));
+      expect(src, contains('wgExitUnverified = true;'));
+      expect(src, contains('AmneziaWG exit unverified'));
+      expect(src, isNot(contains('Future<void> _verifyWgExit')));
     });
   });
 

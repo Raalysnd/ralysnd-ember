@@ -105,7 +105,7 @@ object CfFront {
                     writeSplit(b, off, len)
                     return
                 } catch (e: Exception) {
-                    Log.w(TAG, "split failed, sending whole: ${e.message}")
+                    Log.w(TAG, "split failed, sending whole: ${e.javaClass.simpleName}")
                     out.write(b, off, len)
                     return
                 }

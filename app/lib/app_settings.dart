@@ -58,6 +58,23 @@ class AppSettings extends ChangeNotifier {
   /// another in Settings.
   String language = 'en';
   ThemeMode themeMode = ThemeMode.dark; // Ralysnd Ember is a dark-first design.
+
+  /// Build 2257 (B-M1): appearance-only listenable —
+  /// MaterialApp rebuilds only when language/theme
+  /// actually change, not on every settings notify
+  /// (engine switch, update check, token write…).
+  /// Synced in notifyListeners, so every existing
+  /// mutation path (update, load, restore) is covered.
+  final ValueNotifier<(String, ThemeMode)> appearance =
+      ValueNotifier<(String, ThemeMode)>(('en', ThemeMode.dark));
+
+  @override
+  void notifyListeners() {
+    final v = (language, themeMode);
+    if (appearance.value != v) appearance.value = v;
+    super.notifyListeners();
+  }
+
   CloseAction closeAction = CloseAction.ask;
 
   /// True until the user finished the welcome page.
