@@ -241,11 +241,6 @@ class AetherController extends ChangeNotifier {
   /// the same callback shape as the reads above.
   void Function(String message)? dnsGuardNote;
 
-  /// Build 2257 (A-M5/A-L2): chain-entry transitions
-  /// (conversion, proof verdict, restore) journal
-  /// through the shell's diagnostics, like dnsGuardNote.
-  void Function(String message)? chainNote;
-
   /// Build 2159 (B2): the per-network WARP learning opt-ins,
   /// read at connect time — the same callback shape as
   /// [killSwitchEnabled] above. AetherController cannot see
@@ -356,18 +351,6 @@ class AetherController extends ChangeNotifier {
 
   /// Fully up: TUN raised AND the engine at its CONNECTED stage.
   bool get connected => tunRunning && _engine.connected;
-
-  /// Build 2254: this slot is running proxy-only as the
-  /// SS-inside-WARP entry hop (SOCKS only, no TUN of its
-  /// own — the Xray session above it owns the TUN).
-  bool chainProxyOnly = false;
-
-  /// Build 2257 (A-M5): this chain entry was converted
-  /// from a live plain WARP TUN session. Stopping the
-  /// chain entry then RESTORES the plain WARP TUN
-  /// instead of silently downgrading a working WARP
-  /// session to nothing when the SS leg ends/fails.
-  bool _chainConvertedFromTun = false;
 
   bool get _anyLive => _engine.running || tunRunning || _busy;
 
@@ -843,11 +826,6 @@ class AetherController extends ChangeNotifier {
     // (build 2115), and a superseded connect must stop at
     // the proof it was in (build 2096, M22).
     if (connecting) return;
-    // Scan A (L1): as the SS chain entry this slot's data
-    // plane is proven by the Xray session above it (exit
-    // proof + re-proof); a second 60 s trace probe here
-    // only burned battery and radio.
-    if (chainProxyOnly) return;
     if (_probeBusy) return;
     final last = _lastProbeAt;
     final probePeriod = aetherTraceProbePeriod(
@@ -1710,8 +1688,6 @@ class AetherController extends ChangeNotifier {
 
   /// 2205r2 (5/N2): true only on a confirmed stop.
   Future<bool> disconnect() async {
-    chainProxyOnly = false;
-    _chainConvertedFromTun = false;
     // Build 2095 (audit 2.1): cancel any in-flight connect.
     _connectGen++;
     // Build 2097 (post-2096 audit C4): steal the busy claim.
@@ -1934,257 +1910,6 @@ class AetherController extends ChangeNotifier {
       }
       await refresh();
     }
-  }
-
-  /// Build 2254: start this slot proxy-only as the
-  /// SS-inside-WARP entry hop and KEEP it running (the
-  /// scanEndpoints start shape — identity, engine start,
-  /// CONNECTED wait, trace — minus the scan's stop and
-  /// minus clearPeer: the country picker's peer is the
-  /// entry country and must drive this hop). No TUN is
-  /// raised; the Xray session dials the SS landing
-  /// through this SOCKS (dialerProxy) and owns the TUN.
-  /// A plain WARP session already up is converted: its
-  /// TUN drops, the proven engine stays. Throws a clear
-  /// StateError on any failure and leaves nothing running.
-  Future<void> startChainProxyOnly() async {
-    if (_busy) {
-      throw StateError(
-        'WARP is busy starting or stopping — wait for it, '
-        'then connect SS inside WARP again.',
-      );
-    }
-    // Scan A (M3): claim the busy token at ENTRY, before
-    // any await — the refresh/conversion window used to
-    // run unclaimed, so a concurrent connect/disconnect
-    // could interleave and the late token then owned (or
-    // stopped) the other operation's engine. Generation
-    // likewise captured here, and options loaded before
-    // they are read (a cold start dialed default options,
-    // losing the country peer).
-    final busyToken = Object();
-    _busyToken = busyToken;
-    final gen = _connectGen;
-    var startedHere = false;
-    try {
-      if (!_optionsLoaded) await load();
-      await refresh();
-      if (gen != _connectGen) {
-        throw StateError('SS inside WARP start was cancelled by a disconnect.');
-      }
-      if (chainProxyOnly && _engine.running && _engine.connected) {
-        return;
-      }
-      if (tunRunning && tunName == displayName) {
-        if (!_engine.running || !_engine.connected) {
-          throw StateError(
-            'The plain WARP session is not proven connected, '
-            'so it cannot become the SS chain entry. '
-            'Disconnect WARP, then connect SS inside WARP.',
-          );
-        }
-        // Convert: drop only the TUN, keep the proven engine.
-        // Build 2257 (A-M5): claim the chain entry BEFORE
-        // the TUN drops and before the generation
-        // re-check — a cancel landing in that window used
-        // to orphan a running engine with no TUN, no
-        // chain flag and no owner to stop it.
-        chainProxyOnly = true;
-        _chainConvertedFromTun = true;
-        try {
-          await AetherPlatform.setTun(
-            on: false,
-            name: displayName,
-            socksPort: socksPort,
-            engine: slot,
-            mtu: tunnelMtu(),
-          );
-        } catch (_) {
-          chainProxyOnly = false;
-          _chainConvertedFromTun = false;
-          rethrow;
-        }
-        chainNote?.call(
-          'SS inside WARP: plain $displayName session '
-          'converted to the chain entry (TUN dropped, '
-          'proven engine kept).',
-        );
-        if (gen != _connectGen) {
-          // Cancelled mid-conversion: the flag already
-          // names the entry, so the disconnect path owns
-          // stopping/restoring it — never an orphan.
-          throw StateError(
-            'SS inside WARP start was cancelled by a disconnect.',
-          );
-        }
-        await refresh();
-        notifyListeners();
-        return;
-      }
-      if (tunRunning) {
-        throw StateError(
-          'Another engine holds the tunnel — disconnect it '
-          'before connecting SS inside WARP.',
-        );
-      }
-      if (_engine.running) {
-        // A leftover proxy-only engine (scan/chain) that is
-        // not proven connected must not be adopted blind.
-        await AetherPlatform.stop(slot);
-        await refresh();
-      }
-      _lastError = null;
-      notifyListeners();
-      if (!_engine.identityFor(options.protocol)) {
-        final outcome = await AetherPlatform.ensureIdentity(
-          slot,
-          options.protocol,
-        );
-        await refresh();
-        if (gen != _connectGen) throw const _AetherSuperseded();
-        if (!_engine.identityFor(options.protocol)) {
-          throw StateError(
-            outcome.isNotEmpty
-                ? outcome
-                : 'a WARP identity could not be made on this network',
-          );
-        }
-      }
-      startedHere = true;
-      final started = await AetherPlatform.start(slot, options);
-      if (!started) {
-        throw StateError(
-          _engine.error.isNotEmpty
-              ? _engine.error
-              : 'the WARP engine could not start',
-        );
-      }
-      if (gen != _connectGen) throw const _AetherSuperseded();
-      await _awaitEngineConnected(gen, runOptions: options);
-      // Build 2257 (A-M2): a null trace is NO proof the
-      // entry leaves through WARP — it used to pass the
-      // gate exactly like warp=on. Bounded retry, then
-      // fail like warp=off, journaled.
-      exitTrace = await AetherPlatform.trace(slot);
-      for (var attempt = 0; exitTrace == null && attempt < 3; attempt++) {
-        if (gen != _connectGen) throw const _AetherSuperseded();
-        await Future<void>.delayed(const Duration(seconds: 2));
-        exitTrace = await AetherPlatform.trace(slot);
-      }
-      final warp = exitTrace?['warp'];
-      if (exitTrace == null) {
-        chainNote?.call(
-          'SS inside WARP entry proof: no Cloudflare trace '
-          'answered after retries — entry not proven, '
-          'chain not started.',
-        );
-        throw StateError(
-          'WARP entry check never answered — traffic '
-          'through WARP is unproven, so SS inside WARP '
-          'was not started.',
-        );
-      }
-      if (warp != 'on' && warp != 'plus') {
-        chainNote?.call(
-          'SS inside WARP entry proof: trace answered '
-          'warp=$warp — chain not started.',
-        );
-        throw StateError(
-          'WARP entry check answered warp=$warp — traffic '
-          'would not leave through WARP, so SS inside WARP '
-          'was not started.',
-        );
-      }
-      chainNote?.call('SS inside WARP entry proven: trace warp=$warp.');
-      chainProxyOnly = true;
-    } catch (e) {
-      // Only an engine THIS call started is reaped; a
-      // failed conversion leaves the plain WARP session
-      // exactly as it was.
-      if (startedHere) {
-        chainProxyOnly = false;
-        if (identical(_busyToken, busyToken)) {
-          try {
-            await AetherPlatform.stop(slot);
-          } catch (_) {}
-        }
-      }
-      if (e is _AetherSuperseded) {
-        throw StateError('SS inside WARP start was cancelled by a disconnect.');
-      }
-      _lastError = e is StateError ? e.message : '$e';
-      rethrow;
-    } finally {
-      if (identical(_busyToken, busyToken)) _busyToken = null;
-      await refresh();
-      notifyListeners();
-    }
-  }
-
-  /// Build 2254: stop the proxy-only chain entry. Engine
-  /// only — never touches the TUN (the Xray session above
-  /// owns it and is stopped first by the caller).
-  /// True only on a confirmed stop.
-  Future<bool> stopChainProxyOnly({bool restoreConverted = false}) async {
-    if (!chainProxyOnly) {
-      await refresh();
-      if (!_engine.running) return true;
-    }
-    _connectGen++;
-    // Build 2257 (A-M5): an entry converted from a live
-    // plain WARP session restores that TUN instead of
-    // stopping the engine — ending/failing the SS leg
-    // must not silently downgrade working WARP.
-    if (restoreConverted &&
-        _chainConvertedFromTun &&
-        _engine.running &&
-        _engine.connected) {
-      try {
-        await AetherPlatform.setTun(
-          on: true,
-          name: displayName,
-          socksPort: socksPort,
-          engine: slot,
-          mtu: tunnelMtu(),
-        );
-      } catch (e) {
-        _lastError =
-            'The plain $displayName session could '
-            'not be restored: $e';
-        chainNote?.call(
-          'SS inside WARP entry stop: restoring the plain '
-          '$displayName TUN failed — chain entry kept.',
-        );
-        notifyListeners();
-        return false;
-      }
-      // A-L3: flags clear only after the confirmed move.
-      chainProxyOnly = false;
-      _chainConvertedFromTun = false;
-      chainNote?.call(
-        'SS inside WARP entry stopped: plain $displayName '
-        'session restored.',
-      );
-      await refresh();
-      notifyListeners();
-      return true;
-    }
-    try {
-      await AetherPlatform.stop(slot);
-    } catch (e) {
-      // A-L3: an unconfirmed stop keeps the flag, so the
-      // entry stays named and supervised for a retry.
-      _lastError = 'The WARP entry engine did not stop: $e';
-      notifyListeners();
-      return false;
-    }
-    await refresh();
-    if (!_engine.running) {
-      chainProxyOnly = false;
-      _chainConvertedFromTun = false;
-    }
-    notifyListeners();
-    return !_engine.running;
   }
 
   /// Deletes the slot's identity (the next connect registers a

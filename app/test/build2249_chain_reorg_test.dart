@@ -22,10 +22,15 @@ void main() {
   });
 
   test('chain panels on engine pages, not Settings', () {
-    expect(_src('lib/ui/ember/wireguard_pages.dart'),
-        contains('WgExitChainPanel'));
-    expect(_src('lib/ui/ember/aether_pages.dart'),
-        contains('WarpSsChainPanel'));
+    expect(
+      _src('lib/ui/ember/wireguard_pages.dart'),
+      contains('WgExitChainPanel'),
+    );
+    // 2258: SS-in-WARP panel removed by owner order.
+    expect(
+      _src('lib/ui/ember/aether_pages.dart'),
+      isNot(contains('WarpSsChainPanel')),
+    );
     final settings = _src('lib/ui/ember/ember_settings.dart');
     expect(settings, isNot(contains('Features2247Panel(xray')));
     expect(settings, isNot(contains('IranFeatures2147Panel(xray')));
@@ -34,12 +39,12 @@ void main() {
     expect(home, contains('IranFeatures2147Panel(xray: xray)'));
   });
 
-  test('SS panel arms existing underlay only; WARP connect untouched', () {
+  test('WG panel stays; SS-in-WARP panel gone (2258)', () {
     final panel = _src('lib/ui/ember/chain_panels_2249.dart');
-    expect(panel, contains("setUnderlay(on ? 'warp' : 'none')"));
+    expect(panel, contains('WgExitChainPanel'));
     expect(panel, contains("setChainOverlay(on ? 'warp' : 'none')"));
-    expect(panel, contains('RoutingPreset.bypassIran'));
-    expect(panel, contains('Exit IP: not proven yet'));
+    expect(panel, isNot(contains('WarpSsChainPanel')));
+    expect(panel, isNot(contains('sortSsByPing')));
   });
 
   test('Concord does not swallow an armed WARP chain', () {

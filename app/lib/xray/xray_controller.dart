@@ -843,49 +843,28 @@ bool coreStartTerminal({
 /// carried nothing could still be stamped verified.
 bool bridgeFetchProves(RealPathFetchResult? r) => r != null && r.ok;
 
-/// Build 2251: SS-in-WARP exit proof. True when the
-/// proven exit country equals the selected WARP country
-/// on a Shadowsocks-over-WARP-underlay session — the SS
-/// leg is unproven then and must be said out loud, never
-/// presented as the SS exit. A two-letter code only;
-/// Auto/Fastest selections prove nothing either way.
-bool ssChainExitIsWarpCountry({
-  required String sessionUnderlay,
+/// Build 2258 (owner order): Shadowsocks-inside-WARP is
+/// REMOVED. The SS+WARP-underlay combination is blocked
+/// everywhere: Xray's Shadowsocks outbound ignores
+/// dialerProxy (proven 2256), so letting it ride the
+/// generic WARP underlay would dial direct from Iran
+/// while claiming a chain. Pure, so the block and the
+/// upgrade migration are unit-locked.
+bool ssWarpComboBlocked({
+  required String underlay,
   required bool shadowsocks,
-  required String exitCountryCode,
-  required String warpCountrySelection,
-}) {
-  final warp = warpCountrySelection.trim().toUpperCase();
-  if (sessionUnderlay != 'warp' || !shadowsocks) return false;
-  if (warp.length != 2) return false;
-  return exitCountryCode.trim().toUpperCase() == warp;
-}
+}) => underlay == 'warp' && shadowsocks;
 
-/// Build 2257 (A-M4): the SS-in-WARP exit verdict as one
-/// pure decision table, shared by the connect proof gate
-/// and the live exit fetch so the two can never drift:
-/// an IR exit or the WARP country is a failed chain
-/// (teardown), no country is unproven (never proven),
-/// anything else is the SS exit proving the chain.
-enum SsChainExitVerdict { proven, iran, warpCountry, unproven }
-
-SsChainExitVerdict ssChainExitVerdict({
-  required String exitCountryCode,
-  required String warpCountrySelection,
-}) {
-  final cc = exitCountryCode.trim().toUpperCase();
-  if (cc == 'IR') return SsChainExitVerdict.iran;
-  if (ssChainExitIsWarpCountry(
-    sessionUnderlay: 'warp',
-    shadowsocks: true,
-    exitCountryCode: cc,
-    warpCountrySelection: warpCountrySelection,
-  )) {
-    return SsChainExitVerdict.warpCountry;
-  }
-  if (cc.length != 2) return SsChainExitVerdict.unproven;
-  return SsChainExitVerdict.proven;
-}
+/// Build 2258 migration: a stored armed SS-in-WARP
+/// setting (underlay=warp + SS selected) neutralizes to
+/// no underlay on upgrade — never a silent direct SS
+/// dial presented as a chain, never WARP-only as SS.
+String migratedUnderlay2258({
+  required String underlay,
+  required bool selectedIsShadowsocks,
+}) => ssWarpComboBlocked(underlay: underlay, shadowsocks: selectedIsShadowsocks)
+    ? 'none'
+    : underlay;
 
 /// Build 2164 (WS-3a): the per-session budget for exit-info
 /// lookups. Up to 2163 a failed lookup retried on the
@@ -1342,15 +1321,6 @@ class XrayController extends ChangeNotifier {
   ExitInfo? exitInfo;
   bool _exitFetching = false;
 
-  /// Build 2251 (owner verdict: SS-in-WARP exited in the
-  /// WARP country, Germany): set when a Shadowsocks
-  /// session over the WARP underlay proves an exit in
-  /// the selected WARP country — the SS leg is then NOT
-  /// proven (the exit may be WARP itself, or an SS
-  /// server in that same country). Shown on the SS
-  /// panel; never a silent WARP-only "success".
-  String ssChainExitWarning = '';
-
   /// Build 2254 (owner: crashes constantly): the last
   /// native crash record's one-line summary, read from
   /// crash.log at load and surfaced in diagnostics —
@@ -1387,22 +1357,6 @@ class XrayController extends ChangeNotifier {
   /// Set by the shell: stops the Mozilla engine so only one tunnel is
   /// ever up. Returns when that engine is off.
   Future<bool> Function()? stopOtherEngine;
-
-  /// Build 2254: SS-inside-WARP entry hooks, wired by the
-  /// shell to the Aether cfwarp slot (the WARP that
-  /// connects on the owner's phone). Start = proxy-only
-  /// SOCKS 20870, kept running; stop = engine only, TUN
-  /// untouched; alive = cached engine-running read.
-  Future<void> Function()? startAetherWarpProxy;
-  Future<bool> Function()? stopAetherWarpProxy;
-
-  /// Build 2257 (A-M5): SS-leg FAILURE reap — restores a
-  /// converted plain WARP session instead of stopping
-  /// it. User disconnect/teardown uses
-  /// [stopAetherWarpProxy] (both legs down, no
-  /// resurrection).
-  Future<bool> Function()? restoreAetherWarpProxy;
-  bool Function()? aetherWarpProxyAlive;
 
   /// Set by the shell: whether launcher shortcuts are on (build
   /// 2093) — the switch lives in AppSettings, which this
@@ -1669,7 +1623,6 @@ class XrayController extends ChangeNotifier {
   void _invalidateExitIdentity() {
     _exitGen++;
     exitInfo = null;
-    ssChainExitWarning = '';
   }
 
   /// App-foreground state for the poll cadence (build 2050,
@@ -3787,39 +3740,16 @@ class XrayController extends ChangeNotifier {
   String _sessionChainOverlay = '';
   String get sessionChainOverlay => _sessionChainOverlay;
 
-  /// Build 2254: the live session is SS-inside-WARP over
-  /// the Aether entry (not EmberWarp). Captured at
-  /// adoption, persisted beside the underlay, cleared
-  /// only on a confirmed entry stop.
-  bool _sessionAetherWarp = false;
-  bool get sessionAetherWarp => _sessionAetherWarp;
-  bool get ssInWarpSession => _sessionAetherWarp && state.running;
+  /// Build 2258: a stored sessionAetherWarp claim from a
+  /// pre-2258 build (SS-inside-WARP, removed). Read only
+  /// to REAP that session at load — never adopted, never
+  /// presented as plain WARP or as an SS exit.
+  bool _legacySsWarpSession = false;
 
-  /// Scan A (H2/M2): SS-in-WARP is PROVEN only by the SS
-  /// exit itself — an exit lookup through the Xray SOCKS
-  /// that answered outside the WARP country (exitInfo set,
-  /// no chain warning). The WARP entry's own trace proves
-  /// only the first hop and must never read PROTECTED.
-  bool get ssChainProven =>
-      ssInWarpSession &&
-      !_ssInWarpProving &&
-      exitInfo != null &&
-      ssChainExitWarning.isEmpty;
-
-  /// Scan A (M2): every SS-in-WARP session starts explicitly
-  /// UNVERIFIED until the SS exit proof lands, whichever
-  /// surface started it (chain card, direct V2Ray connect,
-  /// auto-reconnect). connectSsInWarp's gate clears it by
-  /// proving; _fetchExitInfo clears it on a non-WARP exit
-  /// and tears down on a WARP-country exit.
-  static const ssChainUnverifiedWarning =
-      'SS inside WARP exit not yet proven — traffic is not '
-      'shown as protected until the Shadowsocks exit answers.';
-  bool _ssInWarpConnecting = false;
-  bool _ssInWarpProving = false;
-  Future<void>? _ssInWarpFuture;
-  bool get ssInWarpConnecting => _ssInWarpConnecting || _ssInWarpProving;
-  int _aetherWarpDeadTicks = 0;
+  /// Build 2258: set when the load migration reaped a
+  /// legacy SS-in-WARP session, so the shell also stops
+  /// any surviving proxy-only WARP entry slot.
+  bool legacySsWarpSessionReaped2258 = false;
 
   /// Build 2161 (Top 5 — clean teardown reason): why the
   /// last session ended when the SERVICE ended it on its
@@ -5266,7 +5196,7 @@ class XrayController extends ChangeNotifier {
           _sessionChainOverlay = doc['sessionChainOverlay'] is String
               ? doc['sessionChainOverlay'] as String
               : '';
-          _sessionAetherWarp = doc['sessionAetherWarp'] == true;
+          _legacySsWarpSession = doc['sessionAetherWarp'] == true;
           // Build 2206 (rescan C7): the adopted
           // session's sidecar kind, restored with its
           // profile id — a Concord/sidecar session
@@ -5502,54 +5432,49 @@ class XrayController extends ChangeNotifier {
         }
       }
     } catch (_) {}
-    // Scan A (M5): an adopted SS-in-WARP session whose
-    // Aether entry this process does not own — reapOrphans
-    // killed the orphan at birth and adoption is not safe
-    // (no process handle/stage to supervise). Disconnect
-    // honestly at once with the reason, instead of
-    // presenting a chain whose first hop is gone until
-    // the supervision ticks notice.
-    if (_sessionAetherWarp &&
-        state.running &&
-        aetherWarpProxyAlive != null &&
-        !aetherWarpProxyAlive!()) {
+    // Build 2258 (owner order): SS-inside-WARP removed.
+    // A stored chain session is REAPED, never adopted:
+    // disconnect the Xray leg honestly with the reason;
+    // the Aether entry orphan is reaped at process birth
+    // (AetherCore.reapOrphans) and the shell stops any
+    // surviving proxy-only slot (legacySsWarpSessionReaped2258).
+    if (_legacySsWarpSession) {
+      _legacySsWarpSession = false;
+      legacySsWarpSessionReaped2258 = true;
       const reason =
-          'SS inside WARP did not survive the app restart: '
-          'its WARP entry was reaped as an orphan and cannot '
-          'be adopted safely — disconnected. Tap WARP '
-          'connect to run the chain again.';
+          'Shadowsocks inside WARP was removed in this '
+          'build, so the stored chain session was '
+          'disconnected instead of adopted. Plain WARP '
+          'and plain Shadowsocks still work separately.';
       diagnostics.add('chain', reason, ok: false);
-      await disconnect();
+      if (state.running) {
+        await disconnect();
+      }
+      _sessionUnderlay = '';
       lastError = reason;
-      ssChainExitWarning = reason;
+      chainNotice = reason;
       notifyListeners();
     }
-    if (_connectedProfileId.isNotEmpty && !state.running) {
-      diagnostics.add(
-        'crash',
-        'Previous session ended without a clean '
-            'disconnect (crash, OS kill or force-stop).'
-            '${lastCrashReason.isEmpty ? '' : ' Last crash: $lastCrashReason'}',
-        ok: false,
+    // Build 2258 migration: armed settings (underlay=warp
+    // + SS selected) neutralize with journal + notice.
+    if (ssWarpComboBlocked(
+      underlay: settings.underlay,
+      shadowsocks: selected?.protocol == Protocol.shadowsocks,
+    )) {
+      settings.underlay = migratedUnderlay2258(
+        underlay: settings.underlay,
+        selectedIsShadowsocks: true,
       );
-      // Build 2254 chain recovery: a dead SS-in-WARP
-      // session's entry marker must not survive into
-      // this process — the Aether orphan is reaped at
-      // birth, and a stale marker made _stopAether route
-      // through a phantom chain. Clear it; the armed
-      // toggle stays, so one WARP tap reconnects.
-      if (_sessionAetherWarp) {
-        _sessionAetherWarp = false;
-        _sessionUnderlay = '';
-        diagnostics.add(
-          'chain',
-          'SS inside WARP session did not survive the '
-              'previous process — chain state recovered '
-              'clean; tap WARP connect to run it again.',
-          ok: false,
-        );
-        unawaited(_save());
-      }
+      const notice =
+          'Shadowsocks inside WARP was removed: the WARP '
+          'underlay was turned off for the selected '
+          'Shadowsocks profile. It was NOT left dialing '
+          'direct as a chain.';
+      diagnostics.add('chain', notice, ok: false);
+      chainNotice = notice;
+      lastError = notice;
+      unawaited(_save());
+      notifyListeners();
     }
     // Build 2149 (expansion 4): the problem journal loads
     // with the store when its gate is on, and a store that
@@ -6089,7 +6014,6 @@ class XrayController extends ChangeNotifier {
       'sessionUnderlay': _sessionUnderlay,
       // Build 2161: the live session's exit leg, same claim.
       'sessionChainOverlay': _sessionChainOverlay,
-      'sessionAetherWarp': _sessionAetherWarp,
       // Build 2206 (rescan C7): see the load side.
       'sessionSidecarKind': _sessionSidecarKind,
       // Build 2207 (rescan N3/D3): see the load side.
@@ -10739,6 +10663,21 @@ class XrayController extends ChangeNotifier {
     // [_userChoseSelection]).
     _userChoseSelection = true;
     selectedProfileId = p.id;
+    // Build 2258: picking SS while the WARP underlay is
+    // armed neutralizes the underlay (SS-in-WARP removed)
+    // with journal + notice — never an armed combo.
+    if (ssWarpComboBlocked(
+      underlay: settings.underlay,
+      shadowsocks: p.protocol == Protocol.shadowsocks,
+    )) {
+      settings.underlay = 'none';
+      const notice =
+          'Shadowsocks inside WARP was removed: the WARP '
+          'underlay was turned off for this Shadowsocks '
+          'profile.';
+      diagnostics.add('chain', notice, ok: false);
+      chainNotice = notice;
+    }
     unawaited(_save());
     notifyListeners();
     // Build 2190 (LC-3): a user server tap during the Lab's
@@ -11231,6 +11170,21 @@ class XrayController extends ChangeNotifier {
     dpiRemoteStrategies = newDpiRemoteStrategies;
     dpiRemoteUpdatedMs = newDpiRemoteUpdatedMs;
     selectedProfileId = newSelectedId;
+    // Build 2258: a restored armed SS-in-WARP setting
+    // neutralizes like the upgrade migration.
+    if (ssWarpComboBlocked(
+      underlay: settings.underlay,
+      shadowsocks: selected?.protocol == Protocol.shadowsocks,
+    )) {
+      settings.underlay = 'none';
+      diagnostics.add(
+        'chain',
+        'Restored Shadowsocks-inside-WARP setting '
+            'neutralized: WARP underlay off for the '
+            'selected Shadowsocks profile (feature removed).',
+        ok: false,
+      );
+    }
     // Build 2095 (audit 4a-2): a restore never carries a
     // live-session claim — the field used to keep whatever
     // the target (or the backup) last wrote, so a restart
@@ -11241,7 +11195,7 @@ class XrayController extends ChangeNotifier {
     // part of the same live-session claim.
     _sessionUnderlay = '';
     _sessionChainOverlay = '';
-    _sessionAetherWarp = false;
+    _legacySsWarpSession = false;
     // Build 2207 (rescan N3/D3): the helper label
     // markers are part of the same live-session claim
     // (the sidecar kind too — a restore carries no
@@ -12122,63 +12076,7 @@ class XrayController extends ChangeNotifier {
           // is an await too — the session may have ended
           // and another begun inside it.
           if (!stillThisSession()) return;
-          // Build 2257 (A-L4): judge the verdict BEFORE
-          // stamping exitInfo — a teardown verdict must
-          // not first present the IR/WARP-country exit
-          // as this session's proven exit.
-          final wasUnverified = ssChainExitWarning == ssChainUnverifiedWarning;
-          final verdict = _sessionAetherWarp
-              ? ssChainExitVerdict(
-                  exitCountryCode: resolved.countryCode,
-                  warpCountrySelection: settings.warpCountrySavedSelection,
-                )
-              : SsChainExitVerdict.proven;
-          final exitIsWarpCountry =
-              verdict == SsChainExitVerdict.warpCountry &&
-              ssChainExitIsWarpCountry(
-                sessionUnderlay: _sessionUnderlay,
-                shadowsocks:
-                    _profileById(_connectedProfileId)?.protocol ==
-                    Protocol.shadowsocks,
-                exitCountryCode: resolved.countryCode,
-                warpCountrySelection: settings.warpCountrySavedSelection,
-              );
-          final exitIsIran = verdict == SsChainExitVerdict.iran;
-          ssChainExitWarning = exitIsIran
-              ? 'Exit is in Iran (IR), not the Shadowsocks '
-                    'exit — the SS leg is NOT proven and the '
-                    'chain was disconnected.'
-              : exitIsWarpCountry
-              ? 'Exit is in the WARP country '
-                    '(${resolved.countryCode}) — the '
-                    'Shadowsocks leg is NOT proven. Pick an '
-                    'SS profile in another country to verify.'
-              : (_sessionAetherWarp && verdict == SsChainExitVerdict.unproven)
-              ? ssChainUnverifiedWarning
-              : '';
-          if (exitIsWarpCountry || exitIsIran) {
-            diagnostics.add('connect', ssChainExitWarning, ok: false);
-            final warning = ssChainExitWarning;
-            unawaited(() async {
-              await disconnect();
-              ssChainExitWarning = warning;
-              lastError = warning;
-              notifyListeners();
-            }());
-          } else {
-            exitInfo = resolved;
-          }
-          if (_sessionAetherWarp &&
-              wasUnverified &&
-              ssChainExitWarning.isEmpty) {
-            diagnostics.add(
-              'chain',
-              'SS inside WARP proven: exit ${resolved.line} '
-                  'through the Shadowsocks leg over the WARP '
-                  'entry.',
-              ok: true,
-            );
-          }
+          exitInfo = resolved;
           _exitFailures = 0;
           _exitNextTryAt = null;
           // Build 2164 (WS-3a): a success clears the
@@ -12204,12 +12102,6 @@ class XrayController extends ChangeNotifier {
                   'exit of this session stays unverified.',
               ok: false,
             );
-            // Scan A (M2): a chain session whose exit never
-            // answered stays explicitly unverified on the
-            // panel, never silently proven.
-            if (_sessionAetherWarp && ssChainExitWarning.isEmpty) {
-              ssChainExitWarning = ssChainUnverifiedWarning;
-            }
           } else {
             _exitNextTryAt = DateTime.now().add(exitRetryDelay(_exitFailures));
           }
@@ -12369,32 +12261,6 @@ class XrayController extends ChangeNotifier {
     // flags too — a drop or a kind change seen here must
     // not leave the old session's flag standing.
     _stampSessionKind(sample);
-    // Build 2254: SS-in-WARP entry supervision — if the
-    // Aether engine dies under a live chain session, the
-    // tunnel is dead weight presented as connected. Two
-    // dead ticks (its own reconnecting stage keeps
-    // running=true) tear the session down with the cause.
-    if (_sessionAetherWarp && sample.running && !connecting) {
-      final alive = aetherWarpProxyAlive?.call() ?? true;
-      if (alive) {
-        _aetherWarpDeadTicks = 0;
-      } else if (++_aetherWarpDeadTicks >= 2) {
-        _aetherWarpDeadTicks = 0;
-        const reason =
-            'SS inside WARP disconnected: the Aether WARP '
-            'entry engine stopped, so the Shadowsocks leg '
-            'has no first hop.';
-        diagnostics.add('chain', reason, ok: false);
-        unawaited(() async {
-          await disconnect();
-          lastError = reason;
-          ssChainExitWarning = reason;
-          notifyListeners();
-        }());
-      }
-    } else {
-      _aetherWarpDeadTicks = 0;
-    }
     // Build 2166: during a Lab real-check phase the
     // sessions on the service are the Lab's own test
     // sessions — the watchdog, adaptive failover, exit
@@ -12740,21 +12606,6 @@ class XrayController extends ChangeNotifier {
       _lastSample = null;
       _lastSampleAt = null;
       _connectedProfileId = '';
-      // Build 2257 (A-L1): a dropped chain session ends
-      // its chain claim here too — the entry stop below
-      // is teardown's job on the reconnect/disconnect
-      // path, but the flags must not label whatever
-      // connects next as SS-in-WARP. Journaled (A-L2).
-      if (_sessionAetherWarp || _ssInWarpConnecting || _ssInWarpProving) {
-        diagnostics.add(
-          'chain',
-          'SS inside WARP session dropped — chain flags cleared.',
-          ok: false,
-        );
-      }
-      _sessionAetherWarp = false;
-      _ssInWarpConnecting = false;
-      _ssInWarpProving = false;
       _sessionUnderlay = '';
       _sessionChainOverlay = '';
       // Build 2107 (verification iteration 3): the drop ends
@@ -14360,9 +14211,7 @@ class XrayController extends ChangeNotifier {
     // it. (The adaptive tick already stands down on the same
     // condition; the watchdog had no such check.)
     if (_reconnectTimer != null) return;
-    if (_sessionUnderlay.isNotEmpty ||
-        _sessionChainOverlay.isNotEmpty ||
-        _sessionAetherWarp) {
+    if (_sessionUnderlay.isNotEmpty || _sessionChainOverlay.isNotEmpty) {
       return;
     }
     // A standalone WARP session has no Xray core to rotate
@@ -14611,8 +14460,7 @@ class XrayController extends ChangeNotifier {
           p,
           settings,
           psiphonUnderlay: _sessionUnderlay == 'psiphon',
-          warpUnderlay: _sessionUnderlay == 'warp' && !_sessionAetherWarp,
-          aetherWarpUnderlay: _sessionAetherWarp,
+          warpUnderlay: _sessionUnderlay == 'warp',
           // Build 2161: the overlay rides rotations like the
           // underlay (the live setting, as above).
           warpOverlay:
@@ -14664,8 +14512,7 @@ class XrayController extends ChangeNotifier {
         profileWithShape(p, next),
         settings,
         psiphonUnderlay: _sessionUnderlay == 'psiphon',
-        warpUnderlay: _sessionUnderlay == 'warp' && !_sessionAetherWarp,
-        aetherWarpUnderlay: _sessionAetherWarp,
+        warpUnderlay: _sessionUnderlay == 'warp',
         // Build 2161: the overlay rides rotations like the
         // underlay (the live setting, as above).
         warpOverlay: _sessionChainOverlay == 'warp' && _sessionSidecarPort == 0,
@@ -14851,6 +14698,24 @@ class XrayController extends ChangeNotifier {
   /// Applies to the NEXT V2Ray session: a running session
   /// keeps the shape it started with.
   Future<void> setUnderlay(String value) async {
+    // Build 2258: SS+WARP underlay is blocked (feature
+    // removed; SS ignores dialerProxy, so the combo
+    // would dial direct while claiming a chain).
+    if (ssWarpComboBlocked(
+      underlay: value,
+      shadowsocks: selected?.protocol == Protocol.shadowsocks,
+    )) {
+      const notice =
+          'Shadowsocks inside WARP was removed — the '
+          'WARP underlay cannot be armed for a '
+          'Shadowsocks profile. Plain WARP and plain '
+          'Shadowsocks still work separately.';
+      diagnostics.add('chain', notice, ok: false);
+      chainNotice = notice;
+      lastError = notice;
+      notifyListeners();
+      return;
+    }
     // Build 2161: symmetric to setChainOverlay — the WARP
     // underlay cannot be set while WARP is the exit leg.
     // Build 2251 (owner verdict: SS-in-WARP exited in
@@ -14881,9 +14746,7 @@ class XrayController extends ChangeNotifier {
             'will run over a Psiphon tunnel.',
       'warp' =>
         'Underlay set to Warp: the next V2Ray session '
-            'will run over WARP (Shadowsocks over the '
-            'Aether WARP entry, other profiles over the '
-            'EmberWarp core).',
+            'will run over WARP (EmberWarp core).',
       'dnstt' =>
         'Underlay set to DNSTT: the next V2Ray session '
             'will run over the DNS tunnel.',
@@ -14928,174 +14791,6 @@ class XrayController extends ChangeNotifier {
     );
     await _save();
     notifyListeners();
-  }
-
-  /// Build 2252 (owner verdict on 2251: SS is Netherlands,
-  /// exit still Germany): SS-in-WARP is ARMED when the WARP
-  /// underlay is set and the selected profile is
-  /// Shadowsocks. Every plain-WARP connect surface must
-  /// honour this instead of starting a WARP-only session
-  /// whose exit is the WARP country (Germany) while the
-  /// owner believes the SS exit is in force.
-  bool _chainRetryJournaled2253 = false;
-
-  bool get ssInWarpArmed =>
-      settings.underlay == 'warp' && selected?.protocol == Protocol.shadowsocks;
-
-  /// Build 2252: the ONLY SS-in-WARP connect. Arms the
-  /// underlay (clearing any WARP exit leg), dials the
-  /// selected SS profile, then PROVES the SS leg before
-  /// returning success: the live session must be this SS
-  /// profile over the warp underlay with no overlay, and
-  /// an exit lookup through the Xray SOCKS inbound (never
-  /// the warp core's own port) must answer with an exit
-  /// outside the selected WARP country. Any failure —
-  /// wrong profile substituted by the fallback walk,
-  /// overlay/plain-WARP shape, exit in the WARP country,
-  /// or no exit answer inside the window — disconnects
-  /// and throws. Germany is never left standing as a
-  /// connected SS exit. (Config shape itself is core-
-  /// proven: SS outbound final, dialerProxy warp-underlay;
-  /// killing either hop kills the flow, no fallback.)
-  Future<void> connectSsInWarp() {
-    // Build 2256 (owner 2255 verdict): a second tap / surface
-    // while the chain connect is in flight joins the SAME
-    // attempt. Before, connect() early-returned on
-    // `connecting` and the proof gate then failed a healthy
-    // in-flight chain with 'did not land'.
-    final inFlight = _ssInWarpFuture;
-    if (inFlight != null) return inFlight;
-    _ssInWarpConnecting = true;
-    notifyListeners();
-    final future = () async {
-      try {
-        await _connectSsInWarpInner();
-      } finally {
-        _ssInWarpConnecting = false;
-        _ssInWarpProving = false;
-        _ssInWarpFuture = null;
-        notifyListeners();
-      }
-    }();
-    _ssInWarpFuture = future;
-    return future;
-  }
-
-  Future<void> _connectSsInWarpInner() async {
-    final ss = selected;
-    if (ss == null || ss.protocol != Protocol.shadowsocks) {
-      throw StateError(
-        'Pick a Shadowsocks profile first — SS inside WARP '
-        'needs one as the exit.',
-      );
-    }
-    await setUnderlay('warp');
-    // Build 2254: entry is Aether WARP proxy-only
-    // (20870), started inside _connectSelected after the
-    // other-engine arbitration; SS dials through it.
-    await connect(chainProfile: ss);
-    _ssInWarpProving = true;
-    notifyListeners();
-    Future<Never> fail(String reason) async {
-      diagnostics.add('chain', reason, ok: false);
-      await disconnect();
-      // disconnect clears the warning via the exit-identity
-      // invalidation; stamp it after, so the panel shows
-      // why the chain was torn down.
-      ssChainExitWarning = reason;
-      lastError = reason;
-      notifyListeners();
-      throw StateError(reason);
-    }
-
-    if (!state.running ||
-        warpSession ||
-        _connectedProfileId != ss.id ||
-        _sessionUnderlay != 'warp' ||
-        !_sessionAetherWarp ||
-        _sessionChainOverlay.isNotEmpty) {
-      // Build 2256: name the exact shape mismatch — the
-      // generic 'did not land' hid which leg was wrong.
-      final why = !state.running
-          ? 'the session is not running'
-          : warpSession
-          ? 'a plain WARP session is running instead'
-          : _connectedProfileId != ss.id
-          ? 'a different profile connected'
-          : _sessionUnderlay != 'warp'
-          ? 'the WARP underlay is not in the session'
-          : !_sessionAetherWarp
-          ? 'the Aether WARP entry is not in the session'
-          : 'a WARP exit leg is also armed';
-      await fail(
-        'SS inside WARP did not connect as ${ss.name}: '
-        '$why — disconnected instead of leaving a '
-        'WARP-only or direct exit standing.',
-      );
-    }
-    final deadline = DateTime.now().add(const Duration(seconds: 45));
-    while (DateTime.now().isBefore(deadline)) {
-      if (!state.running || _connectedProfileId != ss.id) {
-        await fail(
-          'SS inside WARP dropped during exit proof — '
-          'disconnected, no unproven exit claimed.',
-        );
-      }
-      final m = await XrayPlatform.exitInfo(
-        settings.socksPort,
-        socksUser: _socksUser,
-        socksPass: _socksPass,
-      );
-      if (m != null) {
-        final resolved = await exitInfoWithOfflineCountry(ExitInfo.fromMap(m));
-        // Build 2257 (A-M4): one verdict table with the
-        // live fetch (ssChainExitVerdict).
-        final verdict = ssChainExitVerdict(
-          exitCountryCode: resolved.countryCode,
-          warpCountrySelection: settings.warpCountrySavedSelection,
-        );
-        if (verdict == SsChainExitVerdict.warpCountry) {
-          await fail(
-            'Exit proved in the WARP country '
-            '(${resolved.countryCode}), not the Shadowsocks '
-            'exit — disconnected. The SS leg is NOT proven; '
-            'check the SS profile actually exits elsewhere.',
-          );
-        }
-        if (verdict == SsChainExitVerdict.iran) {
-          // Build 2256 (owner: exit must be the SS IP, not
-          // Iran): an IR exit can never prove this chain —
-          // with Warp country Auto the old gate accepted
-          // any non-selected country, IR included.
-          await fail(
-            'Exit proved in Iran (IR), not the Shadowsocks '
-            'exit — disconnected. The SS leg is NOT proven; '
-            'no Iran exit was left standing as connected.',
-          );
-        }
-        if (verdict == SsChainExitVerdict.unproven) {
-          // No country = no SS proof yet; keep waiting
-          // inside the gate window.
-          await Future<void>.delayed(const Duration(seconds: 3));
-          continue;
-        }
-        exitInfo = resolved;
-        ssChainExitWarning = '';
-        diagnostics.add(
-          'chain',
-          'SS inside WARP proven: exit ${resolved.line} '
-              'through ${ss.name} over the WARP underlay.',
-          ok: true,
-        );
-        notifyListeners();
-        return;
-      }
-      await Future<void>.delayed(const Duration(seconds: 3));
-    }
-    await fail(
-      'SS inside WARP exit could not be proven in 45 s — '
-      'disconnected instead of claiming an unproven exit.',
-    );
   }
 
   /// Sets the ByeDPI desync hop (build 2157, feature pick
@@ -15328,6 +15023,8 @@ class XrayController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  bool _chainRetryJournaled2253 = false;
+
   /// Starts the EmberWarp core with [args] (unless it already
   /// runs) and waits for its data-plane readiness — the core
   /// answers its SOCKS greeting only after a gateway carried
@@ -15445,15 +15142,6 @@ class XrayController extends ChangeNotifier {
   /// the core first, readiness-proven, then the TUN service
   /// in warp mode — no Xray process anywhere in the path.
   Future<void> connectWarp({bool automatic = false}) async {
-    // Build 2252: SS-in-WARP armed means the owner wants
-    // the SS exit, not a standalone WARP session exiting
-    // in the WARP country. Route to the chain connect
-    // with its exit proof instead of silently serving
-    // Germany. Automatic retries keep their own shape.
-    if (!automatic && ssInWarpArmed) {
-      await connectSsInWarp();
-      return;
-    }
     // Build 2190: a user WARP connect during a Lab run
     // cancels the run cleanly (the auto-reconnect's WARP
     // retry defers in _attemptReconnect, never here).
@@ -17295,7 +16983,6 @@ class XrayController extends ChangeNotifier {
       return false;
     } finally {
       connecting = false;
-      _ssInWarpConnecting = false;
       if (_connectingProfileId == p.id) _connectingProfileId = '';
       notifyListeners();
     }
@@ -17334,13 +17021,11 @@ class XrayController extends ChangeNotifier {
     // captured at adoption — never the live settings,
     // which the user may have changed mid-session.
     String chainOverlay = '',
-    bool aetherWarpSession = false,
   }) =>
       running &&
       !warpSession &&
       !awgSession &&
       !wstunnelSession &&
-      !aetherWarpSession &&
       chainOverlay.isEmpty &&
       (underlay == 'none' || underlay.isEmpty);
 
@@ -17413,7 +17098,6 @@ class XrayController extends ChangeNotifier {
       // SS direct while the UI still said SS inside WARP.
       underlay: _sessionUnderlay,
       chainOverlay: _sessionChainOverlay,
-      aetherWarpSession: _sessionAetherWarp,
       awgSession: awgSession,
       wstunnelSession: _sessionWgWstunnelPort != 0,
     )) {
@@ -17435,11 +17119,7 @@ class XrayController extends ChangeNotifier {
                   'bound to the current peer — switching '
                   'needs a full reconnect.'
             : 'The session is chained '
-                  '(${_sessionAetherWarp
-                      ? 'SS inside WARP'
-                      : _sessionUnderlay.isNotEmpty
-                      ? 'under $_sessionUnderlay'
-                      : 'exit leg $_sessionChainOverlay'})'
+                  '(${_sessionUnderlay.isNotEmpty ? 'under $_sessionUnderlay' : 'exit leg $_sessionChainOverlay'})'
                   ' — switching needs a full reconnect.',
       );
       return false;
@@ -17562,8 +17242,7 @@ class XrayController extends ChangeNotifier {
                 sidecarServed: false,
                 chained:
                     _sessionUnderlay.isNotEmpty ||
-                    _sessionChainOverlay.isNotEmpty ||
-                    _sessionAetherWarp,
+                    _sessionChainOverlay.isNotEmpty,
               ),
             );
       final config = buildTunnelConfig(
@@ -20583,17 +20262,12 @@ class XrayController extends ChangeNotifier {
   Future<int> _startSidecarFor(
     Profile p, {
     bool Function()? isCancelled,
-    int warpDetourPort = 0,
   }) async {
     // Build 2095 (audit 2.6): mark the start in flight so
     // a config test cannot race a second sidecar up.
     _sidecarBusy = true;
     try {
-      return await _startSidecarInner(
-        p,
-        isCancelled: isCancelled,
-        warpDetourPort: warpDetourPort,
-      );
+      return await _startSidecarInner(p, isCancelled: isCancelled);
     } catch (_) {
       // Build 2198 (audit High 28): a failed start leaves
       // no plaintext credential config behind.
@@ -20616,7 +20290,6 @@ class XrayController extends ChangeNotifier {
   Future<int> _startSidecarInner(
     Profile p, {
     bool Function()? isCancelled,
-    int warpDetourPort = 0,
   }) async {
     // Concord (build 2197): checked first — while the
     // Concord setting is on it is the carrier for every
@@ -20625,7 +20298,7 @@ class XrayController extends ChangeNotifier {
     // directory is the core's home (noBackupFilesDir/concord);
     // the generated Clash YAML carries no TUN and no
     // MITM section, ever.
-    if (warpDetourPort == 0 && concordServed(p)) {
+    if (concordServed(p)) {
       // Build 2209: stamp the attempt before any start
       // step can throw, so the connect wrapper can tell
       // a Concord start/connect failure from an earlier
@@ -20953,7 +20626,6 @@ class XrayController extends ChangeNotifier {
           inboundPass: settings.inboundAuthReady
               ? settings.inboundAuthPass
               : '',
-          warpDetourPort: warpDetourPort,
         ),
       ),
     );
@@ -21033,10 +20705,7 @@ class XrayController extends ChangeNotifier {
       // processes are not this session's to reap.
       await stopKind();
       if (superseded()) return SidecarRestartOutcome.superseded;
-      final port = await _startSidecarFor(
-        p,
-        warpDetourPort: _sessionAetherWarp ? aetherWarpSocksPort : 0,
-      );
+      final port = await _startSidecarFor(p);
       if (superseded()) {
         // Spawned behind teardown: reap it when no
         // current session owns a sidecar; a new
@@ -22420,7 +22089,6 @@ class XrayController extends ChangeNotifier {
     if (_poisonedRetiredSinceMs == sample.sinceMs) return;
     if (_sessionUnderlay.isNotEmpty ||
         _sessionChainOverlay.isNotEmpty ||
-        _sessionAetherWarp ||
         _sessionSidecarPort != 0) {
       return;
     }
@@ -22475,8 +22143,7 @@ class XrayController extends ChangeNotifier {
           p,
           settings,
           psiphonUnderlay: _sessionUnderlay == 'psiphon',
-          warpUnderlay: _sessionUnderlay == 'warp' && !_sessionAetherWarp,
-          aetherWarpUnderlay: _sessionAetherWarp,
+          warpUnderlay: _sessionUnderlay == 'warp',
           warpOverlay:
               _sessionChainOverlay == 'warp' && _sessionSidecarPort == 0,
           warp: warpProfile,
@@ -22548,7 +22215,6 @@ class XrayController extends ChangeNotifier {
     if (_personaRotatedSinceMs == sample.sinceMs) return;
     if (_sessionUnderlay.isNotEmpty ||
         _sessionChainOverlay.isNotEmpty ||
-        _sessionAetherWarp ||
         _sessionSidecarPort != 0) {
       return;
     }
@@ -22584,8 +22250,7 @@ class XrayController extends ChangeNotifier {
           p,
           settings,
           psiphonUnderlay: _sessionUnderlay == 'psiphon',
-          warpUnderlay: _sessionUnderlay == 'warp' && !_sessionAetherWarp,
-          aetherWarpUnderlay: _sessionAetherWarp,
+          warpUnderlay: _sessionUnderlay == 'warp',
           warpOverlay:
               _sessionChainOverlay == 'warp' && _sessionSidecarPort == 0,
           warp: warpProfile,
@@ -22773,14 +22438,9 @@ class XrayController extends ChangeNotifier {
       final config = buildTunnelConfig(
         fresh,
         settings,
-        // Build 2254: a hot-swap must keep the live
-        // session's chain shape — rotating an SS-in-WARP
-        // session to a direct SS config would silently
-        // drop the WARP entry (exit country unchanged,
-        // proof gate blind to it).
+        // A hot-swap keeps the live session's chain shape.
         psiphonUnderlay: _sessionUnderlay == 'psiphon',
-        warpUnderlay: _sessionUnderlay == 'warp' && !_sessionAetherWarp,
-        aetherWarpUnderlay: _sessionAetherWarp,
+        warpUnderlay: _sessionUnderlay == 'warp',
         warpOverlay: _sessionChainOverlay == 'warp',
         warp: warpProfile,
         dnsttUnderlay: _sessionUnderlay == 'dnstt',
@@ -23176,7 +22836,6 @@ class XrayController extends ChangeNotifier {
     var chained = false;
     var warpOverlayAttempt = false;
     var warpChained = false;
-    var aetherWarpChained = false;
     var dnsttChained = false;
     var olcrtcChained = false;
     try {
@@ -23329,18 +22988,30 @@ class XrayController extends ChangeNotifier {
       // dial the local sidecar through the underlay. The
       // session connects through its sidecar directly, and
       // says so when an underlay was configured.
-      // Build 2256 (real-core proof): Xray's Shadowsocks
-      // outbound IGNORES dialerProxy — with a dead entry
-      // port the SS leg still carried traffic direct from
-      // Iran. The proven shape is sing-box detour (the
-      // ShadowTLS composition): SS rides the sing-box
-      // sidecar, detoured through the Aether WARP SOCKS,
-      // exit = SS. So an SS profile with the WARP underlay
-      // armed is sidecar-served for THIS connect.
-      final ssWarpChain =
-          settings.underlay == 'warp' && p.protocol == Protocol.shadowsocks;
-      final sidecarServed = servedViaSidecar(p) || ssWarpChain;
-      if (sidecarServed && !ssWarpChain && settings.underlay != 'none') {
+      // Build 2258 (owner order): SS-inside-WARP removed.
+      // SS + WARP underlay (or the exit-never-dialed-direct
+      // WARP entry) is REFUSED here, at the one connect
+      // funnel every surface rides: Xray's Shadowsocks
+      // outbound ignores dialerProxy (proven 2256), so
+      // the combo would dial direct from Iran while
+      // claiming a chain. Never silent direct, never
+      // WARP-only presented as SS.
+      if (p.protocol == Protocol.shadowsocks &&
+          (settings.underlay == 'warp' || settings.exitNeverDialedDirect)) {
+        const reason =
+            'Shadowsocks inside WARP was removed, and a '
+            'Shadowsocks profile cannot ride the WARP '
+            'underlay/entry — connect refused instead of '
+            'dialing direct as a chain. Turn the WARP '
+            'underlay (and exit-never-dialed-direct) off '
+            'for plain Shadowsocks, or pick another '
+            'profile for the WARP chain.';
+        diagnostics.add('chain', reason, ok: false);
+        chainNotice = reason;
+        throw StateError(reason);
+      }
+      final sidecarServed = servedViaSidecar(p);
+      if (sidecarServed && settings.underlay != 'none') {
         diagnostics.add(
           'connect',
           '${p.protocol.label} runs on its sidecar engine, so '
@@ -23362,13 +23033,9 @@ class XrayController extends ChangeNotifier {
       // WARP entry and refuses an unchainable sidecar profile
       // instead of dialing its exit direct. Gate off: the
       // underlay flags are exactly as before.
-      // Build 2257 (A-M1): the SS-in-WARP chain IS the
-      // WARP entry (sing-box detour through the Aether
-      // SOCKS) — counting it sidecar-served here refused
-      // every chain connect while the gate was on.
       final exitEntry = exitEntryDecision(
         gateOn: settings.exitNeverDialedDirect,
-        sidecarServed: sidecarServed && !ssWarpChain,
+        sidecarServed: sidecarServed,
       );
       if (exitEntry == ExitEntryDecision.refuseSidecar) {
         diagnostics.add(
@@ -23387,9 +23054,7 @@ class XrayController extends ChangeNotifier {
       final entryFirst = exitEntry == ExitEntryDecision.viaWarpEntry;
       chained = settings.underlay == 'psiphon' && !sidecarServed && !entryFirst;
       warpChained =
-          ((settings.underlay == 'warp' || entryFirst) && !sidecarServed) ||
-          ssWarpChain;
-      aetherWarpChained = ssWarpChain;
+          (settings.underlay == 'warp' || entryFirst) && !sidecarServed;
       dnsttChained =
           settings.underlay == 'dnstt' && !sidecarServed && !entryFirst;
       olcrtcChained =
@@ -23505,37 +23170,7 @@ class XrayController extends ChangeNotifier {
       // readiness — a gateway proven through the exit —
       // completes the connect below.
       var warpArgs = const <String>[];
-      if (aetherWarpChained) {
-        chainNotice = '';
-        _lastChainProblem = '';
-        _ssInWarpConnecting = true;
-        final startEntry = startAetherWarpProxy;
-        if (startEntry == null) {
-          throw StateError(
-            'SS inside WARP entry is not wired — the Aether '
-            'WARP engine could not be started, so the chain '
-            'was not connected.',
-          );
-        }
-        diagnostics.add(
-          'chain',
-          'SS inside WARP: starting the Aether WARP entry '
-              '(proxy-only SOCKS 20870); ${p.name} dials '
-              'through it and is the exit.',
-        );
-        try {
-          await startEntry();
-        } catch (e) {
-          throw StateError(
-            'WARP entry (Aether) did not start: '
-            '${e is StateError ? e.message : e} — SS inside '
-            'WARP was not connected; no WARP-only or '
-            'direct SS exit was left standing.',
-          );
-        }
-        checkAlive();
-      }
-      if ((warpChained && !aetherWarpChained) || warpOverlayOn) {
+      if (warpChained || warpOverlayOn) {
         chainNotice = '';
         _lastChainProblem = '';
         warpArgs = buildWarpArgs(
@@ -23636,7 +23271,6 @@ class XrayController extends ChangeNotifier {
         sidecarPort = await _startSidecarFor(
           p,
           isCancelled: () => gen != _tunnelGen,
-          warpDetourPort: aetherWarpChained ? aetherWarpSocksPort : 0,
         );
         checkAlive();
         _sessionSidecarPort = sidecarPort;
@@ -23962,8 +23596,7 @@ class XrayController extends ChangeNotifier {
             dialProfile,
             settings,
             psiphonUnderlay: chained,
-            warpUnderlay: warpChained && !aetherWarpChained,
-            aetherWarpUnderlay: aetherWarpChained,
+            warpUnderlay: warpChained,
             warpOverlay: warpOverlayOn,
             warp: warpProfile,
             dnsttUnderlay: dnsttChained,
@@ -24093,7 +23726,7 @@ class XrayController extends ChangeNotifier {
         // of that egress differs, and that is config-side).
         underlay: chained
             ? 'psiphon'
-            : ((warpChained && !aetherWarpChained) || warpOverlayOn)
+            : (warpChained || warpOverlayOn)
             ? 'warp'
             : dnsttChained
             ? 'dnstt'
@@ -24174,7 +23807,7 @@ class XrayController extends ChangeNotifier {
         }
         throw StateError('start-failed');
       }
-      if (((warpChained && !aetherWarpChained) || warpOverlayOn) &&
+      if ((warpChained || warpOverlayOn) &&
           !await _awaitWarpReady(
             warpArgs,
             // Build 2253: native chained budget is 150 s
@@ -24202,8 +23835,8 @@ class XrayController extends ChangeNotifier {
         throw StateError(
           'underlay-failed: WARP underlay not ready'
           '${warpState.error.isEmpty ? '' : ' — ${warpState.error}'}'
-          ' (stage ${warpState.stage}). SS inside WARP was '
-          'not connected; no WARP-only exit was left standing.',
+          ' (stage ${warpState.stage}). No WARP-only exit '
+          'was left standing.',
         );
       }
       // Build 2097 (post-2096 audit C2): the underlay wait
@@ -24295,14 +23928,6 @@ class XrayController extends ChangeNotifier {
           : '';
       // Build 2161: the session's exit leg, same capture.
       _sessionChainOverlay = warpOverlayOn ? 'warp' : '';
-      _sessionAetherWarp = aetherWarpChained;
-      // Scan A (M2): stamp unverified at adoption on EVERY
-      // path; the proof gate / exit fetch clears it only
-      // with an SS-exit answer.
-      if (aetherWarpChained) {
-        ssChainExitWarning = ssChainUnverifiedWarning;
-      }
-      _aetherWarpDeadTicks = 0;
       // Build 2207 (rescan N3/D3): the helper label
       // markers, re-stamped from THIS session's live
       // ownership before the adoption save below — a
@@ -24358,7 +23983,7 @@ class XrayController extends ChangeNotifier {
       final underlayToReap = <String>{
         if (chained) 'psiphon',
         // 2205r2 (13): the warp OVERLAY is captured too.
-        if ((warpChained && !aetherWarpChained) || warpOverlayAttempt) 'warp',
+        if (warpChained || warpOverlayAttempt) 'warp',
         if (dnsttChained) 'dnstt',
         if (olcrtcChained) 'olcrtc',
         if (_sessionUnderlay.isNotEmpty) _sessionUnderlay,
@@ -24404,18 +24029,6 @@ class XrayController extends ChangeNotifier {
           if (underlayToReap.contains('psiphon'))
             reap('psiphon', PsiphonPlatform.stop),
           if (underlayToReap.contains('warp')) reap('warp', WarpPlatform.stop),
-          // Build 2254: a failed SS chain reaps its Aether
-          // entry too — never left proxying with nothing
-          // above it.
-          if (aetherWarpChained || _sessionAetherWarp)
-            () async {
-              // 2257 (A-M5): failure reap restores a
-              // converted plain WARP session.
-              final stopEntry = restoreAetherWarpProxy ?? stopAetherWarpProxy;
-              if (stopEntry != null && await stopEntry()) {
-                _sessionAetherWarp = false;
-              }
-            }(),
           if (underlayToReap.contains('dnstt'))
             reap('dnstt', DnsttPlatform.stop),
           if (underlayToReap.contains('olcrtc'))
@@ -24522,13 +24135,6 @@ class XrayController extends ChangeNotifier {
       rethrow;
     } finally {
       connecting = false;
-      // Build 2257 (H2): a plain-surface chain connect
-      // (V2Ray page / auto-reconnect) sets
-      // _ssInWarpConnecting at entry start; only
-      // connectSsInWarp's finally cleared it, so it stuck
-      // true for the process and every later surface
-      // believed a chain connect was in flight.
-      _ssInWarpConnecting = false;
       if (_connectingProfileId == p.id) _connectingProfileId = '';
       notifyListeners();
     }
@@ -24908,7 +24514,6 @@ class XrayController extends ChangeNotifier {
     final endingConnectedId = _connectedProfileId;
     final endingUnderlay = _sessionUnderlay;
     final endingChainOverlay = _sessionChainOverlay;
-    final endingAetherWarp = _sessionAetherWarp;
     final endingZapretMarker = _sessionZapretMarker;
     final endingDnsCryptMarker = _sessionDnsCryptMarker;
     final endingWgWstunnelMarker = _sessionWgWstunnelMarker;
@@ -24917,7 +24522,6 @@ class XrayController extends ChangeNotifier {
     // captured underlay ends with the session.
     _sessionUnderlay = '';
     _sessionChainOverlay = '';
-    _sessionAetherWarp = false;
     // Build 2207 (rescan N3/D3): the helper label
     // markers end with the session, like the underlay.
     _sessionZapretMarker = false;
@@ -24951,21 +24555,7 @@ class XrayController extends ChangeNotifier {
     // minute in the worst case.
     var sidecarsStopped = true;
     var dnscryptStopped = true;
-    var aetherWarpStopped = true;
     await Future.wait([
-      // Build 2254: disconnect stops BOTH legs — Xray
-      // above (already confirmed down) and the Aether
-      // WARP entry below it.
-      if (endingAetherWarp)
-        () async {
-          final stopEntry = stopAetherWarpProxy;
-          aetherWarpStopped = stopEntry == null
-              ? false
-              : await stopEntry().timeout(
-                  const Duration(seconds: 20),
-                  onTimeout: () => false,
-                );
-        }(),
       if (_sessionSidecarPort != 0 ||
           _sessionSidecarKind.isNotEmpty ||
           _sessionZapretStrategy.isNotEmpty)
@@ -24991,14 +24581,7 @@ class XrayController extends ChangeNotifier {
     // a finished disconnect — markers/config are kept
     // by _stopSidecars and the caller must not raise
     // the next engine over the helper.
-    if (!sidecarsStopped ||
-        !bridgeStopped ||
-        !dnscryptStopped ||
-        !aetherWarpStopped) {
-      if (!aetherWarpStopped && endingAetherWarp) {
-        _sessionAetherWarp = true;
-        unawaited(_save());
-      }
+    if (!sidecarsStopped || !bridgeStopped || !dnscryptStopped) {
       // Build 2208 (L2): the Bridge TUN may still be
       // live — its session identity and label markers
       // stay with it (only when nothing newer claimed

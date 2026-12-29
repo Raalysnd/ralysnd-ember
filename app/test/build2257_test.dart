@@ -129,52 +129,8 @@ void main() {
     });
   });
 
-  group('A-M4: SS-in-WARP verdict decision table', () {
-    test('IR / WARP country / no answer / NL', () {
-      expect(
-        ssChainExitVerdict(exitCountryCode: 'IR', warpCountrySelection: 'DE'),
-        SsChainExitVerdict.iran,
-      );
-      expect(
-        ssChainExitVerdict(exitCountryCode: 'IR', warpCountrySelection: ''),
-        SsChainExitVerdict.iran,
-      );
-      expect(
-        ssChainExitVerdict(exitCountryCode: 'DE', warpCountrySelection: 'DE'),
-        SsChainExitVerdict.warpCountry,
-      );
-      expect(
-        ssChainExitVerdict(exitCountryCode: '', warpCountrySelection: 'DE'),
-        SsChainExitVerdict.unproven,
-      );
-      expect(
-        ssChainExitVerdict(exitCountryCode: 'NL', warpCountrySelection: 'DE'),
-        SsChainExitVerdict.proven,
-      );
-      expect(
-        ssChainExitVerdict(exitCountryCode: 'nl', warpCountrySelection: ''),
-        SsChainExitVerdict.proven,
-      );
-    });
-
-    test('gate disconnects on every non-proven verdict (pins)', () {
-      final c = _src('lib/xray/xray_controller.dart');
-      expect(c, contains('SsChainExitVerdict.warpCountry'));
-      expect(c, contains('SsChainExitVerdict.iran'));
-      expect(c, contains('SsChainExitVerdict.unproven'));
-      expect(c, contains('exit could not be proven in 45 s'));
-    });
-  });
-
   group('H2 / A-M1 / A-M2 / A-M3 pins', () {
-    test('plain-surface chain connect clears connecting flag', () {
-      final c = _src('lib/xray/xray_controller.dart');
-      final fin = c.indexOf('A manual disconnect also ends');
-      final seg = c.substring(fin - 900, fin);
-      expect(seg, contains('_ssInWarpConnecting = false;'));
-    });
-
-    test('exit-never-dialed-direct exempts the SS chain', () {
+    test('exit-never-dialed-direct decision table', () {
       expect(
         exitEntryDecision(gateOn: true, sidecarServed: false),
         ExitEntryDecision.viaWarpEntry,
@@ -183,16 +139,6 @@ void main() {
         exitEntryDecision(gateOn: true, sidecarServed: true),
         ExitEntryDecision.refuseSidecar,
       );
-      final c = _src('lib/xray/xray_controller.dart');
-      expect(c, contains('sidecarServed: sidecarServed && !ssWarpChain'));
-    });
-
-    test('aether entry proof fails on null trace after retry', () {
-      final a = _src('lib/aether/aether_controller.dart');
-      expect(a, contains('exitTrace == null'));
-      expect(a, contains('WARP entry check never answered'));
-      expect(a, contains('_chainConvertedFromTun'));
-      expect(a, contains('chainNote'));
     });
 
     test('AWG exit deliberately unverified, no dead call', () {
@@ -221,8 +167,8 @@ void main() {
     });
   });
 
-  test('pubspec is 2.2.0+2257', () {
-    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2257'));
-    expect(_src('lib/app_info.dart'), contains("defaultValue: '2257'"));
+  test('pubspec is 2.2.0+2258', () {
+    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2258'));
+    expect(_src('lib/app_info.dart'), contains("defaultValue: '2258'"));
   });
 }

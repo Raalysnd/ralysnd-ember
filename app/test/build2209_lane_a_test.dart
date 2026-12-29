@@ -287,8 +287,8 @@ void main() {
       expect(
         c,
         contains(
-          '!sidecarsStopped ||\n        !bridgeStopped ||\n        !dnscryptStopped ||\n        !aetherWarpStopped',
-        ), // 2254: chain entry stop joins the gate
+          'if (!sidecarsStopped || !bridgeStopped || !dnscryptStopped) {',
+        ), // 2258: SS-in-WARP entry stop removed with the feature
       );
 
       // Connect entry: no unconditional reset dropping a

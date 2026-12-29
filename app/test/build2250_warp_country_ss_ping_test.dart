@@ -8,52 +8,13 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:firefox_vpn/ui/ember/chain_panels_2249.dart';
 import 'package:firefox_vpn/xray/xray_models.dart';
 
 String _src(String p) => File(p).readAsStringSync();
 
-Profile _ss(String name, {int delayMs = -1, bool failed = false}) => Profile(
-  id: name,
-  name: name,
-  protocol: Protocol.shadowsocks,
-  address: 'example.invalid',
-  port: 443,
-  delayMs: delayMs,
-  delayFailed: failed,
-);
-
 void main() {
   test('version pin 2250', () {
-    expect(_src('pubspec.yaml'), contains('+2257'));
-  });
-
-  test('SS sort: alive first by ping, untested, failed last', () {
-    final sorted = sortSsByPing([
-      _ss('dead', failed: true),
-      _ss('slow', delayMs: 800),
-      _ss('untested'),
-      _ss('fast', delayMs: 90),
-      _ss('mid', delayMs: 250),
-    ]);
-    expect(sorted.map((p) => p.name).toList(), [
-      'fast',
-      'mid',
-      'slow',
-      'untested',
-      'dead',
-    ]);
-  });
-
-  test('SS selector: plain coloured ping, filter, per-row ping', () {
-    final panel = _src('lib/ui/ember/chain_panels_2249.dart');
-    expect(panel, contains('sortSsByPing'));
-    expect(panel, contains('Only alive (has ping)'));
-    expect(panel, contains('pingColor(p.delayMs)'));
-    expect(panel, contains("'\${p.delayMs} ms'"));
-    expect(panel, contains('widget.xray.testDelay(p)'));
-    // No Ping All sweep is introduced.
-    expect(panel, isNot(contains('Ping all')));
+    expect(_src('pubspec.yaml'), contains('+2258'));
   });
 
   test('WARP country toggle on WARP page card, restore saved pick', () {

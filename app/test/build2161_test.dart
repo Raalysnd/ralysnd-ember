@@ -1018,7 +1018,7 @@ void main() {
       expect(controller.contains('warpOverlay: warpOverlayOn'), isTrue);
       expect(
         controller.contains(
-          '((warpChained && !aetherWarpChained) || warpOverlayOn)',
+          '(warpChained || warpOverlayOn)',
         ),
         isTrue,
       ); // 2254: SS chain entry is Aether, EmberWarp overlay unchanged

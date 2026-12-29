@@ -513,21 +513,6 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopZurvan() && ok;
       return ok;
     };
-    // Build 2254: SS-inside-WARP entry = Aether cfwarp
-    // proxy-only (20870); Xray owns the TUN above it.
-    _xray.startAetherWarpProxy = () => _warp.startChainProxyOnly();
-    _warp.chainNote = (m) => _xray.diagnostics.add('chain', m);
-    _xray.stopAetherWarpProxy = () => _warp.stopChainProxyOnly();
-    _xray.restoreAetherWarpProxy = () =>
-        _warp.stopChainProxyOnly(restoreConverted: true);
-    // Scan A (L1/M5): alive means THIS process owns the
-    // chain entry (chainProxyOnly) and it runs — a cached
-    // running=true from before a UI restart, with no owner,
-    // must not keep a dead chain presented as live; the
-    // supervision then disconnects honestly. (connected is
-    // not required: a reconnecting entry keeps running.)
-    _xray.aetherWarpProxyAlive = () =>
-        _warp.chainProxyOnly && _warp.state.running;
     // Build 2190 (LC2-1): the Lab run-start refusal and
     // phase/restore vetoes read the shell's engine state
     // through these — a connect in flight (any engine,
@@ -909,6 +894,15 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // BEFORE shortcuts/seed read the profile list, so a
         // managed profile is never shortcut or shown.
         await _xray.purgeRemovedProton2194();
+        // Build 2258: a reaped legacy SS-in-WARP session
+        // may leave its proxy-only WARP entry slot running
+        // (engine up, no TUN) — stop it; a plain WARP TUN
+        // session is never touched here.
+        if (_xray.legacySsWarpSessionReaped2258 &&
+            _warp.state.running &&
+            !_warp.tunRunning) {
+          await _warp.disconnect();
+        }
         // Build 2093: the starred set becomes the shortcut set
         // once the profiles are loaded.
         unawaited(_xray.syncLauncherShortcuts());
@@ -1308,39 +1302,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// Both Aether slots go off (the other engines' hooks pass
   /// through here; each slot's own hook spares itself).
   Future<bool> _stopAether() async {
-    // Build 2254: an SS-in-WARP session stops through
-    // Xray first (its disconnect stops the Aether entry
-    // after the TUN is confirmed down) — stopping Aether
-    // directly would drop the shared TUN under a live
-    // Xray core.
-    if ((_xray.ssInWarpSession || _xray.sessionAetherWarp) &&
-        !_xray.ssInWarpConnecting) {
-      return _xray.disconnect();
-    }
-    // Build 2256 (owner 2255 verdict, root cause): while a
-    // NEW SS-in-WARP connect is in flight, stopOtherEngine
-    // must NOT disconnect Xray here — disconnect() bumps
-    // _tunnelGen after _connectSelected captured it, so the
-    // attempt cancelled itself silently, connect() returned
-    // success with nothing running, and the proof gate
-    // reported 'did not land over the WARP underlay'. The
-    // connect's own sessionUp stop (_stopTunnel, no gen
-    // bump) ends the previous chain session and both legs;
-    // a stale sessionAetherWarp flag with nothing running
-    // is overwritten at adoption. MASQUE still stops below.
-    // Scan A (M1): a chain connect in flight converts a
-    // proven plain-WARP session into the SS entry
-    // (startChainProxyOnly drops only its TUN). Killing
-    // cfwarp here first — stopOtherEngine runs before the
-    // conversion — threw the proven entry away and forced
-    // a full re-scan. Exempt cfwarp while the SS chain is
-    // connecting/armed-and-connecting; MASQUE still stops.
-    final chainConverting =
-        _xray.ssInWarpConnecting || (_xray.ssInWarpArmed && _xray.connecting);
     // Build 2095: connecting counts too (see _stopPsiphon).
     var ok = true;
-    if (!chainConverting &&
-        (_warp.state.running || _warp.tunRunning || _warp.connecting)) {
+    if (_warp.state.running || _warp.tunRunning || _warp.connecting) {
       ok = await _warp.disconnect() && ok;
     }
     if (_masque.state.running || _masque.tunRunning || _masque.connecting) {
@@ -2039,26 +2003,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     AetherController controller,
   ) async {
     try {
-      if (controller == _warp &&
-          (_xray.ssInWarpSession || _xray.ssInWarpConnecting)) {
-        // Build 2254: the chain lives on the WARP page —
-        // power stops both legs (Xray + Aether entry),
-        // user stays in WARP mode.
-        await _xray.disconnect();
-      } else if (controller.tunRunning || controller.state.running) {
+      if (controller.tunRunning || controller.state.running) {
         await controller.disconnect();
-      } else if (controller == _warp && _xray.ssInWarpArmed) {
-        // Build 2252 (owner verdict: NL SS, DE exit):
-        // SS-in-WARP armed + the plain WARP power tap used
-        // to start a WARP-only Aether session exiting in
-        // Germany. The tap now runs the proof-gated chain
-        // connect; the session is Xray's, so the mode
-        // follows it honestly.
-        // Build 2254: entry is this Aether WARP itself,
-        // so the user STAYS on WARP — no mode switch to
-        // V2Ray (the old setState mode=1 is gone).
-        await _xray.connectSsInWarp();
-        if (mounted) setState(() {});
       } else {
         await controller.connect();
       }
@@ -2066,9 +2012,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       if (!context.mounted) return;
       // Build 2254: a chain failure's own words win over
       // a stale Aether lastError.
-      final message = _xray.ssInWarpArmed && controller == _warp
-          ? e.message
-          : controller.lastError ?? e.message;
+      final message = controller.lastError ?? e.message;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -2165,8 +2109,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return xraySectionActive(
           // 2207 (N1): sessionUp — adopted Bridge lights
           // its section like a running session.
-          running:
-              _xray.sessionUp && !_xray.warpSession && !_xray.ssInWarpSession,
+          running: _xray.sessionUp && !_xray.warpSession,
           connecting: false,
           sessionIsWireGuard: _xraySessionIsWireGuard,
           wireGuardSection: false,
@@ -2185,8 +2128,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           wireGuardSection: true,
         );
       case 6:
-        // Build 2254: SS-in-WARP connected shows on WARP.
-        return _warp.connected || _xray.ssInWarpSession;
+        return _warp.connected;
       case 7:
         return _masque.connected;
       case 8:
@@ -2254,9 +2196,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           wireGuardSection: true,
         );
       case 6:
-        return _warp.connecting ||
-            _xray.ssInWarpConnecting ||
-            (_warp.state.running && !_warp.connected);
+        return _warp.connecting || (_warp.state.running && !_warp.connected);
       case 7:
         return _masque.connecting ||
             (_masque.state.running && !_masque.connected);
@@ -3218,13 +3158,6 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       case 4:
         return _openvpn.state.connected && _openvpn.state.phase == 'connected';
       case 6:
-        // Scan A (H2): an SS-in-WARP session proves by the
-        // SS EXIT (xray.ssChainProven), never by the WARP
-        // entry's trace — the entry answering used to read
-        // PROTECTED before the SS leg carried anything.
-        if (_xray.ssInWarpSession || _xray.ssInWarpConnecting) {
-          return _xray.ssChainProven;
-        }
         return _warp.connected &&
             !_warp.exitUnverified &&
             _warp.exitTrace != null;
@@ -3244,8 +3177,6 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   }
 
   int? get _runningMode {
-    // Build 2254: SS-in-WARP is WARP mode, never V2Ray.
-    if (_xray.ssInWarpSession || _xray.ssInWarpConnecting) return 6;
     if (_engineActive(0) || _engineConnecting(0)) return 0;
     if (_engineActive(6) || _engineConnecting(6)) return 6;
     if (_engineActive(7) || _engineConnecting(7)) return 7;
@@ -3716,21 +3647,6 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           break;
         case 6:
         case 7:
-          // Build 2252: SS-in-WARP armed — a chain step
-          // landing on WARP/MASQUE must run the SS chain
-          // with exit proof, never a WARP-only session
-          // exiting in the WARP country.
-          if (_xray.ssInWarpArmed) {
-            if (!await _connectWithBudget(
-              m,
-              _xray.connectSsInWarp(),
-              const Duration(seconds: 150),
-            )) {
-              return false;
-            }
-            if (!_xray.state.running) return false;
-            break;
-          }
           final aether = m == 6 ? _warp : _masque;
           if (!await _connectWithBudget(
             m,

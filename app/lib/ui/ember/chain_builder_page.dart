@@ -64,6 +64,15 @@ String? validateChainEntry({
   // shadow-tls plugin + the fronting setting on) is
   // sidecar-served too — the same refusal, for the same
   // reason.
+  // Build 2258: SS-inside-WARP removed — a saved or new
+  // warp-underlay chain with an SS exit is refused at
+  // save AND apply (SS ignores dialerProxy; it would
+  // dial direct while claiming a chain).
+  if (underlay == 'warp' && exit.protocol == Protocol.shadowsocks) {
+    return 'Shadowsocks inside WARP was removed — a '
+        'Shadowsocks exit cannot ride the WARP underlay. '
+        'Pick another exit or another first hop.';
+  }
   if (exit.servedBySidecar ||
       (shadowTlsFronting && exit.shadowTlsPlugin != null)) {
     return (l?.emberChainBuilderPageThatConfigIsServed ??

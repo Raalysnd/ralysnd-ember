@@ -123,7 +123,7 @@ void main() {
       final src = _src('lib/ui/ember/chain_panels_2249.dart');
       final picker = src.substring(
         src.indexOf('Future<Profile?> _pickProfile'),
-        src.indexOf('List<Profile> sortSsByPing'),
+        src.indexOf('String _exitLine'),
       );
       expect(picker, contains('ListView.builder('));
       expect(picker, contains('itemCount: profiles.length + 1'));
