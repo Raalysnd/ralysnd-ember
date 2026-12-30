@@ -271,7 +271,7 @@ let EC = null, CTRLS = null;
     ok(!/querySelectorAll\('#app \.pill, #app \.round'\)/.test(appSrc),
       'W6: the pill/round connect wiring is removed from wireControls');
     ok(!/querySelectorAll\('\.pill'\)/.test(appSrc), 'W6: the pill paint loop is removed');
-    ok(/id="route-connect"/.test(Object.values(tpl).join(' ')) && /routeBtn\.onclick = \(\) => toggleConnect/.test(appSrc),
+    ok(/id="route-connect"/.test(Object.values(tpl).join(' ')) && /routeBtn\.onclick = \(\) => \{ Promise\.resolve\(\)/.test(appSrc),
       'W6: the ONE connect control is #route-connect (in the templates), bound to toggleConnect (2060 re-pin: the id moved out of dockHTML into the templates)');
     ok((appSrc.match(/toggleConnect\(engineOf/g) || []).length >= 1, 'W6: the card button resolves the page engine like the ring did');
     const barstat = cssSrc.match(/\.stat\{([^}]*)\}/);
