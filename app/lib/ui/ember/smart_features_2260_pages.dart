@@ -15,6 +15,7 @@ import '../../xray/smart_features_2260.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_sync.dart' show sealBackup, unsealBackup;
+import 'ember_theme.dart' show Ember;
 import 'qr_pages.dart' show showProfileQr;
 
 class SmartFeaturesPage extends StatefulWidget {
@@ -81,7 +82,12 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
       children: [
         Text(
           title,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          // V-06 type scale: section titles sit on the
+          // fontTitle step (15), like Ember.heading.
+          style: const TextStyle(
+            fontSize: Ember.fontTitle,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 6),
         ...children,

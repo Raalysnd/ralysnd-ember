@@ -9,8 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 String _src(String p) => File(p).readAsStringSync();
 
 void main() {
-  test('version pin 2249 (superseded by 2250)', () {
-    expect(_src('pubspec.yaml'), contains('+225'));
+  test('version pin 2249 (superseded by 2250, decade prefix)', () {
+    // 2249 pinned '+2249' exactly; 2250 relaxed it to the
+    // decade prefix '+225' so 2250–2259 bumps need no
+    // re-pin. 2260 rolls the decade: same shape, '+226'
+    // covers 2260–2269.
+    expect(_src('pubspec.yaml'), contains('+226'));
   });
 
   test('WG hop eligible, AWG refused, WG target still refused', () {

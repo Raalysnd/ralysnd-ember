@@ -315,11 +315,23 @@ void main() {
 
     test('the call site feeds the stall clock, not the detection clock', () {
       final src = _dartSrc('xray/xray_controller.dart');
-      expect(src.contains('stallSinceMs: _wdStallSinceMs'), isTrue);
-      expect(src.contains('nowMs: nowMs,'), isFalse);
+      // PIN SCOPED by build 2260: the old whole-file
+      // `nowMs: nowMs,` absence pin false-positived on the
+      // smart-feature hooks' unrelated `nowMs:` arguments
+      // elsewhere in the controller. The M-2 contract is
+      // about THIS call's arguments, so pin the
+      // diagnoseSessionFreeze(...) call itself: stall
+      // clock in, no detection-clock argument at all.
+      final callStart = src.indexOf('diagnoseSessionFreeze(');
+      expect(callStart, isNonNegative);
+      final callEnd = src.indexOf(');', callStart);
+      expect(callEnd, greaterThan(callStart));
+      final call = src.substring(callStart, callEnd);
+      expect(call.contains('stallSinceMs: _wdStallSinceMs'), isTrue);
+      expect(call.contains('nowMs:'), isFalse);
       // Real measured values, not hardcoded `true`.
-      expect(src.contains('uplinkAdvanced: uplinkAdvanced'), isTrue);
-      expect(src.contains('downlinkFlat: downlinkFlat'), isTrue);
+      expect(call.contains('uplinkAdvanced: uplinkAdvanced'), isTrue);
+      expect(call.contains('downlinkFlat: downlinkFlat'), isTrue);
     });
   });
 
