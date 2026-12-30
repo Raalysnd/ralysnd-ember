@@ -19,6 +19,12 @@ const tls = require('tls');
 /* Dev-only escape hatch: a packaged build NEVER disables the
  * Chromium sandbox from the environment. */
 if (process.env.EMBER_NO_SANDBOX === '1' && !app.isPackaged) app.commandLine.appendSwitch('no-sandbox');
+/* BUILD 2104 (preflight gate caught it): GPU process launch
+ * failure is FATAL in Electron 45 ("GPU process isn't usable.
+ * Goodbye") — the packaged app crashed on launch on a no-GPU
+ * runner, same shape as the owner crash verdict. Poster is
+ * static DOM; hardware acceleration buys nothing. Off. */
+try { app.disableHardwareAcceleration(); } catch {}
 /* BUILD 2095 (scan M-3): the ProgramData fixture flag is a
  * test-only seam — a packaged build strips it BEFORE any host
  * module loads, so inherited env can never redirect elevated

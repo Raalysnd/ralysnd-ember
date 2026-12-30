@@ -14,7 +14,8 @@
       "assets/**",
       "!assets/map_backdrop_home.webp",
       "package.json",
-      "node_modules/koffi/**"
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
     ],
     "productName": "Ralysnd Ember",
     "win": {
@@ -23,7 +24,8 @@
       "requestedExecutionLevel": "requireAdministrator"
     },
     "asarUnpack": [
-      "node_modules/koffi/**"
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
     ]
   },
   "description": "Ralysnd Ember \u2014 Windows shell (Electron client of the Ember service)",

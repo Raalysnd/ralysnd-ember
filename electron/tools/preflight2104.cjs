@@ -75,9 +75,9 @@ async function main() {
     }
     return null;
   };
-  const koffiNode = findNode(path.join(unpacked, 'node_modules', 'koffi'));
+  const koffiNode = findNode(path.join(unpacked, 'node_modules', '@koromix')) || findNode(path.join(unpacked, 'node_modules', 'koffi'));
   if (koffiNode) ok('koffi native unpacked: ' + path.basename(koffiNode));
-  else fail('koffi .node missing under resources/app.asar.unpacked/node_modules/koffi — engines would refuse to start');
+  else fail('koffi .node missing under resources/app.asar.unpacked/node_modules/@koromix — engines would refuse to start');
 
   const debugPort = 19222;
   const child = spawn(exe, ['--remote-debugging-port=' + debugPort], {
@@ -214,10 +214,19 @@ async function xrayTrafficLeg(xray) {
   const cliFile = path.join(outDir, 'preflight-xray-client.json');
   fs.writeFileSync(srvFile, JSON.stringify(srvCfg));
   fs.writeFileSync(cliFile, JSON.stringify(cliCfg));
-  const srv = spawn(xray, ['run', '-c', srvFile], { stdio: 'ignore' });
-  const cli = spawn(xray, ['run', '-c', cliFile], { stdio: 'ignore' });
+  let xerr = '';
+  const srv = spawn(xray, ['run', '-c', srvFile], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const cli = spawn(xray, ['run', '-c', cliFile], { stdio: ['ignore', 'pipe', 'pipe'] });
+  srv.stderr.on('data', d => { xerr += d; }); cli.stderr.on('data', d => { xerr += d; });
+  srv.stdout.on('data', d => { xerr += d; }); cli.stdout.on('data', d => { xerr += d; });
   try {
-    await sleep(2500);
+    await waitFor(async () => new Promise((res) => {
+      const t = net.connect(18082, '127.0.0.1');
+      t.on('connect', () => { t.destroy(); res(true); });
+      t.on('error', () => res(false));
+    }), 20000, 'xray client socks port').catch(e => {
+      throw new Error(e.message + ' xray output: ' + xerr.slice(-800));
+    });
     const body = await new Promise((resolve, reject) => {
       const sock = net.connect(18082, '127.0.0.1', () => {
         sock.write(Buffer.from([5, 1, 0]));
