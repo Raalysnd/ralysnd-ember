@@ -53,6 +53,15 @@ const region = (src) =>
     '/* Delete one profile') +
   sliceOf(src, 'function normalizeSubscription',
     'async function fetchSubscriptionBody') +
+  /* BUILD 2105: importSubscription fetches via the healed
+   * wrapper — extract it (+ the smart2105 accessor) verbatim.
+   * No EmberSmart in the stub window, so it takes the
+   * default-OFF path and delegates to the held
+   * fetchSubscriptionBody stub in makeWorld. */
+  sliceOf(src, 'function smart2105()',
+    '/* BUILD 2062 (B-3) FIX-ROUND-1') +
+  sliceOf(src, 'async function fetchSubscriptionBodyHealed2105',
+    '/* BUILD 2062 (B-3): subscription URLs') +
   sliceOf(src, 'async function persistSubscriptions()',
     '/* Resolve a subscription') +
   sliceOf(src, 'async function addProfiles',
