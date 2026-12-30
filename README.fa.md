@@ -44,13 +44,21 @@
   <img src="assets/screenshots-20261224/android-wireguard.png" width="270" alt="پروفایل‌های وایرگارد — دانلود/آپلود زنده و مجموع">
 </p>
 
-### ویندوز
+### ویندوز — Poster
 
 <p align="center">
-  <img src="assets/screenshots-20261224/windows-home.png" width="620" alt="خانه ویندوز — Control Deck">
+  <img src="assets/screenshots-poster-20261228/home.png" width="620" alt="Windows Poster — Home">
 </p>
 <p align="center">
-  <img src="assets/screenshots-20261224/windows-v2ray.png" width="620" alt="صفحه V2Ray ویندوز">
+  <img src="assets/screenshots-poster-20261228/v2ray.png" width="620" alt="Windows Poster — V2Ray">
+  <img src="assets/screenshots-poster-20261228/mozilla.png" width="620" alt="Windows Poster — Mozilla">
+</p>
+<p align="center">
+  <img src="assets/screenshots-poster-20261228/lantern.png" width="620" alt="Windows Poster — Lantern">
+  <img src="assets/screenshots-poster-20261228/settings.png" width="620" alt="Windows Poster — Settings">
+</p>
+<p align="center">
+  <img src="assets/screenshots-poster-20261228/account.png" width="620" alt="Windows Poster — Account">
 </p>
 
 ## موتورها (اندروید)
@@ -59,13 +67,12 @@
   REALITY، XHTTP، gRPC، WebSocket و بقیه؛ پشتیبانی **Decoy222 / dialMode** که در ایمپورت حفظ و در
   ادیتور قابل ویرایش است.
 - **Concord** — هسته Rust سبک برای پروفایل‌های V2Ray؛ حدود ۲–۳٪/ساعت در برابر ~۱۱٫۸٪ مسیر Xray.
-- **Mozilla** — Firefox IP Protection با لاگین Firefox Account و پینگ واقعی سبز/زرد/قرمز؛ بر پایه
-  کار **armanlife** و با ذکر نام در اپ.
+- **Mozilla** — Firefox IP Protection با لاگین Firefox Account و پینگ واقعی سبز/زرد/قرمز.
 - **Lantern** — هسته Radiance، اتصال استاندارد، لیست Automatic یا سرور ثابت، سرور خصوصی؛ تل‌متری اجباری خاموش.
 - **WARP / MASQUE** — با هسته Aether (**EmberWarp**)، انتخاب کشور با پینگ واقعی روی صفحه اصلی WARP،
   لیست SNI خودتست که وقتی فیلتر شد خودش جابه‌جا می‌شود.
 - **WireGuard / AmneziaWG** — پروفایل‌های خودت با دانلود/آپلود زنده، مجموع و پینگ هر پروفایل.
-- **Qeli** از **litvinovtd** و **Zurvan** از **ZethRise** — موتورهای جدا، پیش‌فرض خاموش، با ذکر نام.
+- **Qeli** و **Zurvan** — موتورهای جدا، پیش‌فرض خاموش.
 - **Psiphon**، **URnetwork**، سایدکار sing-box (TUIC، AnyTLS، ShadowTLS، Snell، NaiveProxy، Mieru)،
   TrustTunnel، OpenVPN، ByeDPI/Zapret و زنجیره‌های چندپرشه.
 
@@ -88,15 +95,9 @@
 - **رابط فارسی کامل** (قابل انتخاب، راست‌چین) کنار انگلیسی پیش‌فرض.
 - **باتری‌محور** — بیدارباش و پولینگ آگاه از ترافیک و وضعیت صفحه؛ حساب باتری هر موتور داخل اپ.
 
-## اعتبارها
+## منبع
 
-- **armanlife** — firefox-vpn-client، بالادست موتور Mozilla
-- **patterniha** — PattNG / Aether و بیلدهای هسته Xray و EmberWarp
-- **parsa222** — تکنیک Decoy222
-- **litvinovtd** — موتور Qeli
-- **ZethRise** — هسته Zurvan
-- Xray-core، sing-box، Lantern/Radiance، Psiphon، AmneziaWG، URnetwork SDK، concord-net و بقیه
-  پروژه‌هایی که لایسنسشان همراه اپ است
+patterniha
 
 ## یادداشت صادقانه
 
