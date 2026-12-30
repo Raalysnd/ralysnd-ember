@@ -25,6 +25,8 @@ if (process.env.EMBER_NO_SANDBOX === '1' && !app.isPackaged) app.commandLine.app
  * runner, same shape as the owner crash verdict. Poster is
  * static DOM; hardware acceleration buys nothing. Off. */
 try { app.disableHardwareAcceleration(); } catch {}
+try { app.commandLine.appendSwitch('disable-gpu'); } catch {}
+try { app.commandLine.appendSwitch('disable-gpu-compositing'); } catch {}
 /* BUILD 2095 (scan M-3): the ProgramData fixture flag is a
  * test-only seam — a packaged build strips it BEFORE any host
  * module loads, so inherited env can never redirect elevated
