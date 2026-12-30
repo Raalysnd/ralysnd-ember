@@ -207,8 +207,7 @@ async function xrayTrafficLeg(xray) {
   const cliCfg = { log: { loglevel: 'warning' },
     inbounds: [{ port: 18082, listen: '127.0.0.1', protocol: 'socks', settings: { udp: false } }],
     outbounds: [{ protocol: 'vless',
-      settings: { vnext: [{ address: '127.0.0.1', port: 18081,
-        users: [{ id: uuid, encryption: 'none' }] }] },
+      settings: { address: '127.0.0.1', port: 18081, id: uuid, encryption: 'none' },
       streamSettings: { network: 'tcp' } }] };
   const srvFile = path.join(outDir, 'preflight-xray-server.json');
   const cliFile = path.join(outDir, 'preflight-xray-client.json');
