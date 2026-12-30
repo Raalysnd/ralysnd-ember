@@ -294,13 +294,54 @@
     return { text: text, quota: P && P.parseSubscriptionUserinfo ? P.parseSubscriptionUserinfo(hdr) : null };
   }
 
+  /* BUILD 2105 self-healing subscription (default OFF): same
+   * ordered retry as app.js — direct, direct-retry, via the
+   * active V2Ray SOCKS proxy, mirror — path reported through
+   * EmberSmart.noteSubHeal. Pinned subs never go unpinned. */
+  async function fetchBodyHealed2105(sub) {
+    var settings = (typeof window !== 'undefined' && window.__emberSettings) || {};
+    var smart = (typeof window !== 'undefined' && window.EmberSmart) || null;
+    if (!smart || settings.smartSelfHealSub !== true) return fetchBody(sub);
+    var fetchers = [
+      { path: 'direct', run: function () { return fetchBody(sub); } },
+      { path: 'direct-retry', run: function () { return fetchBody(sub); } },
+    ];
+    var live = false;
+    try {
+      live = !!(window.EmberControllers && window.EmberControllers.engineState &&
+        /connected/i.test(String(window.EmberControllers.engineState.get('v2ray') || '')));
+    } catch (e) {}
+    if (live && !(sub && sub.pin)) {
+      fetchers.push({ path: 'via-proxy', run: async function () {
+        var url = await subscriptionUrl(sub);
+        var r = await apiPost('/api/net/fetch-text-via-socks', {
+          socksPort: Number(settings.socksPort) || 10808, url: url,
+          capBytes: 16 * 1024 * 1024, timeoutMs: 60000 });
+        if (!r || !r.ok || typeof r.text !== 'string' || !r.text) {
+          throw new Error(sub.name + ': subscription fetch via proxy failed: ' + ((r && r.error) || 'no text'));
+        }
+        return { text: r.text, quota: null };
+      } });
+    }
+    var fallbackUrl = await subscriptionFallbackUrl(sub);
+    if (fallbackUrl && !(sub && sub.fallbackPin)) {
+      fetchers.push({ path: 'mirror', run: function () {
+        return fetchBody(Object.assign({}, sub, { pin: '', fallbackUrl: '',
+          url: fallbackUrl }));
+      } });
+    }
+    var healed = await smart.healFetch(fetchers);
+    try { smart.noteSubHeal(healed.path, healed.tried); } catch (e) {}
+    return healed.result;
+  }
+
   async function updateSubscription(id) {
     if (!P) throw new Error('v2ray subscriptions: profile support is not loaded');
     var sub = findSubscription(id);
     if (!sub) throw new Error('No such subscription: ' + String(id));
     var fetched;
     try {
-      fetched = await fetchBody(sub);
+      fetched = await fetchBodyHealed2105(sub);
     } catch (e) {
       /* BUILD 2064 fix F2 (adversarial L-b): a failed fetch
        * leaves the previous profiles/quota in place, but they

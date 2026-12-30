@@ -270,6 +270,13 @@ const SETTING_DEFAULTS = {
   // in this file. (main.js DEFAULT_STATE.settings needs the same
   // key for the persisted default — coordinator wiring item.)
   connectedButBlocked: true,
+  // BUILD 2105 smart features (owner-picked 15) — ALL default OFF;
+  // consumer: renderer/smart-features.js (mirror main.js).
+  smartExitTimeMachine: false, smartConfigDna: false, smartSilentGuardian: false,
+  smartEnergy: false, smartRouteMap: false, smartRescueQr: false,
+  smartNetworkMode: false, smartGraveyard: false, smartCallSafe: false,
+  smartGamePingLock: false, smartConfigWeather: false, smartStealthSchedule: false,
+  smartExitPassport: false, smartOfflineVault: false, smartSelfHealSub: false,
 };
 function settingGet(key) {
   const s = store.settings || {};
@@ -296,6 +303,51 @@ async function persistSetting(key, value) {
     }
     throw e;
   }
+}
+/* BUILD 2105: smart-features hooks — the ONE seam between app.js
+ * and renderer/smart-features.js. Read-only observation + the
+ * existing selection/connect funnels; no new connect path. */
+function smartHooks2105() {
+  return {
+    getStore: () => store, settingGet, persistSetting, storeSet, esc,
+    selectedProfile, countryCodeOf, pingProfileInto, persistProfiles,
+    showProfileQr, emberPrompt, emberConfirm, showSvcNote, showSvcError,
+    toggleConnect, engineState,
+    selectProfile: async (p) => {
+      store.selectedProfileId = p.id;
+      await storeSet('selectedProfileId', p.id);
+      const word = profileWord(p);
+      store.selectedEngine = word;
+      await storeSet('selectedEngine', word);
+    },
+    sessionSnapshot: () => {
+      const eng = ['v2ray', 'mozilla', 'lantern'].find(e => isConnectedWord(engineState.get(e))) || null;
+      const hop = settingGet('chainEnabled') === true
+        ? (store.profiles || []).find(x => x && x.id === settingGet('chainProfileId')) : null;
+      return { trafficSession, startedAt: eng ? (sessionStartByEngine[eng] || null) : null,
+        exitIp: (typeof window !== 'undefined' && window.__emberExitIp) || null,
+        chainName: hop ? hop.name : null, pool: settingGet('poolEnabled') === true,
+        engineWord: eng, engineLabel: eng ? (ENGINE_LABEL[eng] || eng) : null };
+    },
+    importVaultPayload: async (payload) => {
+      if (!payload || !Array.isArray(payload.profiles)) throw new Error('Vault payload has no profiles.');
+      const incoming = payload.profiles.filter(x => x && x.id && x.name);
+      const have = new Set((store.profiles || []).map(x => x.id));
+      const fresh = incoming.filter(x => !have.has(x.id));
+      store.profiles = [...(store.profiles || []), ...fresh];
+      if (payload.settings && typeof payload.settings === 'object') {
+        store.settings = Object.assign({}, store.settings, payload.settings);
+        window.__emberSettings = store.settings;
+        await storeSet('settings', store.settings);
+      }
+      await persistProfiles();
+      return 'Vault imported: ' + fresh.length + ' new config(s), ' +
+        (incoming.length - fresh.length) + ' already present.';
+    },
+  };
+}
+function smart2105() {
+  return (typeof window !== 'undefined' && window.EmberSmart) || null;
 }
 /* BUILD 2062 (B-3) FIX-ROUND-1 (C-1/C-3): profiles are persisted
  * WITHOUT credentials — but ONLY after the vault write is verified.
@@ -1519,6 +1571,42 @@ async function fetchSubscriptionBody(url, hwid, opts) {
   const hdr = r.headers && (r.headers['subscription-userinfo'] || r.headers['Subscription-Userinfo']);
   return { text: r.text, quota: EP.parseSubscriptionUserinfo(hdr) };
 }
+/* BUILD 2105 self-healing subscription (default OFF): extends the
+ * existing fetch — direct, one direct retry, via the active V2Ray
+ * SOCKS proxy, then the mirror/fallback URL — and reports the path.
+ * Pin/fallback semantics of the once-fetch are preserved: a pinned
+ * subscription never falls to an unpinned path. */
+async function fetchSubscriptionBodyHealed2105(url, hwid, opts) {
+  const o = opts || {};
+  const smart = smart2105();
+  if (!smart || settingGet('smartSelfHealSub') !== true) {
+    return fetchSubscriptionBody(url, hwid, opts);
+  }
+  const fetchers = [
+    { path: 'direct', run: () => fetchSubscriptionBody(url, hwid, opts) },
+    { path: 'direct-retry', run: () => fetchSubscriptionBody(url, hwid, opts) },
+  ];
+  if (!o.pin && isConnectedWord(engineState.get('v2ray'))) {
+    fetchers.push({ path: 'via-proxy', run: async () => {
+      const r = await apiPost('/api/net/fetch-text-via-socks',
+        { socksPort: Number(settingGet('socksPort')) || 10808, url,
+          capBytes: 16 * 1024 * 1024, timeoutMs: 60000,
+          headers: hwid ? { 'x-hwid': hwid } : undefined });
+      if (!r || !r.ok || typeof r.text !== 'string') {
+        throw new Error('Subscription fetch via proxy failed: ' + ((r && r.error) || 'no text'));
+      }
+      const hdr = r.headers && (r.headers['subscription-userinfo'] || r.headers['Subscription-Userinfo']);
+      return { text: r.text, quota: EP.parseSubscriptionUserinfo(hdr) };
+    } });
+  }
+  if (o.fallbackUrl && !o.fallbackPin) {
+    fetchers.push({ path: 'mirror', run: () =>
+      fetchSubscriptionBody(o.fallbackUrl, hwid, {}) });
+  }
+  const healed = await smart.healFetch(fetchers);
+  try { smart.noteSubHeal(healed.path, healed.tried); } catch {}
+  return healed.result;
+}
 /* BUILD 2062 (B-3): subscription URLs may carry tokens, so they are
  * credentials too — they live in the DPAPI vault under 'suburl:<id>'
  * and NEVER in ember-state.json. store.subscriptions keeps
@@ -1659,7 +1747,7 @@ async function importSubscription(url, existing) {
   if (!url) url = await subscriptionUrl(sub);
   if (!url) throw new Error('Subscription "' + sub.name + '" has no URL stored — add it again.');
   const fallbackUrl = await subscriptionFallbackUrl(sub);
-  const fetchedSub = await fetchSubscriptionBody(url, sub.hwid || '', { pin: sub.pin || '', fallbackUrl, fallbackPin: sub.fallbackPin || '' });
+  const fetchedSub = await fetchSubscriptionBodyHealed2105(url, sub.hwid || '', { pin: sub.pin || '', fallbackUrl, fallbackPin: sub.fallbackPin || '' });
   /* ADV13-1: QB guarded the callers before this fetch,
    * but the fetch itself is the long await — a
    * subscription deleted while it was held was
@@ -2131,14 +2219,14 @@ function railHTML(active) {
   return '<div class="rail"><div class="brand" title="Home">' +
     '<img class="brandshield" src="assets/logo.png" alt="">' +
     '<div class="brandwords"><div class="name">EMBER</div>' +
-    '<div class="sub">Windows &middot; Poster &middot; v2104</div></div></div>' +
+    '<div class="sub">Windows &middot; Poster &middot; v2105</div></div></div>' +
     '<nav class="nav" aria-label="Main">' +
     item('home', '01', 'Home', null) + item('v2ray', '02', 'V2Ray', 'v2ray') +
     item('mozilla', '03', 'Mozilla', 'mozilla') + item('lantern', '04', 'Lantern', 'lantern') +
     item('settings', '05', 'Settings', null) + item('account', '06', 'Account', null) +
     '</nav><div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2104</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2105</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2213,7 +2301,7 @@ function accountHTML() {
 <div class="hact"><span class="btn btn-ghost" data-action="account-edit-profile">Firefox account settings</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div></div>
 <section class="panel poster-account">
  <div class="poster-acctrow" data-action="account-open-mozilla"><div><div class="t">Mozilla account</div><div class="d" id="acct-moz-title">Account state unknown</div></div><span class="pill" id="acct-moz-pill"><span class="dot"></span><span id="acct-moz-pill-txt">Unknown</span></span><span class="poster-chev">&rsaquo;</span></div>
- <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2104</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2105</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-credits"><div><div class="t">Credits</div><div class="d">armanlife &middot; patterniha</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-privacy"><div><div class="t">Privacy</div><div class="d">No telemetry &middot; no activity logging</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-licences"><div><div class="t">Licences</div><div class="d">Open-source components</div></div><span class="poster-chev">&rsaquo;</span></div>
@@ -2246,7 +2334,7 @@ function accountHTML() {
   </div>
   <div class="panel">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2104</span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2105</span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2357,7 +2445,11 @@ function render() {
   /* BUILD 2089 shoot hook: force one engine word for state renders. */
   if (window.__shootWord) engineState.set(window.__shootWord.engine, window.__shootWord.word);
   fitStage();
-  document.querySelectorAll('.map img').forEach(img => { img.src = 'assets/map_backdrop_home.webp'; });
+  /* BUILD 2105 optimization: re-assigning the same src every
+   * render can restart image decode; only set it when changed. */
+  document.querySelectorAll('.map img').forEach(img => {
+    if (!/map_backdrop_home\.webp$/.test(img.src || '')) img.src = 'assets/map_backdrop_home.webp';
+  });
   wireRail(); wireTopbar(); wireWindowControls(); wireControls(); refreshRailStates(); refreshConnectBar(); refreshServiceBar();
   if (pendingCardScroll && currentScreen === 'settings') {
     const t = pendingCardScroll; pendingCardScroll = null; scrollToCard(t);
@@ -3456,6 +3548,9 @@ async function paintV2raySubsNow() {
        * immediately so the Stop button + progress appear at once. */
       let lastPaint = 0;
       const progressPaint = (m) => {
+        try { const sm = smart2105(); if (sm && sm.recordPing && m && m.profile && m.result)
+          sm.recordPing(m.profile, typeof m.result.ms === 'number' ? m.result.ms : null,
+            typeof m.result.ms === 'number'); } catch {}
         if (!m || !m.done) return;
         const t = Date.now();
         if (t - lastPaint < 500 && m.done < m.total) return;
@@ -5843,6 +5938,7 @@ async function pingProfileInto(p, el) {
   el.textContent = 'Pinging…';
   const r = await apiPost('/api/net/tcp-ping', { host: p.address, port: p.port, timeoutMs: 3000 }).catch(e => ({ ok: false, error: String(e.message || e) }));
   el.textContent = r.ok ? 'Ping · ' + r.ms + ' ms' : 'Ping · failed';
+  try { const sm = smart2105(); if (sm && sm.recordPing) sm.recordPing(p, r.ok ? r.ms : null, !!r.ok); } catch {}
   if (r.ok) { p.ping = r.ms; await persistProfiles(); }
   setTimeout(() => { el.textContent = old; }, 4000);
 }
@@ -10808,7 +10904,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2104');
+  lines.push('Build: 2105');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -12119,6 +12215,7 @@ function wireControls() {
   // leaving the section's toggles live-looking but inert).
   if (currentScreen === 'settings') wireEngineSection();
   if (currentScreen === 'settings') wireSettingsPage();
+  try { const sm = smart2105(); if (sm) { if (currentScreen === 'settings') sm.paintSettings(); sm.paintBanner(); } } catch {}
   /* BUILD 2102 XRAY FEATURES rows (V2Ray page, third column). */
   document.querySelectorAll('[data-action="xray-logs"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { location.hash = '#/logs'; }; });
   document.querySelectorAll('[data-action="xray-settings"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { location.hash = '#/settings'; }; });
@@ -12154,7 +12251,17 @@ function clearV2rayAttemptProfile(token) {
 let v2rayHopActive = false;
 async function onTrafficDelta(d) {
   if (!trafficSession || !d) return;
-  const p = (store.profiles || []).find(x => x.id === trafficSession.profileId);
+  /* BUILD 2105 optimization: the traffic poller fires every few
+   * seconds and this find was O(profiles) per delta (~22 us at
+   * 5,215, worst-case last row). Cache the resolved profile,
+   * validated by array identity + length + id. */
+  const arr2105 = store.profiles || [];
+  const c2105 = onTrafficDelta._c2105;
+  const p = (c2105 && c2105.arr === arr2105 && c2105.len === arr2105.length &&
+      c2105.id === trafficSession.profileId && c2105.p && c2105.p.id === c2105.id)
+    ? c2105.p
+    : arr2105.find(x => x.id === trafficSession.profileId);
+  if (p) onTrafficDelta._c2105 = { arr: arr2105, len: arr2105.length, id: p.id, p };
   if (!p) return;
   p.upBytes = (p.upBytes || 0) + (d.up || 0);
   p.downBytes = (p.downBytes || 0) + (d.down || 0);
@@ -12272,6 +12379,7 @@ function blockedAlertDue(v) {
 }
 
 function showBlockedAlert() {
+  try { const sm = smart2105(); if (sm && sm.onProofFailure) sm.onProofFailure(); } catch {}
   blockedAlertOn = true;
   const bar = document.getElementById('svcbar');
   const word = document.getElementById('svcword');
@@ -14051,6 +14159,7 @@ async function boot() {
     // in the rail as in the page (set per render below).
     window.__shootConnected = true;
   }
+  try { const sm = smart2105(); if (sm && sm.init) sm.init(smartHooks2105()); } catch {}
   render();
   await window.__emberRehydratePromise;
   render();

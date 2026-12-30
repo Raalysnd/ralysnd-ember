@@ -326,16 +326,16 @@ async function main() {
     const tpl = read('renderer/templates.json');
     check('stamps: CURRENT_BUILD + rail/footer/report 2099',
       mainSrc.includes('.emberBuild') &&
-      appSrc.includes('Poster &middot; v2104') &&
-      appSrc.includes('BUILD 2104</div>') &&
-      appSrc.includes("lines.push('Build: 2104')"));
+      appSrc.includes('Poster &middot; v2105') &&
+      appSrc.includes('BUILD 2105</div>') &&
+      appSrc.includes("lines.push('Build: 2105')"));
     check('stamps: templates 2099, no 2093 left',
-      tpl.includes('v2104') && tpl.includes('BUILD 2104') && !tpl.includes('2093'));
+      tpl.includes('v2105') && tpl.includes('BUILD 2105') && !tpl.includes('2093'));
     check('stamps: ps1 default + workflow x3 are 2099',
-      readRoot('scripts/build-windows.ps1').includes('$BuildNumber = 2104') &&
-      (readRoot('.github/workflows/windows.yml').match(/-BuildNumber 2104/g) || []).length === 3);
+      readRoot('scripts/build-windows.ps1').includes('$BuildNumber = 2105') &&
+      (readRoot('.github/workflows/windows.yml').match(/-BuildNumber 2105/g) || []).length === 3);
     check('stamps: host-log export + subscription UA 2099',
-      read('host/host-log.js').includes("'Build: 2104\\n'") &&
+      read('host/host-log.js').includes("'Build: 2105\\n'") &&
       read('host/v2ray-manager.js').includes('Ralysnd-Ember/2099'));
     check('suite registered in ps1 + runner (with lane A/C 2092 suites)',
       readRoot('scripts/build-windows.ps1').includes("'repair2092-integration-stub-test.cjs'") &&

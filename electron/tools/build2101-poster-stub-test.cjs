@@ -7,5 +7,5 @@ assert(!css.slice(css.indexOf('BUILD 2102')).includes('backdrop-filter:'));
 const t=JSON.parse(fs.readFileSync(__dirname+'/../renderer/templates.json','utf8'));
 for(const k in t) assert(t[k].includes('assets/logo.png'),k);
 const pkg=JSON.parse(fs.readFileSync(__dirname+'/../package.json','utf8'));
-assert.strictEqual(pkg.emberBuild, 2104);
+assert.strictEqual(pkg.emberBuild, 2105);
 console.log('build2101 poster OK');

@@ -1335,6 +1335,13 @@ const DEFAULT_STATE = {
     killSwitch: false, autoConnect: false, // BUILD 2063 (H-4): smartRouting dead key removed
     byedpiHop: false, dailyProblemReport: false, appLock: false,
     connectedButBlocked: true, // consumer: app.js blockedWatcher (owner's 2151 exception — DEFAULT ON)
+    // BUILD 2105 smart features (owner-picked 15) — ALL default OFF;
+    // consumer: renderer/smart-features.js via app.js hooks.
+    smartExitTimeMachine: false, smartConfigDna: false, smartSilentGuardian: false,
+    smartEnergy: false, smartRouteMap: false, smartRescueQr: false,
+    smartNetworkMode: false, smartGraveyard: false, smartCallSafe: false,
+    smartGamePingLock: false, smartConfigWeather: false, smartStealthSchedule: false,
+    smartExitPassport: false, smartOfflineVault: false, smartSelfHealSub: false,
     // BUILD 2048 (scan F-17/F-15e): the dead keys sessionBudget /
     // batteryReport / leakTestOnConnect (zero readers — the live
     // budget is sessionBudgetMb below) and the write-only
@@ -3772,8 +3779,13 @@ function socksHttpsGet(opts) {
         tlsSock = tls.connect({ socket: sock, servername: host, ALPNProtocols: ['http/1.1'] });
         tlsSock.once('error', (e) => finishT({ ok: false, error: String(e.message || e) }));
         tlsSock.once('secureConnect', () => {
+          /* BUILD 2105: optional x-hwid only (subscription fetch
+           * via proxy) — sanitized, never arbitrary headers. */
+          const hwid2105 = opts && opts.headers && typeof opts.headers['x-hwid'] === 'string'
+            ? opts.headers['x-hwid'].replace(/[^A-Za-z0-9._-]/g, '').slice(0, 128) : '';
           tlsSock.write('GET ' + (u.pathname || '/') + (u.search || '') + ' HTTP/1.1\r\n' +
             'Host: ' + host + '\r\nUser-Agent: RalysndEmber/2.2\r\n' +
+            (hwid2105 ? 'x-hwid: ' + hwid2105 + '\r\n' : '') +
             'Accept: */*\r\nConnection: close\r\n\r\n');
         });
         /* BUILD 2088: finish on HTTP body-complete semantics,
@@ -3822,9 +3834,21 @@ async function fetchTextViaSocksNet(opts) {
   const url = String((opts && opts.url) || '');
   if (!Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, error: 'net:fetchTextViaSocks needs a valid socksPort.' };
   if (!/^https:\/\//i.test(url)) return { ok: false, error: 'net:fetchTextViaSocks needs an https URL.' };
-  const r = await socksHttpsGet({ socksPort: port, url, timeoutMs: 15000, capBytes: 4096 });
+  /* BUILD 2105 self-healing subscription: opt-in larger cap for
+   * subscription bodies (default stays the 4 KB proof cap);
+   * clamped so a renderer request can never balloon memory. */
+  const cap2105 = Math.min(Math.max(
+    (opts && Number.isInteger(opts.capBytes) && opts.capBytes > 0) ? opts.capBytes : 4096,
+    4096), 16 * 1024 * 1024);
+  const timeout2105 = Math.min(Math.max(
+    (opts && Number.isInteger(opts.timeoutMs) && opts.timeoutMs > 0) ? opts.timeoutMs : 15000,
+    1000), 120000);
+  const r = await socksHttpsGet({ socksPort: port, url, timeoutMs: timeout2105,
+    capBytes: cap2105, headers: opts && opts.headers });
   if (!r.ok) return { ok: false, error: r.error || 'Fetch failed.' };
-  if (r.bytes > 4096 || r.text.length > 4096) return { ok: false, error: 'Fetch body exceeds the 4 KB cap.' };
+  if (r.bytes > cap2105 || r.text.length > cap2105) {
+    return { ok: false, error: 'Fetch body exceeds the ' + Math.round(cap2105 / 1024) + ' KB cap.' };
+  }
   return { ok: true, text: r.text };
 }
 /* Through-proxy DNS probe (UI-S-B2 task 3c): manual SOCKS5 TCP

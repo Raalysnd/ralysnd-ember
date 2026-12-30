@@ -14,7 +14,7 @@ const app = R('renderer/app.js'), main = R('main.js');
 const httpApiSrc = R('host/http-api.js'), css = R('renderer/app.css');
 const t = JSON.parse(R('renderer/templates.json'));
 const pkg = JSON.parse(R('package.json'));
-assert.strictEqual(pkg.emberBuild, 2104, 'emberBuild 2104');
+assert.strictEqual(pkg.emberBuild, 2105, 'emberBuild 2104');
 
 /* ---------- H1: dead detail block gone, inventory exact ---------- */
 for (const k of ['home', 'home-connected']) {
