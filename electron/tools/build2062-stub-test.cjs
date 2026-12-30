@@ -996,9 +996,17 @@ function loadSubs(stub) {
     const okExe = mkFake('ks-ok.js', "console.log(JSON.stringify({armed:false,interfaceIndex:7}));");
     const armedExe = mkFake('ks-armed.js', "console.log(JSON.stringify({armed:true,interfaceIndex:7}));");
     const badExe = mkFake('ks-bad.js', "console.log('not json');");
-    check('H-3 disarmSync true when the helper reports armed:false', withFake(okExe, () => KH.killswitchDisarmSync(okExe.path)) === true);
-    check('H-3 disarmSync false when the helper still reports armed', withFake(armedExe, () => KH.killswitchDisarmSync(armedExe.path)) === false);
-    check('H-3 disarmSync false on unreadable helper output', withFake(badExe, () => KH.killswitchDisarmSync(badExe.path)) === false);
+    // BUILD 2104 CI flake (run 52660220613): the fake is a copied
+    // ~100 MB node binary; its first cold spawn on a Windows runner
+    // (AV scan of the fresh copy) exceeded the 5 s default timeout,
+    // so armed:false read as failure while the false-cases passed
+    // vacuously. The real helper is a small Go exe; give the fake
+    // an explicit generous timeout so the assertion tests parsing,
+    // not runner cold-start speed. Semantics unchanged.
+    const fakeOpts = { timeoutMs: 60000 };
+    check('H-3 disarmSync true when the helper reports armed:false', withFake(okExe, () => KH.killswitchDisarmSync(okExe.path, fakeOpts)) === true);
+    check('H-3 disarmSync false when the helper still reports armed', withFake(armedExe, () => KH.killswitchDisarmSync(armedExe.path, fakeOpts)) === false);
+    check('H-3 disarmSync false on unreadable helper output', withFake(badExe, () => KH.killswitchDisarmSync(badExe.path, fakeOpts)) === false);
     check('H-3 disarmSync false on a missing exe (never throws)', KH.killswitchDisarmSync(path.join(h3tmp, 'nope')) === false);
     check('H-3 disarmSync false on a null exe (never throws)', KH.killswitchDisarmSync(null) === false);
   } finally { fs.rmSync(h3tmp, { recursive: true, force: true }); }
