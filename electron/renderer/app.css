@@ -623,7 +623,6 @@ h1,.poster-h1{font-size:76px;font-weight:800;letter-spacing:-.5px;text-transform
    the map, never a black frame; one slim top bar. */
 body,#app{background:#050506 url("assets/map_backdrop_home.webp") center/cover no-repeat}
 .svcbar{border-radius:999px;max-width:70vw}
-.poster-ring{cursor:pointer}
 
 /* BUILD 2104 toolbar: brand row clear of nav numbers; thin
    dark scrollbars, no bright framing bar. */

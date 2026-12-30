@@ -335,8 +335,7 @@ assert(main.includes('Menu.setApplicationMenu(null)'), 'no classic menu bar');
 assert(main.includes('render-process-gone'), 'renderer crash recovery wired');
 assert(main.includes('child-process-gone'), 'child crash logging wired');
 assert(!app.includes('Math.max(raw, 0.8)'), 'no scale floor clipping toolbar');
-assert(app.includes("querySelectorAll('[data-ring],[data-ringword]')"),
-  'poster ring is a connect control');
+assert(app.includes('routeBtn.onclick'), 'route pill connect wired with catch');
 assert(app.includes('showSvcError._t2104'), 'errors expire, never sticky forever');
 assert(JSON.stringify(pkg.build.asarUnpack || []).includes('koffi'),
   'koffi native unpacked for packaged job assignment');

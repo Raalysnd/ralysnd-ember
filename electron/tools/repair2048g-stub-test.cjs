@@ -325,7 +325,8 @@ async function startHost() {
   ok(appSrc.includes("[...document.querySelectorAll('.emlink')][0]") && /em\.onclick = \(\) => toggleConnect\(engineOf\(currentScreen\)\)/.test(appSrc),
     'G-HOME-EMERGENCY-LINK: the Home emergency link drives toggleConnect for the selected engine');
   ok(!/document\.querySelectorAll\('#app \.pill, #app \.round'\)/.test(appSrc) &&
-     /routeBtn\.onclick = \(\) => toggleConnect\(engineOf\(currentScreen\)/.test(appSrc),
+     /routeBtn\.onclick = \(\) => \{ Promise\.resolve\(\)/.test(appSrc) &&
+     appSrc.includes('toggleConnect(engineOf(currentScreen) || homeWordEngine())'),
     'G-PILL-WIRING (2051 scalefix re-pin, owner order 2026-12-01): the pill/round wiring is GONE; the card button (#route-connect) is the only connect control and drives toggleConnect');
 
   ok(/act === 'servers'\) go\(\(\) => \{ location\.hash = '#\/v2ray'; \}\)/.test(appSrc),

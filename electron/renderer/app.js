@@ -12088,14 +12088,6 @@ function wireControls() {
     routeBtn.onclick = () => { Promise.resolve()
       .then(() => toggleConnect(engineOf(currentScreen) || homeWordEngine()))
       .catch(e => showSvcError(e)); };
-    /* BUILD 2104: the Poster ring is a connect control too
-     * (mobile tap-the-shield habit) — same funnel, never dead. */
-    document.querySelectorAll('[data-ring],[data-ringword]').forEach(el => {
-      el.style.cursor = 'pointer';
-      el.onclick = () => { Promise.resolve()
-        .then(() => toggleConnect(engineOf(currentScreen) || homeWordEngine()))
-        .catch(e => showSvcError(e)); };
-    });
   }
   /* BUILD 2089: the V2Ray chip binds by ID, not by label —
    * its label is state-driven (Connect / Cancel connect /
