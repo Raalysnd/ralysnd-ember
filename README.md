@@ -63,19 +63,21 @@ All releases: [github.com/Raalysnd/ralysnd-ember/releases](https://github.com/Ra
   <img src="assets/screenshots-20261224/android-subscriptions.png" width="270" alt="Android subscriptions with traffic quota and expiry">
 </p>
 
-### Windows
+### Windows — Poster UI
 
 <p align="center">
-  <img src="assets/screenshots-20261224/windows-home.png" width="620" alt="Windows home — Control Deck, map card, engine rail">
+  <img src="assets/screenshots-poster-20261228/home.png" width="620" alt="Windows Poster — Home">
 </p>
 <p align="center">
-  <img src="assets/screenshots-20261224/windows-v2ray.png" width="620" alt="Windows V2Ray engine page with per-config traffic counters">
+  <img src="assets/screenshots-poster-20261228/v2ray.png" width="620" alt="Windows Poster — V2Ray">
+  <img src="assets/screenshots-poster-20261228/mozilla.png" width="620" alt="Windows Poster — Mozilla">
 </p>
 <p align="center">
-  <img src="assets/screenshots-20261224/windows-lantern.png" width="620" alt="Windows Lantern engine page">
+  <img src="assets/screenshots-poster-20261228/lantern.png" width="620" alt="Windows Poster — Lantern">
+  <img src="assets/screenshots-poster-20261228/settings.png" width="620" alt="Windows Poster — Settings">
 </p>
 <p align="center">
-  <img src="assets/screenshots-20261224/windows-settings.png" width="620" alt="Windows settings">
+  <img src="assets/screenshots-poster-20261228/account.png" width="620" alt="Windows Poster — Account">
 </p>
 
 ## Engines (Android)
@@ -84,17 +86,17 @@ All releases: [github.com/Raalysnd/ralysnd-ember/releases](https://github.com/Ra
 |---|---|
 | **V2Ray / Xray** | Complete Xray client: VLESS, VMess, Trojan, Shadowsocks, WireGuard, Hysteria2, SOCKS5, HTTP; REALITY, XHTTP, gRPC, WebSocket, HTTPUpgrade, mKCP, QUIC, ECH, uTLS fingerprints, fragment, mux, fakeDNS. Includes **Decoy222 / dialMode** SNI-spoofing support — preserved through import and editable in the profile editor. |
 | **Concord** | Rust core (concord-net) sidecar dialer for V2Ray profiles; measured ~2–3%/hour whole-phone vs ~11.8%/hour for the Xray path, so it defaults ON with automatic one-time fallback. |
-| **Mozilla** | Firefox IP Protection — Firefox Account sign-in, live location list, real through-tunnel ping with green/yellow/red results. Built on **armanlife's** firefox-vpn-client work, credited in-app. |
+| **Mozilla** | Firefox IP Protection — Firefox Account sign-in, live location list, real through-tunnel ping with green/yellow/red results. |
 | **Lantern** | Radiance core, standard connection, Automatic server list or pinned server, private-server import. Telemetry consent is forced OFF. |
 | **WARP / MASQUE** | Cloudflare WARP and MASQUE via the Aether core (**EmberWarp**), country selection with real ping on the main WARP page, self-testing SNI list that rotates when filtered. |
 | **WireGuard / AmneziaWG** | Your own profiles with live download/upload, totals, per-profile ping; AmneziaWG obfuscation parameters supported. |
-| **Qeli** | Self-hosted Rust VPN engine by **litvinovtd**, default OFF, `qeli://` import, credited in-app. |
-| **Zurvan** | Rust proxy core by **ZethRise**, separate default-OFF engine, credited in-app. |
+| **Qeli** | Self-hosted Rust VPN engine, default OFF, `qeli://` import. |
+| **Zurvan** | Rust proxy core, separate default-OFF engine. |
 | **Psiphon** | Exit regions, transports, bridge mode, per-network winner memory. |
 | **URnetwork** | SDK engine with your own account key in the vault; Best Available or country pick; managed SOCKS/WireGuard profiles. |
 | **Sidecars & more** | sing-box sidecar (TUIC, AnyTLS, ShadowTLS, Snell, NaiveProxy, Mieru), TrustTunnel, OpenVPN, ByeDPI/Zapret desync hop, DNSTT and wstunnel underlays, custom multi-hop chains. |
 
-**Windows** ships the focused trio — **Mozilla + Lantern + V2Ray** — in the Control Deck UI,
+**Windows** ships the focused trio — **Mozilla + Lantern + V2Ray** — in the Poster UI,
 with per-subscription ping (16-wide, no Ping All), built-in starter subscriptions, and a service
 that leaves nothing behind after quit: no persistent firewall rule, no resident tunnel, no
 auto-connect.
@@ -135,17 +137,9 @@ auto-connect.
 - **Battery-aware** — wakeups, polling and probes are traffic-aware and screen-state-aware;
   per-engine battery accounting in-app.
 
-## Credits
+## Source
 
-Ember stands on open-source work, credited in-app and here:
-
-- **armanlife** — firefox-vpn-client, upstream of the Mozilla engine
-- **patterniha** — PattNG / Aether lineage; Xray core builds and EmberWarp
-- **parsa222** — Decoy222 zero-copy SNI-spoofing technique
-- **litvinovtd** — Qeli engine
-- **ZethRise** — Zurvan core
-- Xray-core, sing-box, Lantern/Radiance, Psiphon, AmneziaWG, URnetwork SDK, concord-net and the
-  many other projects whose licenses travel with the app
+patterniha
 
 ## Build from source
 
