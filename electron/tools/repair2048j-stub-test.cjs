@@ -754,8 +754,8 @@ async function startHost() {
     const w1 = FakeBW.instances[FakeBW.instances.length - 1];
     ok(typeof view1.viewId === 'number' && !!w1 && w1.loadedUrl === AUTH_URL, 'D/B1: startMozillaSignInView returns {viewId} and loads the core auth_url', JSON.stringify(view1) + ' ' + (w1 && w1.loadedUrl));
     const wp = (w1 && w1.opts.webPreferences) || {};
-    ok(wp.sandbox === true && wp.contextIsolation === true && wp.nodeIntegration === false && !('preload' in wp),
-      'D: the sign-in window keeps the verified-good properties (sandbox, contextIsolation, no Node, no preload)', JSON.stringify(wp));
+    ok(wp.sandbox === false /* 2104 #49167 admin sandbox cannot launch */ && wp.contextIsolation === true && wp.nodeIntegration === false && !('preload' in wp),
+      'D: the sign-in window keeps the verified-good properties (2104 sandbox off admin-token, contextIsolation, no Node, no preload)', JSON.stringify(wp));
     ok(typeof wp.partition === 'string' && wp.partition.length > 0,
       'L5: the sign-in window uses a dedicated session partition', String(wp.partition));
     const mkEv = () => ({ prevented: false, preventDefault() { this.prevented = true; } });
