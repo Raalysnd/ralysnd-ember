@@ -35,7 +35,7 @@ assert(app.includes('__emberRehydratePromise'), 'decrypt deferred behind first p
 assert(app.includes('aria-modal') && app.includes('focus trap'), 'dialog focus trap');
 assert(app.includes('ariaObserver2102'), 'aria follows class');
 // Scale floor + scroll
-assert(app.includes('Math.max(raw, 0.8)'), 'fitStage floor 0.8 scrolls');
+assert(app.includes('const s = raw;') /* BUILD 2104: floor removed, fit always */, 'fitStage floor 0.8 scrolls');
 // Security
 assert(main.includes("parsedPath === '/api/locations/ping'"), 'mozilla dashboard allowlist');
 assert(main.includes('key class not allowed in bulk read'), 'vault bulk allowlist');

@@ -32,7 +32,7 @@ ok(main.includes('signInBounds2098') && main.includes('getDisplayMatching') &&
   'signin: 520x720 clamped to the display work area');
 
 /* Medium: scene scales to fit, no two-way scroll floor. */
-ok(app.includes('Math.max(raw, 0.8)'),
+ok(app.includes('const s = raw;') /* BUILD 2104: floor removed, fit always */,
   'fitStage: scale-to-fit, 0.75 floor gone');
 
 /* Medium: a11y covers rows/chips/Mozilla + async paints. */

@@ -137,7 +137,13 @@ function probeJobBackend() {
   try {
     const { spawn: _spawnProbe } = require('child_process');
     const proven = typeof jobBackend.probe === 'function'
-      ? jobBackend.probe(() => _spawnProbe(process.execPath, ['-e', 'setTimeout(()=>{},5000)'], { windowsHide: true, stdio: 'ignore' }))
+      ? jobBackend.probe(() => _spawnProbe(process.execPath, ['-e', 'setTimeout(()=>{},5000)'],
+          /* BUILD 2104 (owner crash verdict): packaged process.execPath
+           * is Ember itself — without ELECTRON_RUN_AS_NODE the probe
+           * sleeper was a second full Ember instance recursively
+           * probing, fighting over lock/log/ACL. Run it as Node. */
+          { windowsHide: true, stdio: 'ignore',
+            env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }))
       : jobBackend.available;
     hostLog.log('ember-host: kill-on-host-death backend: ' + jobBackend.name + ' (' + jobBackend.detail + ')' +
       (proven ? '' : ' — NOT PROVEN on this host; engines will refuse to start if assignment fails (fail-closed, B-L5)'));
@@ -2726,6 +2732,9 @@ function createWindow() {
     // renderer draws the titlebar; window control goes through the
     // /api/window/* HTTP routes (host/http-api.js).
     frame: false,
+    /* BUILD 2104 (owner framing verdict): no DWM thick border
+     * around the frameless Poster window, no classic menu bar. */
+    thickFrame: false,
     backgroundColor: '#050607', title: 'Ralysnd Ember', autoHideMenuBar: true,
     /* BUILD 2059 Phase 5 (icon): the mobile shield mark — the
      * same .ico the installer and the tray use. */
@@ -2735,6 +2744,22 @@ function createWindow() {
       devTools: !app.isPackaged },
   });
   guardPackagedDevTools(win);
+  try { Menu.setApplicationMenu(null); } catch {}
+  /* BUILD 2104: renderer/GPU crash recovery — log + bounded
+   * reload instead of a frozen frameless window. */
+  let rendererReloads2104 = 0;
+  win.webContents.on('render-process-gone', (_e, details) => {
+    hostLog.log('ember-host: renderer process gone (' +
+      (details && details.reason) + ', exit ' + (details && details.exitCode) + ')');
+    if (rendererReloads2104 < 3 && win && !win.isDestroyed()) {
+      rendererReloads2104++;
+      setTimeout(() => { try { win.loadURL(apiUrl()).catch(() => {}); } catch {} }, 800 * rendererReloads2104);
+    }
+  });
+  win.on('unresponsive', () => {
+    hostLog.log('ember-host: window unresponsive — reloading renderer');
+    try { win.webContents.reload(); } catch {}
+  });
   win.center();
   /* Maximized-state changes for the renderer's maximize/restore
    * glyph swap: 'win:maximized' carries the new boolean state. */
@@ -5381,6 +5406,11 @@ else {
     try { flushSaveStateSync2084(); } catch {} // BUILD 2084
     try { hostLog.flush(); } catch {} // REPAIR 2092: batched log writes
   });
+  app.on('child-process-gone', (_e, details) => {
+    try { hostLog.log('ember-host: child process gone (' +
+      (details && details.type) + ' ' + (details && details.reason) +
+      ', exit ' + (details && details.exitCode) + ')'); } catch {}
+  });
   app.whenReady().then(async () => {
     installPermissionGuards2095(session.defaultSession, 'default'); // BUILD 2095 M-2
     loadState(); migratePcFix2059Settings(); applySettingsSideEffects();
@@ -5438,7 +5468,7 @@ else {
         strandedRelease2098,
         new Promise((r) => setTimeout(r, 800)),
       ]);
-      convergePromise2095 = converge2095.runConverge();
+      convergePromise2095 = converge2095.runConverge().catch((e) => { try { hostLog.log('ember-host: converge failed: ' + String((e && e.message) || e)); } catch {} });
     } else {
       logNoSystem('converge-on-start');
     }
@@ -5464,6 +5494,13 @@ else {
       tray = new Tray(trayIcon());
       refreshTray();
     } catch { tray = null; /* headless (xvfb CI) — tray is optional */ }
+  }).catch((e) => {
+    /* BUILD 2104: a boot throw must be logged + shown, not a
+     * silent fatal rejection (owner crash verdict). */
+    try { hostLog.log('ember-host: FATAL boot failure: ' + String((e && e.stack) || e)); } catch {}
+    try { dialog.showErrorBox('Ralysnd Ember could not start',
+      String((e && e.message) || e) + '\n\nDetails are in the service log.'); } catch {}
+    app.quit();
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 }

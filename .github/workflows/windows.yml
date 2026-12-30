@@ -175,6 +175,20 @@ jobs:
         timeout-minutes: 20
         run: ./scripts/build-windows.ps1 -Stage Package -BuildNumber 2104
 
+      # BUILD 2104 pre-delivery gate (owner order 2026-12-30):
+      # launch the PACKAGED exe, capture errors, screenshot every
+      # screen, inventory controls, smoke engine cores. Failure
+      # blocks Smoke/upload/publish — the owner must not be the
+      # crash tester for every download.
+      - name: Preflight (packaged launch gate)
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $exe = Get-ChildItem dist -Recurse -Filter 'Ralysnd Ember.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'preflight: packaged exe not found under dist' }
+          node electron/tools/preflight2104.cjs $exe.FullName "$env:RUNNER_TEMP\ember-preflight"
+          if ($LASTEXITCODE -ne 0) { throw 'preflight gate FAILED — publish blocked, see screenshots/report artifact' }
+
       - name: Smoke
         shell: pwsh
         timeout-minutes: 15
@@ -251,6 +265,12 @@ jobs:
             dist/*Setup*.exe
             !dist/*-inner.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ember-windows-preflight
+          path: ${{ runner.temp }}\ember-preflight\*
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v7
         if: always()
         with:

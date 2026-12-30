@@ -326,6 +326,30 @@ async function m5() {
   } finally { fs.rmSync(vaultTmp, { recursive: true, force: true }); }
 }
 
+/* ---------- Owner 2103 verdict locks (crash/frame/toolbar/
+ * errors/connect) + pre-delivery gate ---------- */
+assert(main.includes("ELECTRON_RUN_AS_NODE: '1'"),
+  'probe sleeper runs as Node, never a second Ember instance');
+assert(main.includes('thickFrame: false'), 'no DWM thick frame');
+assert(main.includes('Menu.setApplicationMenu(null)'), 'no classic menu bar');
+assert(main.includes('render-process-gone'), 'renderer crash recovery wired');
+assert(main.includes('child-process-gone'), 'child crash logging wired');
+assert(!app.includes('Math.max(raw, 0.8)'), 'no scale floor clipping toolbar');
+assert(app.includes("querySelectorAll('[data-ring],[data-ringword]')"),
+  'poster ring is a connect control');
+assert(app.includes('showSvcError._t2104'), 'errors expire, never sticky forever');
+assert(JSON.stringify(pkg.build.asarUnpack || []).includes('koffi'),
+  'koffi native unpacked for packaged job assignment');
+const wf = fs.readFileSync(path.join(__dirname, '..', '..', '.github/workflows/windows.yml'), 'utf8');
+assert(wf.includes('preflight2104.cjs'), 'CI preflight gate wired');
+assert(wf.indexOf('Preflight') < wf.indexOf('name: Smoke'),
+  'preflight runs before Smoke/upload');
+const pre = R('tools/preflight2104.cjs');
+for (const leg of ['captureScreenshot', 'control-inventory', 'xrayTrafficLeg',
+  'console/page error', 'koffi']) {
+  assert(pre.includes(leg), 'preflight leg present: ' + leg);
+}
+
 (async () => {
   await m2();
   await m5();

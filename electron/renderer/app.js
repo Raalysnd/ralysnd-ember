@@ -2549,10 +2549,11 @@ function fitStage() {
    * controls off-screen both axes. The whole composition is
    * now always visible; text is smaller there, never clipped
    * or scrolled away. */
-  /* BUILD 2102: readability floor 0.8 — below it text fell under
-   * ~10px and targets under 24px at 150% Windows scaling. The
-   * stage scrolls instead of shrinking or clipping. */
-  const s = Math.max(raw, 0.8);
+  /* BUILD 2104 (owner framing verdict): the 2102 0.8 floor
+   * forced the stage larger than the window at 150% scaling —
+   * scrollbars and a clipped toolbar read as added framing.
+   * Fit always; whole composition visible, never clipped. */
+  const s = raw;
   const appEl = typeof document.getElementById === 'function' ? document.getElementById('app') : null;
   const scaledW = 1440 * s, scaledH = 900 * s;
   const scrolls = scaledW > window.innerWidth + 1 || scaledH > window.innerHeight + 1;
@@ -12084,7 +12085,17 @@ function wireControls() {
      * PAINTS — Home/tab chrome paint the live/in-flight
      * engine (Disconnect/cancel), engine pages their own,
      * pre-connect the selected engine. */
-    routeBtn.onclick = () => toggleConnect(engineOf(currentScreen) || homeWordEngine());
+    routeBtn.onclick = () => { Promise.resolve()
+      .then(() => toggleConnect(engineOf(currentScreen) || homeWordEngine()))
+      .catch(e => showSvcError(e)); };
+    /* BUILD 2104: the Poster ring is a connect control too
+     * (mobile tap-the-shield habit) — same funnel, never dead. */
+    document.querySelectorAll('[data-ring],[data-ringword]').forEach(el => {
+      el.style.cursor = 'pointer';
+      el.onclick = () => { Promise.resolve()
+        .then(() => toggleConnect(engineOf(currentScreen) || homeWordEngine()))
+        .catch(e => showSvcError(e)); };
+    });
   }
   /* BUILD 2089: the V2Ray chip binds by ID, not by label —
    * its label is state-driven (Connect / Cancel connect /
@@ -13909,6 +13920,12 @@ function showSvcError(e) {
   // normally.
   if (svcStickyError === text) return;
   svcStickyError = text;
+  /* BUILD 2104 (owner constant-errors verdict): errors expire
+   * instead of sticking forever; the log keeps the record. */
+  clearTimeout(showSvcError._t2104);
+  showSvcError._t2104 = setTimeout(() => {
+    if (svcStickyError === text) { svcStickyError = null; refreshServiceBar(); }
+  }, 12000);
   const bar = document.getElementById('svcbar');
   const word = document.getElementById('svcword');
   if (word) word.textContent = svcStickyError;
@@ -13916,6 +13933,11 @@ function showSvcError(e) {
 }
 function showSvcNote(text) {
   svcStickyNote = String(text);
+  clearTimeout(showSvcNote._t2104);
+  const note2104 = svcStickyNote;
+  showSvcNote._t2104 = setTimeout(() => {
+    if (svcStickyNote === note2104) { svcStickyNote = null; refreshServiceBar(); }
+  }, 8000);
   const bar = document.getElementById('svcbar');
   const word = document.getElementById('svcword');
   if (word && !svcStickyError) word.textContent = svcStickyNote;

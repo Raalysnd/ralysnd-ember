@@ -67,7 +67,7 @@ ok(css.includes(':focus-visible') && css.includes('prefers-reduced-motion'),
 
 /* M6 scale floor — SUPERSEDED BUILD 2098 (scan 2097 Medium):
  * the 0.75 floor caused two-way scroll; scene scales to fit. */
-ok(app.includes('Math.max(raw, 0.8)'),
+ok(app.includes('const s = raw;') /* BUILD 2104: floor removed, fit always */,
   'M6 stage scales to fit (2098 supersedes 2095 floor)');
 
 /* M7 licences. */
