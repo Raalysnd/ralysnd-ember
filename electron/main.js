@@ -27,6 +27,13 @@ if (process.env.EMBER_NO_SANDBOX === '1' && !app.isPackaged) app.commandLine.app
 try { app.disableHardwareAcceleration(); } catch {}
 try { app.commandLine.appendSwitch('disable-gpu'); } catch {}
 try { app.commandLine.appendSwitch('disable-gpu-compositing'); } catch {}
+/* BUILD 2104 root cause (Electron #49167, preflight-proven):
+ * elevated (requireAdministrator) + sandboxed renderer/GPU =
+ * launch-failed exit 18, FATAL GPU goodbye, 0x80000003 — the
+ * owner crash. Chromium sandbox cannot start under an admin
+ * token on current Electron. Renderer stays contextIsolated,
+ * nodeIntegration off, CSP-locked, local content only. */
+try { app.commandLine.appendSwitch('disable-gpu-sandbox'); } catch {}
 /* BUILD 2095 (scan M-3): the ProgramData fixture flag is a
  * test-only seam — a packaged build strips it BEFORE any host
  * module loads, so inherited env can never redirect elevated
@@ -2748,7 +2755,7 @@ function createWindow() {
      * same .ico the installer and the tray use. */
     icon: path.join(__dirname, 'assets', 'ember-icon-shield.ico'),
     /* REPAIR 2092 (A-M2): no DevTools in packaged builds. */
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false /* 2104: admin-token sandbox launch-failed #49167 */,
       devTools: !app.isPackaged },
   });
   guardPackagedDevTools(win);
@@ -5093,7 +5100,7 @@ function startMozillaSignInView(url) {
      * nothing injected. */
     /* REPAIR 2092 (A-M2): no DevTools in packaged builds —
      * this is a credential window. */
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false /* 2104: admin-token sandbox launch-failed #49167 */,
       partition: 'ember-mozilla-signin', devTools: !app.isPackaged },
   });
   guardPackagedDevTools(w);
