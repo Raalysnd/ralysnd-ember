@@ -15938,4 +15938,118 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get ember2247GomaxprocsSub =>
       'For A/B against the default; applies on next connect, no saving is promised';
+
+  @override
+  String get ember2260PanelTitle => 'Smart features (2260)';
+
+  @override
+  String get ember2260Open => 'Open smart features';
+
+  @override
+  String get ember2260OpenSub =>
+      'Recorded data, prepared fallback, graveyard, passport, vault';
+
+  @override
+  String get ember2260TimeMachine => 'Exit time machine';
+
+  @override
+  String get ember2260TimeMachineSub =>
+      'Records exit ping/success by hour per country; shows the best hour from real data';
+
+  @override
+  String get ember2260Dna => 'Config DNA';
+
+  @override
+  String get ember2260DnaSub =>
+      'Survival score per config from real test/connect history';
+
+  @override
+  String get ember2260Guardian => 'Silent guardian';
+
+  @override
+  String get ember2260GuardianSub =>
+      'On proof failure, prepares the best fallback for a one-tap switch (never silent)';
+
+  @override
+  String get ember2260BatteryGb => 'Battery per GB';
+
+  @override
+  String get ember2260BatteryGbSub =>
+      'Local estimate of battery % per GB per engine; needs real sessions first';
+
+  @override
+  String get ember2260RouteMap => 'Route map';
+
+  @override
+  String get ember2260RouteMapSub =>
+      'Current exit country/IP and chain path from the live session';
+
+  @override
+  String get ember2260RescueQr => 'Rescue QR';
+
+  @override
+  String get ember2260RescueQrSub =>
+      'QR of the selected config for another phone (contains credentials)';
+
+  @override
+  String get ember2260Isp => 'ISP mode';
+
+  @override
+  String get ember2260IspSub =>
+      'Remembers the config proven on each network and re-selects it on return';
+
+  @override
+  String get ember2260Graveyard => 'Dead-server graveyard';
+
+  @override
+  String get ember2260GraveyardSub =>
+      'Configs failing repeatedly are quarantined, rechecked periodically, revived on success';
+
+  @override
+  String get ember2260CallSafe => 'Call-safe mode';
+
+  @override
+  String get ember2260CallSafeSub =>
+      'Selects the lowest-jitter measured config while idle';
+
+  @override
+  String get ember2260GameLock => 'Game ping lock';
+
+  @override
+  String get ember2260GameLockSub =>
+      'Locks to the proven config; re-evaluates only when ping degrades';
+
+  @override
+  String get ember2260Weather => 'Config weather';
+
+  @override
+  String get ember2260WeatherSub => 'Risk label per config from its DNA trend';
+
+  @override
+  String get ember2260Stealth => 'Stealth schedule';
+
+  @override
+  String get ember2260StealthSub =>
+      'At your chosen hours, protocol preference rotates among your configs';
+
+  @override
+  String get ember2260Passport => 'Exit passport';
+
+  @override
+  String get ember2260PassportSub =>
+      'Local log of exit country changes; alert on sudden change; clearable';
+
+  @override
+  String get ember2260Vault => 'Offline vault';
+
+  @override
+  String get ember2260VaultSub =>
+      'Encrypted backup file of configs + settings, password-based, works offline';
+
+  @override
+  String get ember2260SubHeal => 'Self-healing subscription';
+
+  @override
+  String get ember2260SubHealSub =>
+      'Refresh retries via mirror address, then the running tunnel; reports which path served';
 }

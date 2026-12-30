@@ -56,9 +56,9 @@ List<String> _tags(String config) =>
         .toList();
 
 void main() {
-  test('pubspec is 2.2.0+2259', () {
-    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2259'));
-    expect(_src('lib/app_info.dart'), contains("defaultValue: '2259'"));
+  test('pubspec is 2.2.0+2260', () {
+    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2260'));
+    expect(_src('lib/app_info.dart'), contains("defaultValue: '2260'"));
   });
 
   group('H1 SS never rides a chain entry', () {

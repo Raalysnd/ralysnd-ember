@@ -469,6 +469,66 @@ SubFetchTransport viaTunnelSubTransport({
   );
 }
 
+/// Build 2260 (feature 15, self-healing subscription):
+/// the mirror leg — the subscription's fallback address
+/// tried as its OWN named transport, so the report can
+/// say "the mirror served it" instead of the fallback
+/// hiding inside the direct leg. Fails fast with a named
+/// precondition when no mirror address is set.
+const noMirrorPreconditionMessage =
+    'No mirror (fallback) address is set for this subscription.';
+
+SubFetchTransport mirrorSubTransport({
+  SubscriptionFetcher fetcher = fetchSubscription,
+}) => SubFetchTransport(
+  name: 'mirror',
+  fetcher:
+      (
+        String url, {
+        bool allowCleartext = false,
+        bool allowCleartextFallback = false,
+        String certPin = '',
+        String hwid = '',
+        Map<String, String> headers = const {},
+        String fallbackUrl = '',
+        Map<String, String> hosts = const {},
+      }) async {
+        if (fallbackUrl.isEmpty) {
+          throw const SubFetchException(
+            kind: SubFetchErrorKind.network,
+            message: noMirrorPreconditionMessage,
+          );
+        }
+        // The mirror leg is a direct fetch of the fallback
+        // address: clear the tunnel directive for this leg
+        // (the direct leg's discipline), restore after.
+        final previous = subFetchProxyDirective;
+        final prevUser = subFetchProxyUser;
+        final prevPass = subFetchProxyPass;
+        subFetchProxyDirective = '';
+        subFetchProxyUser = '';
+        subFetchProxyPass = '';
+        try {
+          return await fetcher(
+            fallbackUrl,
+            allowCleartext: allowCleartextFallback,
+            allowCleartextFallback: false,
+            certPin: certPin,
+            hwid: hwid,
+            headers: headers,
+            fallbackUrl: '',
+            hosts: hosts,
+          );
+        } finally {
+          if (subFetchProxyDirective.isEmpty) {
+            subFetchProxyDirective = previous;
+            subFetchProxyUser = prevUser;
+            subFetchProxyPass = prevPass;
+          }
+        }
+      },
+);
+
 /// Build 2159 (B3): one transport attempt's outcome, for
 /// the diagnostics journal.
 class SubFetchAttempt {
@@ -576,7 +636,11 @@ Future<ResilientSubResult> fetchSubscriptionResilient(
 bool _isNoTunnelPrecondition(Object e) =>
     e is SubFetchException &&
     (e.message == noTunnelPreconditionMessage ||
-        e.message == localProxyUnreachableMessage);
+        e.message == localProxyUnreachableMessage ||
+        // Build 2260: the mirror leg's no-mirror
+        // precondition is the same shape — never masks a
+        // real fetch failure.
+        e.message == noMirrorPreconditionMessage);
 
 /// Build 2159 (B3): the default transport order for the
 /// resilient download — direct first (transport A, the

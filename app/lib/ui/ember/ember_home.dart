@@ -1223,6 +1223,9 @@ class _V2rayHome extends StatelessWidget {
             Features2246Panel(xray: xray),
             const SizedBox(height: 14),
             Features2247Panel(xray: xray),
+            const SizedBox(height: 14),
+            // Build 2260: the 15 smart features panel.
+            SmartFeatures2260Panel(xray: xray),
             const SizedBox(height: 12),
             _WarpCard(xray: xray, cfwarp: cfwarp, masque: masque),
             const SizedBox(height: 12),

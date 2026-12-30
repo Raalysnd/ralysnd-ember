@@ -25,10 +25,12 @@ dns:
 proxies:
   - name: "ember"
     type: "vless"
-    server: "10.0.0.1"
+    server: "example.com"
     port: 443
     udp: true
-    uuid: "00000000-0000-4000-8000-000000000000"
+    uuid: "b831381d-6324-4d53-ad4f-8cda48b30811"
     tls: true
+    servername: "example.com"
+    client-fingerprint: "chrome"
 rules:
   - "MATCH,ember"

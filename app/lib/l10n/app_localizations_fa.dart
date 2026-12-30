@@ -15897,4 +15897,118 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get ember2247GomaxprocsSub =>
       'برای مقایسه با پیش‌فرض؛ از اتصال بعدی اعمال می‌شود، صرفه‌جویی وعده داده نمی‌شود';
+
+  @override
+  String get ember2260PanelTitle => 'قابلیت‌های هوشمند (2260)';
+
+  @override
+  String get ember2260Open => 'باز کردن قابلیت‌های هوشمند';
+
+  @override
+  String get ember2260OpenSub =>
+      'داده‌های ثبت‌شده، جایگزین آماده، گورستان، پاسپورت، گاوصندوق';
+
+  @override
+  String get ember2260TimeMachine => 'ماشین زمان خروج';
+
+  @override
+  String get ember2260TimeMachineSub =>
+      'پینگ/موفقیت خروج را ساعتی برای هر کشور ثبت می‌کند؛ بهترین ساعت را از دادهٔ واقعی نشان می‌دهد';
+
+  @override
+  String get ember2260Dna => 'DNA کانفیگ';
+
+  @override
+  String get ember2260DnaSub =>
+      'امتیاز بقای هر کانفیگ از تاریخچهٔ واقعی تست/اتصال';
+
+  @override
+  String get ember2260Guardian => 'نگهبان خاموش';
+
+  @override
+  String get ember2260GuardianSub =>
+      'هنگام افت اثبات، بهترین جایگزین را برای سوییچ یک‌لمسی آماده می‌کند (هرگز بی‌صدا سوییچ نمی‌کند)';
+
+  @override
+  String get ember2260BatteryGb => 'باتری به ازای هر گیگ';
+
+  @override
+  String get ember2260BatteryGbSub =>
+      'برآورد محلی درصد باتری به ازای هر گیگ برای هر موتور؛ اول به سشن واقعی نیاز دارد';
+
+  @override
+  String get ember2260RouteMap => 'نقشهٔ مسیر';
+
+  @override
+  String get ember2260RouteMapSub =>
+      'کشور/IP خروج فعلی و مسیر زنجیره از سشن زنده';
+
+  @override
+  String get ember2260RescueQr => 'QR نجات';
+
+  @override
+  String get ember2260RescueQrSub =>
+      'QR کانفیگ انتخاب‌شده برای گوشی دیگر (حاوی اطلاعات ورود است)';
+
+  @override
+  String get ember2260Isp => 'حالت ISP';
+
+  @override
+  String get ember2260IspSub =>
+      'کانفیگ اثبات‌شده روی هر شبکه را یاد می‌گیرد و با برگشت به آن شبکه انتخابش می‌کند';
+
+  @override
+  String get ember2260Graveyard => 'گورستان سرور مرده';
+
+  @override
+  String get ember2260GraveyardSub =>
+      'کانفیگ‌های پی‌درپی ناموفق قرنطینه، دوره‌ای بازبینی و با موفقیت زنده می‌شوند';
+
+  @override
+  String get ember2260CallSafe => 'حالت امن تماس';
+
+  @override
+  String get ember2260CallSafeSub =>
+      'هنگام بیکاری، کم‌جیترترین کانفیگ اندازه‌گیری‌شده را انتخاب می‌کند';
+
+  @override
+  String get ember2260GameLock => 'قفل پینگ بازی';
+
+  @override
+  String get ember2260GameLockSub =>
+      'روی کانفیگ اثبات‌شده قفل می‌شود؛ فقط وقتی پینگ خراب شود بازبینی می‌کند';
+
+  @override
+  String get ember2260Weather => 'آب‌وهوای کانفیگ';
+
+  @override
+  String get ember2260WeatherSub => 'برچسب ریسک هر کانفیگ از روند DNA آن';
+
+  @override
+  String get ember2260Stealth => 'زمان‌بندی مخفی';
+
+  @override
+  String get ember2260StealthSub =>
+      'در ساعت‌های انتخابی تو، ترجیح پروتکل بین کانفیگ‌ها می‌چرخد';
+
+  @override
+  String get ember2260Passport => 'پاسپورت خروج';
+
+  @override
+  String get ember2260PassportSub =>
+      'لاگ محلی تغییر کشور خروج؛ هشدار تغییر ناگهانی؛ قابل پاک‌کردن';
+
+  @override
+  String get ember2260Vault => 'گاوصندوق آفلاین';
+
+  @override
+  String get ember2260VaultSub =>
+      'فایل بکاپ رمزدار کانفیگ‌ها + تنظیمات، با رمز عبور، آفلاین کار می‌کند';
+
+  @override
+  String get ember2260SubHeal => 'اشتراک خودترمیم';
+
+  @override
+  String get ember2260SubHealSub =>
+      'رفرش با آدرس آینه و بعد تونل در حال اجرا دوباره تلاش می‌کند؛ گزارش می‌دهد کدام مسیر جواب داد';
 }

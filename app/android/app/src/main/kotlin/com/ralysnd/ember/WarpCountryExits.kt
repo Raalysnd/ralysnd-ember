@@ -110,9 +110,14 @@ object WarpCountryExits {
     /** The shipped catalogue (19 gateways / 9 countries — spec §0.1). */
     val builtInGateways: List<Gateway> get() = BUILT_IN
 
-    /** Lists re-read in the background, so a gateway a source adds reaches the app without a release. */
+    /**
+     * Lists re-read in the background, so a gateway a source adds reaches the app without a release.
+     * Build 2260: nat64.xyz moved its table out of `content/_index.md` (now prose only — the old
+     * URL parses to zero rows) into `data/providers.yaml`; the source follows it, with
+     * [parseProvidersYaml] reading the new shape. The BPB markdown table stays.
+     */
     private val SOURCES = listOf(
-        "https://raw.githubusercontent.com/level66network/nat64.xyz/main/content/_index.md",
+        "https://raw.githubusercontent.com/level66network/nat64.xyz/main/data/providers.yaml",
         "https://raw.githubusercontent.com/bia-pain-bache/BPB-Worker-Panel/main/docs/NAT64Prefixes.md",
     )
 
@@ -149,15 +154,74 @@ object WarpCountryExits {
 
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Built-in first, then what the sources added, then the user's own; one entry per gateway. */
+    /**
+     * Built-in first, then what the sources added, then the user's own; one entry per gateway.
+     * Build 2260 (dead removal): a built-in/fetched gateway whose probe failed
+     * [DEAD_STREAK] times in a row leaves the selectable catalogue (countries, pick,
+     * page) until a periodic recheck revives it — see [probeTargets]. The user's own
+     * custom gateways are never removed by health state.
+     */
     fun gateways(ctx: Context): List<Gateway> {
         val out = LinkedHashMap<String, Gateway>()
+        val now = System.currentTimeMillis()
         for (g in BUILT_IN + fetched(ctx) + custom(ctx)) {
             val k = keyOf(g.prefix) ?: continue
-            if (k !in out) out[k] = g
+            if (k in out) continue
+            if (g.source != Source.CUSTOM && isDead(deadStreak(ctx, k), deadAt(ctx, k), now)) continue
+            out[k] = g
         }
         return out.values.toList()
     }
+
+    /**
+     * Build 2260: what a ping run measures — the selectable catalogue plus a bounded
+     * slice of dead gateways due their periodic recheck (oldest first, at most
+     * [DEAD_RECHECK_PER_RUN]), so a gateway that comes back revives itself on the
+     * next ping instead of staying buried forever. [country] scopes both halves.
+     */
+    fun probeTargets(ctx: Context, country: String?): List<Gateway> {
+        val live = if (country.isNullOrBlank()) gateways(ctx) else gatewaysOf(ctx, country)
+        val now = System.currentTimeMillis()
+        val liveKeys = live.map { it.key }.toSet()
+        val dead = (BUILT_IN + fetched(ctx))
+            .filter { g ->
+                val k = keyOf(g.prefix) ?: return@filter false
+                k !in liveKeys &&
+                    (country.isNullOrBlank() || g.country.equals(country, ignoreCase = true)) &&
+                    isDead(deadStreak(ctx, k), deadAt(ctx, k), now) &&
+                    deadRecheckDue(deadAt(ctx, k), now)
+            }
+            .distinctBy { it.key }
+            .sortedBy { deadAt(ctx, it.key) }
+            .take(DEAD_RECHECK_PER_RUN)
+        return live + dead
+    }
+
+    // ── dead-gateway health (build 2260) ────────────────────────────────────────────────────────
+
+    /** Consecutive failed probes before a gateway leaves the selectable catalogue. */
+    const val DEAD_STREAK = 3
+
+    /** A dead gateway is rechecked at most this often (and revives on success). */
+    const val DEAD_RECHECK_MS = 6 * 3600_000L
+
+    /** Dead state older than this ages out entirely — the gateway returns for a fresh judgement. */
+    const val DEAD_AGE_OUT_MS = 7 * 24 * 3600_000L
+
+    /** Bounded rechecks per ping run, so revival never turns a ping into a sweep. */
+    const val DEAD_RECHECK_PER_RUN = 4
+
+    /** Pure dead judgement (the JVM tests drive this seam; Dart mirrors it in warp_country.dart). */
+    fun isDead(streak: Int, deadAtMs: Long, nowMs: Long): Boolean =
+        streak >= DEAD_STREAK && deadAtMs > 0 && nowMs - deadAtMs < DEAD_AGE_OUT_MS
+
+    /** Pure recheck-due judgement: dead long enough that another probe is worth its lane. */
+    fun deadRecheckDue(deadAtMs: Long, nowMs: Long): Boolean =
+        deadAtMs > 0 && nowMs - deadAtMs >= DEAD_RECHECK_MS
+
+    private fun deadStreak(ctx: Context, key: String): Int = p(ctx).getInt("dead_$key", 0)
+
+    private fun deadAt(ctx: Context, key: String): Long = p(ctx).getLong("dead_at_$key", 0L)
 
     /**
      * One gateway for each country, the first that [gateways] lists for it: what the ping
@@ -238,9 +302,19 @@ object WarpCountryExits {
                 }.also { conn.disconnect() }
             }.getOrNull() ?: continue
             any = true
-            rows += parseTable(text)
+            // Build 2260: each source in its own shape — the
+            // providers.yaml list and the markdown tables.
+            rows += if (url.endsWith(".yaml")) parseProvidersYaml(text) else parseTable(text)
         }
         if (!any) return
+        // Build 2260: a source that answered with a shape we no longer
+        // parse (the nat64.xyz _index.md move) must not wipe the fetched
+        // catalogue to empty — keep the previous list, stamp the check.
+        if (rows.isEmpty()) {
+            prefs.edit().putLong("fetched_at", System.currentTimeMillis()).apply()
+            Log.i(TAG, "sources: no rows parsed, keeping previous fetched list")
+            return
+        }
         // A prefix a source files under two different countries is the source's own copy-paste
         // (nat64.xyz lists all four of one provider's prefixes under each of its cities): its
         // country is unknown, so it is left out rather than guessed.
@@ -272,6 +346,49 @@ object WarpCountryExits {
                     val raw = m.value.trim('[', ']')
                     if (!(raw.endsWith("/96") || m.groupValues[1].endsWith("::"))) continue
                     out += m.groupValues[1] to country
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Build 2260: nat64.xyz's `data/providers.yaml` — entries with `location: Country / City`
+     * and `prefixes: ["a::/96", ...]`, YAML anchors (`&name [...]` / `*name`) resolved.
+     * Returns prefix -> country rows like [parseTable]; the multi-country-prefix drop in
+     * [refreshIfStale] still applies (one provider lists the same prefixes under each of
+     * its cities, so those prefixes' country is not guessed — the built-ins cover them).
+     * Only the `prefixes:` line is read: `dns64:` resolver addresses are not prefixes.
+     */
+    fun parseProvidersYaml(text: String): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        val anchors = HashMap<String, List<String>>()
+        var country: String? = null
+        for (rawLine in text.lines()) {
+            val line = rawLine.trim()
+            when {
+                line.startsWith("- name:") -> country = null
+                line.startsWith("location:") -> {
+                    val loc = line.removePrefix("location:").trim().trim('"', '\'')
+                    country = countryCode(loc.substringBefore('/').trim())
+                }
+                line.startsWith("prefixes:") -> {
+                    val rest = line.removePrefix("prefixes:").trim()
+                    val prefixes: List<String> = when {
+                        rest.startsWith("*") -> anchors[rest.removePrefix("*").trim()].orEmpty()
+                        rest.contains('[') -> {
+                            val found = PREFIX_RE.findAll(rest)
+                                .map { it.groupValues[1] }
+                                .filter { it.endsWith("::") }
+                                .toList()
+                            val anchor = Regex("""&(\w+)""").find(rest)?.groupValues?.get(1)
+                            if (anchor != null) anchors[anchor] = found
+                            found
+                        }
+                        else -> emptyList()
+                    }
+                    val cc = country ?: continue
+                    for (prefix in prefixes) out += prefix to cc
                 }
             }
         }
@@ -385,6 +502,19 @@ object WarpCountryExits {
     }
 
     fun recordProbe(ctx: Context, gw: Gateway, probe: Probe) {
+        // Build 2260 (dead removal): the consecutive-failure streak behind
+        // [gateways]' filter. A success clears it (revival); a failure
+        // extends it and stamps when. Custom gateways are tracked too
+        // (harmless — the filter never removes them).
+        val prefs = p(ctx)
+        if (probe.ok) {
+            prefs.edit().remove("dead_${gw.key}").remove("dead_at_${gw.key}").apply()
+        } else {
+            prefs.edit()
+                .putInt("dead_${gw.key}", prefs.getInt("dead_${gw.key}", 0) + 1)
+                .putLong("dead_at_${gw.key}", System.currentTimeMillis())
+                .apply()
+        }
         _probes.value = _probes.value + (gw.key to probe)
         val o = JSONObject()
         for ((k, v) in _probes.value) {

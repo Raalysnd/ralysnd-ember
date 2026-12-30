@@ -25914,6 +25914,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'For A/B against the default; applies on next connect, no saving is promised'**
   String get ember2247GomaxprocsSub;
+
+  /// No description provided for @ember2260PanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart features (2260)'**
+  String get ember2260PanelTitle;
+
+  /// No description provided for @ember2260Open.
+  ///
+  /// In en, this message translates to:
+  /// **'Open smart features'**
+  String get ember2260Open;
+
+  /// No description provided for @ember2260OpenSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded data, prepared fallback, graveyard, passport, vault'**
+  String get ember2260OpenSub;
+
+  /// No description provided for @ember2260TimeMachine.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit time machine'**
+  String get ember2260TimeMachine;
+
+  /// No description provided for @ember2260TimeMachineSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Records exit ping/success by hour per country; shows the best hour from real data'**
+  String get ember2260TimeMachineSub;
+
+  /// No description provided for @ember2260Dna.
+  ///
+  /// In en, this message translates to:
+  /// **'Config DNA'**
+  String get ember2260Dna;
+
+  /// No description provided for @ember2260DnaSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Survival score per config from real test/connect history'**
+  String get ember2260DnaSub;
+
+  /// No description provided for @ember2260Guardian.
+  ///
+  /// In en, this message translates to:
+  /// **'Silent guardian'**
+  String get ember2260Guardian;
+
+  /// No description provided for @ember2260GuardianSub.
+  ///
+  /// In en, this message translates to:
+  /// **'On proof failure, prepares the best fallback for a one-tap switch (never silent)'**
+  String get ember2260GuardianSub;
+
+  /// No description provided for @ember2260BatteryGb.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery per GB'**
+  String get ember2260BatteryGb;
+
+  /// No description provided for @ember2260BatteryGbSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Local estimate of battery % per GB per engine; needs real sessions first'**
+  String get ember2260BatteryGbSub;
+
+  /// No description provided for @ember2260RouteMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Route map'**
+  String get ember2260RouteMap;
+
+  /// No description provided for @ember2260RouteMapSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Current exit country/IP and chain path from the live session'**
+  String get ember2260RouteMapSub;
+
+  /// No description provided for @ember2260RescueQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescue QR'**
+  String get ember2260RescueQr;
+
+  /// No description provided for @ember2260RescueQrSub.
+  ///
+  /// In en, this message translates to:
+  /// **'QR of the selected config for another phone (contains credentials)'**
+  String get ember2260RescueQrSub;
+
+  /// No description provided for @ember2260Isp.
+  ///
+  /// In en, this message translates to:
+  /// **'ISP mode'**
+  String get ember2260Isp;
+
+  /// No description provided for @ember2260IspSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Remembers the config proven on each network and re-selects it on return'**
+  String get ember2260IspSub;
+
+  /// No description provided for @ember2260Graveyard.
+  ///
+  /// In en, this message translates to:
+  /// **'Dead-server graveyard'**
+  String get ember2260Graveyard;
+
+  /// No description provided for @ember2260GraveyardSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Configs failing repeatedly are quarantined, rechecked periodically, revived on success'**
+  String get ember2260GraveyardSub;
+
+  /// No description provided for @ember2260CallSafe.
+  ///
+  /// In en, this message translates to:
+  /// **'Call-safe mode'**
+  String get ember2260CallSafe;
+
+  /// No description provided for @ember2260CallSafeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Selects the lowest-jitter measured config while idle'**
+  String get ember2260CallSafeSub;
+
+  /// No description provided for @ember2260GameLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Game ping lock'**
+  String get ember2260GameLock;
+
+  /// No description provided for @ember2260GameLockSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Locks to the proven config; re-evaluates only when ping degrades'**
+  String get ember2260GameLockSub;
+
+  /// No description provided for @ember2260Weather.
+  ///
+  /// In en, this message translates to:
+  /// **'Config weather'**
+  String get ember2260Weather;
+
+  /// No description provided for @ember2260WeatherSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Risk label per config from its DNA trend'**
+  String get ember2260WeatherSub;
+
+  /// No description provided for @ember2260Stealth.
+  ///
+  /// In en, this message translates to:
+  /// **'Stealth schedule'**
+  String get ember2260Stealth;
+
+  /// No description provided for @ember2260StealthSub.
+  ///
+  /// In en, this message translates to:
+  /// **'At your chosen hours, protocol preference rotates among your configs'**
+  String get ember2260StealthSub;
+
+  /// No description provided for @ember2260Passport.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit passport'**
+  String get ember2260Passport;
+
+  /// No description provided for @ember2260PassportSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Local log of exit country changes; alert on sudden change; clearable'**
+  String get ember2260PassportSub;
+
+  /// No description provided for @ember2260Vault.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline vault'**
+  String get ember2260Vault;
+
+  /// No description provided for @ember2260VaultSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup file of configs + settings, password-based, works offline'**
+  String get ember2260VaultSub;
+
+  /// No description provided for @ember2260SubHeal.
+  ///
+  /// In en, this message translates to:
+  /// **'Self-healing subscription'**
+  String get ember2260SubHeal;
+
+  /// No description provided for @ember2260SubHealSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh retries via mirror address, then the running tunnel; reports which path served'**
+  String get ember2260SubHealSub;
 }
 
 class _AppLocalizationsDelegate

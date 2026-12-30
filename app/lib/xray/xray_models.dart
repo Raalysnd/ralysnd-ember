@@ -4199,6 +4199,83 @@ class XraySettings {
   /// OFF for the owner's A/B; no percentage is claimed.
   bool gomaxprocsCap = false;
 
+  /// Build 2260 — owner-picked ALL 15 smart features, every
+  /// gate DEFAULT OFF (smart_features_2260.dart). Off, the
+  /// controller's three read-only hooks return at the gate
+  /// check and the smart store file is never even read.
+  /// 1: exit time machine (best recorded hour per country).
+  bool smartExitTimeMachine = false;
+
+  /// 2: config DNA survival score per profile.
+  bool smartConfigDna = false;
+
+  /// 3: silent guardian (prepare best fallback on proof
+  /// failure/degradation; one-tap switch, never silent).
+  bool smartSilentGuardian = false;
+
+  /// 4: battery-per-GB per engine (local estimate).
+  bool smartBatteryPerGb = false;
+
+  /// 5: route map (real session path + exit).
+  bool smartRouteMap = false;
+
+  /// 6: rescue QR of the selected config (with warning).
+  bool smartRescueQr = false;
+
+  /// 7: ISP mode (remember best config per network).
+  bool smartIspMode = false;
+
+  /// 8: dead-server graveyard (quarantine + recheck).
+  bool smartGraveyard = false;
+
+  /// 8: consecutive failures before quarantine.
+  int smartGraveyardThreshold = 3;
+
+  /// 9: call-safe mode (lowest-jitter proven config).
+  bool smartCallSafe = false;
+
+  /// 10: game ping lock.
+  bool smartGamePingLock = false;
+
+  /// 11: config weather (DNA trend risk label).
+  bool smartConfigWeather = false;
+
+  /// 12: stealth schedule (protocol rotation hours).
+  bool smartStealthSchedule = false;
+
+  /// 12: hours (0-23) at which the protocol preference
+  /// rotates. Empty = never (the default).
+  List<int> smartStealthHours = [];
+
+  /// 13: exit passport (local country log, clearable).
+  bool smartExitPassport = false;
+
+  /// 14: offline vault (encrypted backup file).
+  bool smartOfflineVault = false;
+
+  /// 15: self-healing subscription (mirror + tunnel retry
+  /// with a plain-words report of which path served).
+  bool smartSelfHealingSub = false;
+
+  /// True when any 2260 smart gate is on — the single
+  /// zero-cost check the controller hooks make when off.
+  bool get anySmart2260 =>
+      smartExitTimeMachine ||
+      smartConfigDna ||
+      smartSilentGuardian ||
+      smartBatteryPerGb ||
+      smartRouteMap ||
+      smartRescueQr ||
+      smartIspMode ||
+      smartGraveyard ||
+      smartCallSafe ||
+      smartGamePingLock ||
+      smartConfigWeather ||
+      smartStealthSchedule ||
+      smartExitPassport ||
+      smartOfflineVault ||
+      smartSelfHealingSub;
+
   /// Feature #21b: set once the two built-in default
   /// subscriptions have been seeded (they stay removable
   /// like any other subscription afterwards).
@@ -4442,6 +4519,23 @@ class XraySettings {
     'byokModel': byokModel,
     'byokBaseUrl': byokBaseUrl,
     'gomaxprocsCap': gomaxprocsCap,
+    'smartExitTimeMachine': smartExitTimeMachine,
+    'smartConfigDna': smartConfigDna,
+    'smartSilentGuardian': smartSilentGuardian,
+    'smartBatteryPerGb': smartBatteryPerGb,
+    'smartRouteMap': smartRouteMap,
+    'smartRescueQr': smartRescueQr,
+    'smartIspMode': smartIspMode,
+    'smartGraveyard': smartGraveyard,
+    'smartGraveyardThreshold': smartGraveyardThreshold,
+    'smartCallSafe': smartCallSafe,
+    'smartGamePingLock': smartGamePingLock,
+    'smartConfigWeather': smartConfigWeather,
+    'smartStealthSchedule': smartStealthSchedule,
+    'smartStealthHours': smartStealthHours,
+    'smartExitPassport': smartExitPassport,
+    'smartOfflineVault': smartOfflineVault,
+    'smartSelfHealingSub': smartSelfHealingSub,
     'pingSweepFailStrikes': pingSweepFailStrikes,
     'defaultSubsSeeded2147': defaultSubsSeeded2147,
     'sweepMissByProfile': sweepMissByProfile,
@@ -5277,6 +5371,72 @@ class XraySettings {
     s.byokModel = _storedStr(j, 'byokModel', s.byokModel);
     s.byokBaseUrl = _storedStr(j, 'byokBaseUrl', s.byokBaseUrl);
     s.gomaxprocsCap = _storedBool(j, 'gomaxprocsCap', s.gomaxprocsCap);
+    // Build 2260: plain stored reads, every smart gate
+    // default OFF — a pre-2260 store carries none of these
+    // keys and keeps 2259 behaviour exactly.
+    s.smartExitTimeMachine = _storedBool(
+      j,
+      'smartExitTimeMachine',
+      s.smartExitTimeMachine,
+    );
+    s.smartConfigDna = _storedBool(j, 'smartConfigDna', s.smartConfigDna);
+    s.smartSilentGuardian = _storedBool(
+      j,
+      'smartSilentGuardian',
+      s.smartSilentGuardian,
+    );
+    s.smartBatteryPerGb = _storedBool(
+      j,
+      'smartBatteryPerGb',
+      s.smartBatteryPerGb,
+    );
+    s.smartRouteMap = _storedBool(j, 'smartRouteMap', s.smartRouteMap);
+    s.smartRescueQr = _storedBool(j, 'smartRescueQr', s.smartRescueQr);
+    s.smartIspMode = _storedBool(j, 'smartIspMode', s.smartIspMode);
+    s.smartGraveyard = _storedBool(j, 'smartGraveyard', s.smartGraveyard);
+    s.smartGraveyardThreshold = _storedInt(
+      j,
+      'smartGraveyardThreshold',
+      s.smartGraveyardThreshold,
+    ).clamp(1, 20);
+    s.smartCallSafe = _storedBool(j, 'smartCallSafe', s.smartCallSafe);
+    s.smartGamePingLock = _storedBool(
+      j,
+      'smartGamePingLock',
+      s.smartGamePingLock,
+    );
+    s.smartConfigWeather = _storedBool(
+      j,
+      'smartConfigWeather',
+      s.smartConfigWeather,
+    );
+    s.smartStealthSchedule = _storedBool(
+      j,
+      'smartStealthSchedule',
+      s.smartStealthSchedule,
+    );
+    final rawStealthHours = j['smartStealthHours'];
+    if (rawStealthHours is List) {
+      s.smartStealthHours = [
+        for (final e in rawStealthHours)
+          if (e is num && e.toInt() >= 0 && e.toInt() <= 23) e.toInt(),
+      ];
+    }
+    s.smartExitPassport = _storedBool(
+      j,
+      'smartExitPassport',
+      s.smartExitPassport,
+    );
+    s.smartOfflineVault = _storedBool(
+      j,
+      'smartOfflineVault',
+      s.smartOfflineVault,
+    );
+    s.smartSelfHealingSub = _storedBool(
+      j,
+      'smartSelfHealingSub',
+      s.smartSelfHealingSub,
+    );
     s.pingSweepFailStrikes = _storedInt(
       j,
       'pingSweepFailStrikes',

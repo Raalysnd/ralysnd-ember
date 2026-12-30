@@ -222,6 +222,61 @@ class WarpCountryNat64Test {
         assertNull(WarpCountryExits.countryCode("Not a country"))
     }
 
+    // ── build 2260: providers.yaml parsing + dead-gateway removal ───────────────────────────
+
+    @Test
+    fun `parseProvidersYaml reads locations, prefixes and anchors, skips dns64`() {
+        // Shape copied from the real nat64.xyz data/providers.yaml (2026-12-30).
+        val yaml = """
+            - name: Kasper Dupont
+              location: Germany / Nürnberg
+              dns64: &kasper_dns ["2a00:1098:2b::1", "2a00:1098:2c::1"]
+              prefixes: &kasper_prefixes ["2a00:1098:2b::/96", "2a00:1098:2c:1::/96"]
+            - name: Kasper Dupont
+              location: United Kingdom / London
+              dns64: *kasper_dns
+              prefixes: *kasper_prefixes
+            - name: level66.network
+              location: Germany / Anycast
+              dns64: ["2001:67c:2960::64"]
+              prefixes: ["2001:67c:2960:6464::/96"]
+            - name: ZTVI
+              location: U.S.A. / Fremont
+              dns64: [dns64.fm2.ztvi.org, "2602:fc59:b0:9e::64"]
+              prefixes: ["2602:fc59:b0:64::/96"]
+            """.trimIndent()
+        val rows = WarpCountryExits.parseProvidersYaml(yaml)
+        assertEquals(
+            listOf(
+                "2a00:1098:2b::" to "DE",
+                "2a00:1098:2c:1::" to "DE",
+                "2a00:1098:2b::" to "GB",
+                "2a00:1098:2c:1::" to "GB",
+                "2001:67c:2960:6464::" to "DE",
+                "2602:fc59:b0:64::" to "US",
+            ),
+            rows,
+        )
+    }
+
+    @Test
+    fun `dead judgement needs the streak, ages out, and recheck is periodic`() {
+        val now = 1_000_000_000_000L
+        // Below the streak: alive.
+        assertEquals(false, WarpCountryExits.isDead(2, now - 1000, now))
+        // At the streak, recent: dead.
+        assertEquals(true, WarpCountryExits.isDead(3, now - 1000, now))
+        assertEquals(true, WarpCountryExits.isDead(9, now - 1000, now))
+        // No stamp: not dead (a streak without a time is not evidence).
+        assertEquals(false, WarpCountryExits.isDead(9, 0, now))
+        // Aged out after 7 days: returns for a fresh judgement.
+        assertEquals(false, WarpCountryExits.isDead(9, now - WarpCountryExits.DEAD_AGE_OUT_MS - 1, now))
+        // Recheck due only after the interval.
+        assertEquals(false, WarpCountryExits.deadRecheckDue(now - 1000, now))
+        assertEquals(true, WarpCountryExits.deadRecheckDue(now - WarpCountryExits.DEAD_RECHECK_MS, now))
+        assertEquals(false, WarpCountryExits.deadRecheckDue(0, now))
+    }
+
     // ── C-5: identity isolation ───────────────────────────────────────────────────────────────
 
     @Test

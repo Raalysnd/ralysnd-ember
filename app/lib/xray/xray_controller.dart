@@ -75,6 +75,7 @@ import 'balancer_pool.dart';
 import 'bridge_config.dart';
 import 'bridge_platform.dart';
 import 'dynamic_selection.dart';
+import 'smart_features_2260.dart';
 import 'sniff_guard.dart';
 import 'iran_features_2147.dart';
 import 'ruleset_import.dart';
@@ -3624,6 +3625,426 @@ class XrayController extends ChangeNotifier {
     final cap = settings.outboundQualityEnabled ? 64 : 8;
     if (list.length > cap) list.removeRange(0, list.length - cap);
     _delayHistoryVersion++;
+    // Build 2260: read-only smart-features hook (DNA,
+    // time machine, graveyard). Returns at the gate check
+    // when every smart feature is off (the default).
+    _smartOnPingOutcome(p);
+  }
+
+  // ---- build 2260 smart features (all default OFF) ----
+  //
+  // Three read-only hooks feed smart_features_2260.dart:
+  // ping outcomes (above), exit-country stamps
+  // (_stampExitIdentity) and a throttled observer on the
+  // existing poll tick. No engine connect path changes;
+  // selection changes go through the ordinary select()
+  // and only while idle (a live session is never severed
+  // by a smart feature — the guardian/game-lock prepare a
+  // one-tap switch instead).
+
+  SmartStore? _smartStore;
+  int _smartObserverAtMs = 0;
+  int _smartBatteryAtMs = 0;
+  int _smartNetworkAtMs = 0;
+  bool _smartWasVerified = false;
+  int _smartVerifiedSinceMs = 0;
+  int? _smartBatteryLevel;
+  int _smartBatteryBytes = 0;
+  int _smartBatterySessionSinceMs = 0;
+  String _smartLastNetworkKey = '';
+  String _smartCallSafeAppliedId = '';
+
+  /// The smart-features store, loaded on first use. Only
+  /// called when a smart gate is on (or the smart page is
+  /// open), so a default install never touches the file.
+  Future<SmartStore> ensureSmartStore() async {
+    var store = _smartStore;
+    if (store == null) {
+      final state = await _stateFile();
+      store = SmartStore(
+        file: File('${state.parent.path}/smart-features.json'),
+      );
+      _smartStore = store;
+    }
+    await store.ensureLoaded();
+    return store;
+  }
+
+  void _smartOnPingOutcome(Profile p) {
+    // Only the recording features consume ping outcomes;
+    // with e.g. only Rescue QR on, this hook is a no-op
+    // and the smart store is never even loaded.
+    if (!settings.smartConfigDna &&
+        !settings.smartConfigWeather &&
+        !settings.smartGraveyard &&
+        !settings.smartCallSafe &&
+        !settings.smartSilentGuardian &&
+        !settings.smartGamePingLock &&
+        !settings.smartExitTimeMachine) {
+      return;
+    }
+    final ok = !p.delayFailed && p.delayMs >= 0;
+    unawaited(() async {
+      final store = await ensureSmartStore();
+      final data = store.data;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final recordDna =
+          settings.smartConfigDna ||
+          settings.smartConfigWeather ||
+          settings.smartGraveyard ||
+          settings.smartCallSafe ||
+          settings.smartSilentGuardian ||
+          settings.smartGamePingLock;
+      ProfileDna? dna;
+      if (recordDna) {
+        dna = data.dna.putIfAbsent(p.id, ProfileDna.new);
+        dna.record(ok: ok, pingMs: p.delayMs, atMs: nowMs);
+      }
+      if (settings.smartExitTimeMachine && p.exitCountryCode.isNotEmpty) {
+        final buckets = data.hourBuckets.putIfAbsent(
+          p.exitCountryCode.toUpperCase(),
+          () => List.generate(24, (_) => HourBucket()),
+        );
+        final bucket = buckets[DateTime.now().hour];
+        if (ok) {
+          bucket.ok++;
+          bucket.pingSum += p.delayMs;
+          bucket.pingCount++;
+        } else {
+          bucket.fail++;
+        }
+      }
+      if (settings.smartGraveyard && dna != null) {
+        if (ok && dna.quarantinedAtMs > 0) {
+          // Revive on success (feature 8).
+          dna.quarantinedAtMs = 0;
+          if (p.quarantined) {
+            p.quarantined = false;
+            p.quarantineReason = '';
+            diagnostics.add(
+              'smart',
+              'Graveyard: ${p.name} answered again and was revived.',
+              ok: true,
+            );
+            unawaited(_save());
+            notifyListeners();
+          }
+        } else if (!ok &&
+            !p.quarantined &&
+            graveyardShouldQuarantine(
+              dna,
+              threshold: settings.smartGraveyardThreshold,
+            )) {
+          dna.quarantinedAtMs = nowMs;
+          p.quarantined = true;
+          p.quarantineReason =
+              'Smart graveyard: ${dna.failStreak} failed tests in a row';
+          diagnostics.add(
+            'smart',
+            'Graveyard: ${p.name} quarantined after '
+                '${dna.failStreak} failed tests in a row. '
+                'It is rechecked periodically and revives on success.',
+            ok: false,
+          );
+          unawaited(_save());
+          notifyListeners();
+        }
+      }
+      if (settings.smartGamePingLock &&
+          data.gameLockId == p.id &&
+          gameLockDegraded(
+            lockedPingMs: data.gameLockPingMs,
+            currentPingMs: p.delayMs,
+            failStreak: dna?.failStreak ?? 0,
+          )) {
+        _smartPrepareFallback(
+          data,
+          excludeId: p.id,
+          reason:
+              'Game ping lock: ${p.name} degraded '
+              '(${p.delayMs} ms vs locked ${data.gameLockPingMs} ms).',
+          nowMs: nowMs,
+        );
+      }
+      store.markDirty();
+    }());
+  }
+
+  void _smartOnExit(Profile p, String country) {
+    if (!settings.smartExitPassport) return;
+    // Only the live session's exit belongs in the passport;
+    // a delay test's stamp is not a journey.
+    if (!state.running || p.id != _connectedProfileId) return;
+    unawaited(() async {
+      final store = await ensureSmartStore();
+      final alert = passportRecord(
+        store.data,
+        country: country,
+        profileName: p.name,
+        atMs: DateTime.now().millisecondsSinceEpoch,
+      );
+      if (alert != null) {
+        store.data.passportAlert = alert;
+        diagnostics.add('smart', alert, ok: false);
+        notifyListeners();
+      }
+      store.markDirty();
+    }());
+  }
+
+  /// Features 3/10: prepare (never silently apply) the
+  /// best fallback and surface a one-tap switch.
+  void _smartPrepareFallback(
+    SmartData data, {
+    required String excludeId,
+    required String reason,
+    required int nowMs,
+  }) {
+    final best = bestFallbackId(
+      data: data,
+      candidateIds: profiles.map((p) => p.id),
+      excludeId: excludeId,
+      quarantinedIds: {
+        for (final p in profiles)
+          if (p.quarantined) p.id,
+      },
+      delayOf: (id) => _profileById(id)?.delayMs ?? -1,
+      nowMs: nowMs,
+    );
+    if (best == null) return;
+    // Cooldown: a flapping proof must not spam prepares /
+    // journal lines — one prepare per 10 minutes stands.
+    if (data.guardianPreparedId == best &&
+        nowMs - data.guardianPreparedAtMs < 10 * 60 * 1000) {
+      return;
+    }
+    data.guardianPreparedId = best;
+    data.guardianPreparedAtMs = nowMs;
+    data.guardianReason = reason;
+    final name = _profileById(best)?.name ?? best;
+    diagnostics.add(
+      'smart',
+      '$reason Best fallback prepared: $name — '
+          'switch from Smart features when ready.',
+      ok: false,
+    );
+    notifyListeners();
+  }
+
+  /// Build 2260: a smart-feature selection while idle —
+  /// the preselectForNetwork shape (never marks an
+  /// explicit user choice, SS chain neutralized, saved).
+  void _smartSelect(Profile p) {
+    selectedProfileId = p.id;
+    neutralizeSsChainFor(p);
+    unawaited(_save());
+    notifyListeners();
+  }
+
+  /// The throttled smart observer, called from the
+  /// existing poll tick. Zero cost when every gate is off
+  /// (one bool); at most one run per 20 s when on, with
+  /// battery/network reads on slower cadences inside.
+  void _smartObserverTick() {
+    if (!settings.anySmart2260) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (nowMs - _smartObserverAtMs < 20000) return;
+    _smartObserverAtMs = nowMs;
+    unawaited(_smartObserve(nowMs));
+  }
+
+  Future<void> _smartObserve(int nowMs) async {
+    final store = await ensureSmartStore();
+    final data = store.data;
+    // Build 2260 (battery): the observer runs every 20 s
+    // while a gate is on; it must not rewrite the smart
+    // file when nothing changed. Snapshot-compare the
+    // bounded document instead of dirtying blindly.
+    final before = jsonEncode(data.toJson());
+    final idle = !state.running && !connecting;
+    final session = sessionProfile;
+
+    // Feature 3: proof degraded → prepare fallback.
+    if (settings.smartSilentGuardian && state.running) {
+      if (state.verified) {
+        _smartWasVerified = true;
+        _smartVerifiedSinceMs = state.sinceMs;
+      } else if (_smartWasVerified && _smartVerifiedSinceMs == state.sinceMs) {
+        _smartWasVerified = false;
+        _smartPrepareFallback(
+          data,
+          excludeId: _connectedProfileId,
+          reason: 'Silent guardian: the session proof no longer passes.',
+          nowMs: nowMs,
+        );
+      }
+    }
+
+    // Feature 10: lock onto the proven session profile.
+    if (settings.smartGamePingLock &&
+        state.running &&
+        state.verified &&
+        session != null &&
+        data.gameLockId != session.id) {
+      data.gameLockId = session.id;
+      data.gameLockPingMs = session.delayMs;
+      data.gameLockAtMs = nowMs;
+      diagnostics.add(
+        'smart',
+        'Game ping lock: locked to ${session.name}'
+            '${session.delayMs >= 0 ? ' (${session.delayMs} ms)' : ''}.',
+        ok: true,
+      );
+    }
+
+    // Feature 4: battery-per-GB windows (5 min cadence).
+    if (settings.smartBatteryPerGb &&
+        state.running &&
+        nowMs - _smartBatteryAtMs >= 5 * 60 * 1000) {
+      _smartBatteryAtMs = nowMs;
+      final level = await smartBatteryLevel();
+      final bytes = state.upBytes + state.downBytes;
+      if (level != null &&
+          _smartBatteryLevel != null &&
+          _smartBatterySessionSinceMs == state.sinceMs) {
+        final drained = _smartBatteryLevel! - level;
+        final moved = bytes - _smartBatteryBytes;
+        if (drained >= 0 && moved > 0) {
+          final label = warpSession
+              ? warpSessionName
+              : awgSession
+              ? 'AmneziaWG'
+              : (session?.protocol.label ?? 'V2Ray');
+          final agg = data.batteryGb.putIfAbsent(label, BatteryGb.new);
+          agg.drainedPct += drained;
+          agg.bytes += moved;
+          agg.windows++;
+        }
+      }
+      _smartBatteryLevel = level;
+      _smartBatteryBytes = bytes;
+      _smartBatterySessionSinceMs = state.sinceMs;
+    }
+
+    // Feature 7: ISP mode (60 s network cadence).
+    if (settings.smartIspMode && nowMs - _smartNetworkAtMs >= 60000) {
+      _smartNetworkAtMs = nowMs;
+      final identity = await NetworkInfoService.current();
+      final key = persistedNetworkKey(identity.key);
+      if (state.running && state.verified && session != null) {
+        data.ispMemory[key] = session.id;
+      }
+      if (key != _smartLastNetworkKey) {
+        final first = _smartLastNetworkKey.isEmpty;
+        _smartLastNetworkKey = key;
+        final remembered = data.ispMemory[key];
+        if (!first &&
+            idle &&
+            !_userChoseSelection &&
+            remembered != null &&
+            remembered != selectedProfileId) {
+          final p = _profileById(remembered);
+          if (p != null && !p.quarantined) {
+            diagnostics.add(
+              'smart',
+              'ISP mode: network changed — ${p.name} '
+                  'was proven on this network before, selected.',
+              ok: true,
+            );
+            _smartSelect(p);
+          }
+        }
+      }
+    }
+
+    // Feature 9: call-safe selection while idle.
+    if (settings.smartCallSafe && idle && !_userChoseSelection) {
+      final pick = callSafePick(
+        data: data,
+        candidateIds: profiles.map((p) => p.id),
+        quarantinedIds: {
+          for (final p in profiles)
+            if (p.quarantined) p.id,
+        },
+      );
+      if (pick != null) {
+        data.callSafeId = pick.id;
+        data.callSafeJitterMs = pick.jitterMs;
+        data.callSafeAtMs = nowMs;
+        if (pick.id != selectedProfileId &&
+            pick.id != _smartCallSafeAppliedId) {
+          _smartCallSafeAppliedId = pick.id;
+          final p = _profileById(pick.id);
+          if (p != null) {
+            diagnostics.add(
+              'smart',
+              'Call-safe: ${p.name} selected '
+                  '(jitter ${pick.jitterMs} ms, lowest measured).',
+              ok: true,
+            );
+            _smartSelect(p);
+          }
+        }
+      }
+    }
+
+    // Feature 12: stealth schedule rotation.
+    if (settings.smartStealthSchedule &&
+        stealthRotationDue(
+          hours: settings.smartStealthHours,
+          now: DateTime.now(),
+          lastRotationKey: data.stealthLastRotationKey,
+        )) {
+      data.stealthLastRotationKey = stealthRotationKey(DateTime.now());
+      final current = selected;
+      if (idle && !_userChoseSelection && current != null) {
+        final nextId = stealthNextId(
+          data: data,
+          candidates: [
+            for (final p in profiles) (id: p.id, protocol: p.protocol.name),
+          ],
+          currentId: current.id,
+          currentProtocol: current.protocol.name,
+          quarantinedIds: {
+            for (final p in profiles)
+              if (p.quarantined) p.id,
+          },
+          nowMs: nowMs,
+        );
+        final next = nextId == null ? null : _profileById(nextId);
+        if (next != null) {
+          diagnostics.add(
+            'smart',
+            'Stealth schedule: protocol preference rotated '
+                'to ${next.name} (${next.protocol.label}).',
+            ok: true,
+          );
+          _smartSelect(next);
+        }
+      } else {
+        diagnostics.add(
+          'smart',
+          'Stealth schedule: rotation hour reached, but a '
+              'session is live or a config was chosen by hand — '
+              'nothing was switched.',
+          ok: true,
+        );
+      }
+    }
+
+    // Feature 8: one bounded graveyard recheck per tick.
+    if (settings.smartGraveyard && !connecting) {
+      for (final p in profiles) {
+        final dna = data.dna[p.id];
+        if (dna == null || !p.quarantined) continue;
+        if (!graveyardRecheckDue(dna, nowMs: nowMs)) continue;
+        dna.lastRecheckMs = nowMs;
+        unawaited(testDelay(p));
+        break;
+      }
+    }
+
+    if (jsonEncode(data.toJson()) != before) store.markDirty();
   }
 
   /// Build 2159 (B5): [p]'s recorded history on [networkKey]
@@ -6003,6 +6424,15 @@ class XrayController extends ChangeNotifier {
     // — the disk write scrubs them only after _vaultStoreSecrets
     // landed every blob, the backup export always scrubs.
     final settingsJson = settings.toJson();
+    // Build 2260 (optimization): the damaged-entry
+    // supersede check below was profiles.any(...) per
+    // damaged entry — O(damaged × profiles) on EVERY save
+    // (a 2 000-config store with damaged entries rescanned
+    // the whole store per entry, on the UI isolate).
+    // Hoisted id sets make it O(profiles + damaged); the
+    // emitted document is byte-identical.
+    final liveProfileIds = {for (final p in profiles) p.id};
+    final liveSubscriptionIds = {for (final s in subscriptions) s.id};
     return {
       'schemaVersion': 1,
       'profiles': [
@@ -6014,7 +6444,7 @@ class XrayController extends ChangeNotifier {
         // — unless a live profile took the id, in
         // which case the entry is superseded.
         for (final e in _damagedProfileEntries)
-          if (!profiles.any((p) => p.id == _damagedIdKey(e['id'])))
+          if (!liveProfileIds.contains(_damagedIdKey(e['id'])))
             // Build 2220 (Medium C-M1): deep scrub —
             // unknown/nested secrets never re-emit.
             scrubSecrets ? scrubDamagedProfileJson(e) : Map.of(e),
@@ -6024,7 +6454,7 @@ class XrayController extends ChangeNotifier {
           (s) => scrubSecrets ? scrubSubscriptionJson(s.toJson()) : s.toJson(),
         ),
         for (final e in _damagedSubscriptionEntries)
-          if (!subscriptions.any((s) => s.id == _damagedIdKey(e['id'])))
+          if (!liveSubscriptionIds.contains(_damagedIdKey(e['id'])))
             scrubSecrets ? scrubDamagedSubscriptionJson(e) : Map.of(e),
       ],
       'settings': scrubSecrets
@@ -7166,6 +7596,10 @@ class XrayController extends ChangeNotifier {
       changed = true;
     }
     if (changed) _dirtyExitIdentityIds.add(p.id);
+    // Build 2260 (feature 13, exit passport): read-only
+    // hook — a proven exit-country change on the LIVE
+    // session is journaled locally (country + time only).
+    if (changed && cc.isNotEmpty) _smartOnExit(p, cc);
   }
 
   /// Build 2208 round 2 (LB8-3): vaults the dirty exit
@@ -8702,31 +9136,52 @@ class XrayController extends ChangeNotifier {
     // safety warnings are journaled too. Warn, never block.
     final SubResult result;
     try {
-      if (settings.subResilientDownload) {
+      if (settings.subResilientDownload || settings.smartSelfHealingSub) {
         // Build 2159 (B3): the resilient download — direct
         // first, then via the running tunnel (the in-tree
         // build-2147 route), same arguments as the direct
         // call below; every attempt is journaled. The
         // injected [subscriptionFetcher] stays the transport
         // seam, exactly as on the direct path.
+        // Build 2260 (feature 15): the self-healing gate
+        // adds the mirror leg between direct and tunnel
+        // and records which path served (smart page).
         final resilient = await fetchSubscriptionResilient(
           sub.url,
-          transports: defaultResilientTransports(
-            tunnelSocksPort: () => state.running ? settings.socksPort : null,
-            tunnelSocksCredentials: () => settings.inboundAuthReady
-                ? (
-                    user: settings.inboundAuthUser,
-                    pass: settings.inboundAuthPass,
-                  )
-                : null,
-            directFetcher: subscriptionFetcher,
-            tunnelFetcher: subscriptionFetcher,
-            // Build 2245 (feature 11): under the strict
-            // fetch policy the direct leg is not offered —
-            // the retry-through-proxy is the only leg, and
-            // no download leaves direct in silence.
-            directAllowed: !settings.strictFetchPolicy,
-          ),
+          transports: settings.smartSelfHealingSub
+              ? [
+                  if (!settings.strictFetchPolicy)
+                    directSubTransport(fetcher: subscriptionFetcher),
+                  mirrorSubTransport(fetcher: subscriptionFetcher),
+                  viaTunnelSubTransport(
+                    tunnelSocksPort: () =>
+                        state.running ? settings.socksPort : null,
+                    tunnelSocksCredentials: () => settings.inboundAuthReady
+                        ? (
+                            user: settings.inboundAuthUser,
+                            pass: settings.inboundAuthPass,
+                          )
+                        : null,
+                    fetcher: subscriptionFetcher,
+                  ),
+                ]
+              : defaultResilientTransports(
+                  tunnelSocksPort: () =>
+                      state.running ? settings.socksPort : null,
+                  tunnelSocksCredentials: () => settings.inboundAuthReady
+                      ? (
+                          user: settings.inboundAuthUser,
+                          pass: settings.inboundAuthPass,
+                        )
+                      : null,
+                  directFetcher: subscriptionFetcher,
+                  tunnelFetcher: subscriptionFetcher,
+                  // Build 2245 (feature 11): under the strict
+                  // fetch policy the direct leg is not offered —
+                  // the retry-through-proxy is the only leg, and
+                  // no download leaves direct in silence.
+                  directAllowed: !settings.strictFetchPolicy,
+                ),
           certPin: sub.certPin,
           hwid: sub.hwid,
           headers: _fetchHeaders(sub),
@@ -8750,6 +9205,25 @@ class XrayController extends ChangeNotifier {
           ),
         );
         result = resilient.result;
+        // Build 2260 (feature 15): plain-words report of
+        // which path served, shown on the smart page.
+        if (settings.smartSelfHealingSub) {
+          unawaited(() async {
+            final store = await ensureSmartStore();
+            store.data.subHealReport = subHealReportText(
+              subName: sub.name.isEmpty
+                  ? (Uri.tryParse(sub.url)?.host ?? 'Subscription')
+                  : sub.name,
+              transportUsed: resilient.transportUsed,
+              failedTransports: [
+                for (final a in resilient.attempts)
+                  if (!a.succeeded) a.transport,
+              ],
+            );
+            store.data.subHealAtMs = DateTime.now().millisecondsSinceEpoch;
+            store.markDirty();
+          }());
+        }
       } else {
         result = await subscriptionFetcher(
           sub.url,
@@ -12293,6 +12767,10 @@ class XrayController extends ChangeNotifier {
     }
     _nextPollDueMs = nowMs + period.inMilliseconds;
     unawaited(_pollTick());
+    // Build 2260: throttled smart-features observer on
+    // the existing poll (no new timer; zero cost when
+    // every smart gate is off).
+    _smartObserverTick();
   }
 
   Future<void> _pollTick() async {

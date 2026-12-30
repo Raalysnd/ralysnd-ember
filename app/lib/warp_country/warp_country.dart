@@ -59,6 +59,33 @@ const List<int> kWarpLivePorts = [20870, 20810, 20850, 20851, 20853, 20854];
 /// (donor FRESH_MS: 6 h).
 const int kWarpProbeFreshMs = 6 * 3600 * 1000;
 
+/// Build 2260 dead-gateway removal, mirroring
+/// WarpCountryExits.kt exactly: a built-in/fetched gateway
+/// whose probe failed [kWarpDeadStreak] times in a row
+/// leaves the selectable catalogue; a ping run rechecks a
+/// bounded slice of dead gateways every
+/// [kWarpDeadRecheckMs] and a success revives the gateway;
+/// dead state older than [kWarpDeadAgeOutMs] ages out.
+/// Custom gateways are never removed. The Kotlin side owns
+/// the state; these pure mirrors let Dart tests pin the
+/// contract.
+const int kWarpDeadStreak = 3;
+const int kWarpDeadRecheckMs = 6 * 3600 * 1000;
+const int kWarpDeadAgeOutMs = 7 * 24 * 3600 * 1000;
+const int kWarpDeadRecheckPerRun = 4;
+
+bool warpGatewayDead({
+  required int streak,
+  required int deadAtMs,
+  required int nowMs,
+}) =>
+    streak >= kWarpDeadStreak &&
+    deadAtMs > 0 &&
+    nowMs - deadAtMs < kWarpDeadAgeOutMs;
+
+bool warpGatewayRecheckDue({required int deadAtMs, required int nowMs}) =>
+    deadAtMs > 0 && nowMs - deadAtMs >= kWarpDeadRecheckMs;
+
 // ── pure IPv6 math (donor Nat64Exits.keyOf / embed / endpoint) ──
 
 List<int>? _parseIpv6Groups(List<String> parts) {
@@ -587,8 +614,7 @@ Future<String?> applyCountryToWarp({
   // settings so the SS-in-WARP exit proof can compare
   // the proven exit against the WARP country.
   if (selection.trim().length == 2) {
-    xray.settings.warpCountrySavedSelection =
-        selection.trim().toUpperCase();
+    xray.settings.warpCountrySavedSelection = selection.trim().toUpperCase();
   }
   await xray.saveWarpProfile();
   return endpoint;

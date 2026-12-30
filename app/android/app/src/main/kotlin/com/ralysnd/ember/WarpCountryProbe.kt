@@ -129,11 +129,9 @@ class WarpCountryProbe(val context: Context) {
         job = scope.launch {
             var err: String? = null
             try {
-                val list = if (country.isNullOrBlank()) {
-                    WarpCountryExits.gateways(app)
-                } else {
-                    WarpCountryExits.gatewaysOf(app, country)
-                }
+                // Build 2260: selectable gateways plus a bounded slice of
+                // dead ones due their periodic recheck (revival path).
+                val list = WarpCountryExits.probeTargets(app, country)
                 _state.value = State(running = true, total = list.size)
                 if (!AetherFamily.hasIpv6RouteCached()) error("no_ipv6")
                 if (!ensureProbeIdentity()) error("identity")
@@ -144,7 +142,10 @@ class WarpCountryProbe(val context: Context) {
                             if (!isActive) return@withPermit
                             _state.value = _state.value.let { it.copy(testing = it.testing + gw.key) }
                             val r = measure(gw, lanes[i % PARALLEL], noize, keepalive)
-                            WarpCountryExits.recordProbe(app, gw, r)
+                            // Build 2260: a cancelled run's non-measurement
+                            // must not count as a gateway failure (dead
+                            // streak / evidence pollution).
+                            if (isActive) WarpCountryExits.recordProbe(app, gw, r)
                             _state.value = _state.value.let { it.copy(testing = it.testing - gw.key, done = it.done + 1) }
                         }
                     }

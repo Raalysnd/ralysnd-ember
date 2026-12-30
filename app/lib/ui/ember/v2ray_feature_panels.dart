@@ -21,6 +21,7 @@ import '../../xray/xray_models.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
 import 'features_2247_pages.dart';
+import 'smart_features_2260_pages.dart';
 import '../../l10n/engine_message_localizer.dart';
 
 const _navChevron = Icon(
@@ -1069,6 +1070,157 @@ class _Features2247PanelState extends State<Features2247Panel> {
           l.ember2247GomaxprocsSub,
           s.gomaxprocsCap,
           (v) => s.gomaxprocsCap = v,
+        ),
+      ],
+    );
+  }
+}
+
+/// Build 2260 panel: owner-picked ALL 15 smart features —
+/// each gate DEFAULT OFF, wired to real behaviour
+/// (smart_features_2260.dart, smart_features_2260_pages.dart).
+class SmartFeatures2260Panel extends StatefulWidget {
+  const SmartFeatures2260Panel({required this.xray});
+  final XrayController xray;
+  @override
+  State<SmartFeatures2260Panel> createState() => _SmartFeatures2260PanelState();
+}
+
+class _SmartFeatures2260PanelState extends State<SmartFeatures2260Panel> {
+  XraySettings get s => widget.xray.settings;
+
+  Future<void> _save() async {
+    // Build 2248 pattern: notify BEFORE the whole-store
+    // write so the tapped control rebuilds in the tap frame.
+    widget.xray.notifySettingsChanged();
+    await widget.xray.save();
+    if (mounted) setState(() {});
+  }
+
+  MapSettingRow _toggle(
+    String label,
+    String subtitle,
+    bool value,
+    void Function(bool) apply,
+  ) {
+    return MapSettingRow(
+      label: label,
+      subtitle: subtitle,
+      trailing: MapToggle(
+        value: value,
+        onChanged: (v) async {
+          apply(v);
+          await _save();
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return MapSettingsPanel(
+      title: l.ember2260PanelTitle,
+      children: [
+        MapSettingRow(
+          label: l.ember2260Open,
+          subtitle: l.ember2260OpenSub,
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SmartFeaturesPage(xray: widget.xray),
+            ),
+          ),
+        ),
+        _toggle(
+          l.ember2260TimeMachine,
+          l.ember2260TimeMachineSub,
+          s.smartExitTimeMachine,
+          (v) => s.smartExitTimeMachine = v,
+        ),
+        _toggle(
+          l.ember2260Dna,
+          l.ember2260DnaSub,
+          s.smartConfigDna,
+          (v) => s.smartConfigDna = v,
+        ),
+        _toggle(
+          l.ember2260Guardian,
+          l.ember2260GuardianSub,
+          s.smartSilentGuardian,
+          (v) => s.smartSilentGuardian = v,
+        ),
+        _toggle(
+          l.ember2260BatteryGb,
+          l.ember2260BatteryGbSub,
+          s.smartBatteryPerGb,
+          (v) => s.smartBatteryPerGb = v,
+        ),
+        _toggle(
+          l.ember2260RouteMap,
+          l.ember2260RouteMapSub,
+          s.smartRouteMap,
+          (v) => s.smartRouteMap = v,
+        ),
+        _toggle(
+          l.ember2260RescueQr,
+          l.ember2260RescueQrSub,
+          s.smartRescueQr,
+          (v) => s.smartRescueQr = v,
+        ),
+        _toggle(
+          l.ember2260Isp,
+          l.ember2260IspSub,
+          s.smartIspMode,
+          (v) => s.smartIspMode = v,
+        ),
+        _toggle(
+          l.ember2260Graveyard,
+          l.ember2260GraveyardSub,
+          s.smartGraveyard,
+          (v) => s.smartGraveyard = v,
+        ),
+        _toggle(
+          l.ember2260CallSafe,
+          l.ember2260CallSafeSub,
+          s.smartCallSafe,
+          (v) => s.smartCallSafe = v,
+        ),
+        _toggle(
+          l.ember2260GameLock,
+          l.ember2260GameLockSub,
+          s.smartGamePingLock,
+          (v) => s.smartGamePingLock = v,
+        ),
+        _toggle(
+          l.ember2260Weather,
+          l.ember2260WeatherSub,
+          s.smartConfigWeather,
+          (v) => s.smartConfigWeather = v,
+        ),
+        _toggle(
+          l.ember2260Stealth,
+          l.ember2260StealthSub,
+          s.smartStealthSchedule,
+          (v) => s.smartStealthSchedule = v,
+        ),
+        _toggle(
+          l.ember2260Passport,
+          l.ember2260PassportSub,
+          s.smartExitPassport,
+          (v) => s.smartExitPassport = v,
+        ),
+        _toggle(
+          l.ember2260Vault,
+          l.ember2260VaultSub,
+          s.smartOfflineVault,
+          (v) => s.smartOfflineVault = v,
+        ),
+        _toggle(
+          l.ember2260SubHeal,
+          l.ember2260SubHealSub,
+          s.smartSelfHealingSub,
+          (v) => s.smartSelfHealingSub = v,
         ),
       ],
     );
