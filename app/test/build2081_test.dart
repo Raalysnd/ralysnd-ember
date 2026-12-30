@@ -167,7 +167,7 @@ void main() {
       expect(sockopt['dialerProxy'], 'warp-underlay');
     });
 
-    test('the same merge works for SS/SOCKS/HTTP (2049 literals)', () {
+    test('the same merge works for SOCKS/HTTP; SS never chains (2259 H1)', () {
       // Build 2081: the three 2049 sockopt-only literals had
       // the same untyped-map crash as the WG case — a chained
       // connect threw in _chainThroughUnderlay before any
@@ -218,9 +218,12 @@ void main() {
           isNull,
           reason: '${p.protocol}',
         );
+        // PIN UPDATED by build 2259 (scan H1): SS is
+        // builder-locked out of every chain (it ignores
+        // dialerProxy); SOCKS/HTTP merge as before.
         expect(
           sockopt['dialerProxy'],
-          'warp-underlay',
+          p.protocol == Protocol.shadowsocks ? isNull : 'warp-underlay',
           reason: '${p.protocol}',
         );
       }

@@ -292,8 +292,9 @@ void main() {
             name: 'c', underlay: 'psiphon', profileId: 'k', profiles: udpPool),
         isNotNull,
       );
-      // TCP-carrying profiles still chain over Psiphon —
-      // Shadowsocks included (its UDP relay is optional).
+      // TCP-carrying profiles still chain over Psiphon.
+      // PIN UPDATED by build 2259 (scan H1): Shadowsocks
+      // no longer chains anywhere (ignores dialerProxy).
       expect(
         validateChainEntry(
             name: 'c', underlay: 'psiphon', profileId: 'x', profiles: udpPool),
@@ -305,7 +306,7 @@ void main() {
             underlay: 'psiphon',
             profileId: 'ss',
             profiles: udpPool),
-        isNull,
+        isNotNull,
       );
       // The gate is Psiphon-specific: the same WireGuard
       // exit over the other underlays is untouched by it.

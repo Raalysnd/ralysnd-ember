@@ -73,10 +73,21 @@ String? validateChainEntry({
   // warp-underlay chain with an SS exit is refused at
   // save AND apply (SS ignores dialerProxy; it would
   // dial direct while claiming a chain).
-  if (underlay == 'warp' && exit.protocol == Protocol.shadowsocks) {
-    return 'Shadowsocks inside WARP was removed — a '
-        'Shadowsocks exit cannot ride the WARP underlay. '
-        'Pick another exit or another first hop.';
+  // Build 2259 (scan H1): the same dialerProxy fact
+  // refuses an SS exit under EVERY underlay
+  // (Psiphon/DNSTT/OLCRTC/WARP), not only WARP.
+  if (underlay != 'none' &&
+      underlay.isNotEmpty &&
+      exit.protocol == Protocol.shadowsocks) {
+    return underlay == 'warp'
+        ? 'Shadowsocks inside WARP was removed — a '
+              'Shadowsocks exit cannot ride the WARP '
+              'underlay. Pick another exit or another '
+              'first hop.'
+        : 'A Shadowsocks exit cannot ride the $underlay '
+              'underlay — the core dials Shadowsocks '
+              'direct and would skip the chain. Pick '
+              'another exit or another first hop.';
   }
   // Build 2123 (C-4(i), psiphon-chain-fix-plan §4): the
   // Psiphon underlay's stock SOCKS proxy cannot carry UDP

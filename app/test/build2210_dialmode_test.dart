@@ -423,7 +423,9 @@ proxies:
     });
 
     test('fragment chain: both hops carry it, dialerProxy survives', () {
-      final p = prof(Protocol.shadowsocks);
+      // PIN UPDATED by build 2259 (scan M14): fragment
+      // applies to TLS-stream protocols only, not SS.
+      final p = prof(Protocol.trojan);
       final s = XraySettings()..fragmentEnabled = true;
       final config = (jsonDecode(buildTunnelConfig(p, s)) as Map)
           .cast<String, dynamic>();
@@ -438,7 +440,9 @@ proxies:
     });
 
     test('WARP guard: exit node keeps warp dialMode, proxy keeps its own', () {
-      final p = prof(Protocol.shadowsocks);
+      // PIN UPDATED by build 2259 (scan H1): SS+WARP
+      // underlay is builder-locked; trojan carries it.
+      final p = prof(Protocol.trojan);
       final warp = WarpProfile()..dialMode = 'oob.0';
       final config = (jsonDecode(
         buildTunnelConfig(p, XraySettings(), warpUnderlay: true, warp: warp),

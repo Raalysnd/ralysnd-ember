@@ -2,7 +2,7 @@ name: firefox_vpn
 description: "Cross-platform shell for the Go VPN core"
 publish_to: 'none'
 
-version: 2.2.0+2258
+version: 2.2.0+2259
 
 environment:
   sdk: ^3.13.5
@@ -42,7 +42,6 @@ flutter:
   assets:
     # The fox shield beside the app's name (tool/app_icons.py).
     - assets/logo.png
-    - assets/tray/
     # The baked Map Control backdrop (tool/bake_backdrop_mobile.py).
     - assets/backdrop/
     # Country flags from flag-icons (MIT, assets/flags/LICENSE), the same

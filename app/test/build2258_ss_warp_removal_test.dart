@@ -41,9 +41,9 @@ Profile _vless() => Profile(
 );
 
 void main() {
-  test('pubspec is 2.2.0+2258', () {
-    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2258'));
-    expect(_src('lib/app_info.dart'), contains("defaultValue: '2258'"));
+  test('pubspec is 2.2.0+2259', () {
+    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2259'));
+    expect(_src('lib/app_info.dart'), contains("defaultValue: '2259'"));
   });
 
   group('combo block + migration decision', () {
@@ -72,7 +72,7 @@ void main() {
       );
     });
 
-    test('chain builder refuses SS+warp, allows VLESS+warp and SS+psiphon', () {
+    test('chain builder refuses SS+warp/psiphon, allows VLESS+warp (2259 H1)', () {
       final pool = [_ss(), _vless()];
       expect(
         validateChainEntry(
@@ -92,6 +92,9 @@ void main() {
         ),
         isNull,
       );
+      // PIN UPDATED by build 2259 (scan H1): SS+psiphon
+      // is refused too — SS ignores dialerProxy under
+      // every underlay, not only WARP.
       expect(
         validateChainEntry(
           name: 'c',
@@ -99,7 +102,7 @@ void main() {
           profileId: 'ss1',
           profiles: pool,
         ),
-        isNull,
+        isNotNull,
       );
     });
   });
@@ -165,7 +168,9 @@ void main() {
       expect(c, contains('migratedUnderlay2258'));
       // Connect funnel refuses SS+warp/entry, never dials.
       expect(c, contains('settings.exitNeverDialedDirect'));
-      expect(c, contains('connect refused instead of'));
+      // PIN UPDATED by build 2259 (scan H1): the funnel
+      // refusal now covers every chain entry.
+      expect(c, contains('connect is refused instead of'));
       // setUnderlay + select guards.
       expect(c, contains('ssWarpComboBlocked('));
       final shell = _src('lib/ui/ember/ember_shell.dart');
@@ -181,7 +186,10 @@ void main() {
       // stretch, same policy as Xray/Lantern.
       final aether = _src('lib/aether/aether_controller.dart');
       expect(aether, contains('settledSessionPollPeriod('));
-      expect(aether, contains('connected && !connecting && !dataPlaneStale'));
+      // PIN UPDATED by build 2259 (Low): settled also
+      // requires a proven exit.
+      expect(aether, contains('!exitUnverified'));
+      expect(aether, contains('aetherTraceProvesWarp(exitTrace)'));
       // WARP-country card kept.
       expect(
         _src('lib/ui/ember/aether_pages.dart'),

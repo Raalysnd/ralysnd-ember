@@ -95,12 +95,18 @@ class BulkDetourResult {
 /// WireGuard and Hysteria2 are UDP dials — the core's
 /// dialerProxy is a TCP dialer chain, so a detour under
 /// them would be silently unapplied; they are refused
-/// here instead of faked.
+/// here instead of faked. Build 2259 (scan H1):
+/// Shadowsocks is refused too — the core's SS outbound
+/// ignores dialerProxy (proven 2256), so an SS target
+/// would dial direct from Iran while claiming the chain,
+/// and an SS hop carrying its own detour would do the
+/// same. Plain SS (no detour) is untouched.
 bool detourEligible(Profile p) =>
     p.protocol.supportedByCore &&
     !p.servedBySidecar &&
     p.protocol != Protocol.wireguard &&
-    p.protocol != Protocol.hysteria2;
+    p.protocol != Protocol.hysteria2 &&
+    p.protocol != Protocol.shadowsocks;
 
 /// Build 2249 (owner: WG exit change): a plain WireGuard
 /// profile CAN be the entry hop — the exit profile's TCP

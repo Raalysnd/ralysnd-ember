@@ -3158,13 +3158,22 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       case 4:
         return _openvpn.state.connected && _openvpn.state.phase == 'connected';
       case 6:
-        return _warp.connected &&
-            !_warp.exitUnverified &&
-            _warp.exitTrace != null;
+        // Build 2259 (scan H2/M7): the shared predicate —
+        // warp=on/plus trace and a non-stale data plane;
+        // a stale plane demotes the orange.
+        return aetherExitProven(
+          connected: _warp.connected,
+          exitUnverified: _warp.exitUnverified,
+          exitTrace: _warp.exitTrace,
+          dataPlaneStale: _warp.dataPlaneStale,
+        );
       case 7:
-        return _masque.connected &&
-            !_masque.exitUnverified &&
-            _masque.exitTrace != null;
+        return aetherExitProven(
+          connected: _masque.connected,
+          exitUnverified: _masque.exitUnverified,
+          exitTrace: _masque.exitTrace,
+          dataPlaneStale: _masque.dataPlaneStale,
+        );
       case 8:
         return _ur.state.connected && _ur.trafficProven;
       case 9:
@@ -5186,7 +5195,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         final c = mode == 6 ? _warp : _masque;
         final t = c.exitTrace;
         final loc = (t?['loc'] ?? '').toUpperCase();
-        final code = c.connected && loc.length == 2 ? loc : null;
+        // Build 2259 (scan H2/M11): only a warp=on/plus
+        // trace pins an exit country — a warp=off trace
+        // is the direct location, never the exit.
+        final code = c.connected && aetherTraceProvesWarp(t) && loc.length == 2
+            ? loc
+            : null;
         final badge = code == null
             ? null
             : AppLocalizations.of(context).emberShellExit2(

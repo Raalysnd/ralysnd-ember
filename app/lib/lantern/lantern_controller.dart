@@ -151,8 +151,26 @@ String lanternGiveUpMessage() {
 /// :lantern process's published snapshot), polls while the
 /// engine runs, derives the per-second rates, and keeps the
 /// last failure verbatim so the UI can show it loudly.
+/// Build 2259 (scan M10): whether the supervision
+/// poller stays armed after [failures] consecutive
+/// state-read failures. A session that was live (or a
+/// start in flight) keeps its poller and retries —
+/// a transient channel failure must not kill
+/// supervision and freeze the card on a dead sample.
+/// A never-live controller retries a bounded number
+/// of times (the initial read racing process start),
+/// then stands down. Pure, unit-locked.
+bool lanternStateRetryKeepsPoller({
+  required int failures,
+  required bool wasLive,
+}) => failures > 0 && (wasLive || failures <= 15);
+
 class LanternController extends ChangeNotifier {
   LanternState _state = const LanternState();
+
+  /// Build 2259 (scan M10): consecutive state-read
+  /// failures; reset by any successful read.
+  int _stateReadFailures = 0;
 
   LanternState get state => _state;
 
@@ -329,7 +347,15 @@ class LanternController extends ChangeNotifier {
         privateKey = vaultKey ?? '';
       }
     } catch (_) {}
-    _state = await LanternPlatform.state();
+    // Build 2259 (scan M10): strict read — a transient
+    // failure keeps the previous sample and arms the
+    // retry poller instead of reading as stopped.
+    try {
+      _state = await LanternPlatform.stateStrict();
+      _stateReadFailures = 0;
+    } catch (_) {
+      _stateReadFailures++;
+    }
     _syncPoller();
     notifyListeners();
   }
@@ -426,7 +452,19 @@ class LanternController extends ChangeNotifier {
     final before = _state;
     final beforeUpRate = upRate;
     final beforeDownRate = downRate;
-    _state = await LanternPlatform.state();
+    // Build 2259 (scan M10): a transient state-read
+    // failure keeps the last sample and the poller
+    // (retry next tick) — up to 2258 state() read a
+    // failure as STOPPED, _syncPoller killed
+    // supervision, and a live session froze on screen.
+    try {
+      _state = await LanternPlatform.stateStrict();
+      _stateReadFailures = 0;
+    } catch (_) {
+      _stateReadFailures++;
+      _syncPoller();
+      return;
+    }
     // Build 2231: proof landed or the session ended —
     // the unproven notice has nothing left to say.
     if (_state.proven || !_state.connected) {
@@ -481,7 +519,14 @@ class LanternController extends ChangeNotifier {
   }
 
   void _syncPoller() {
-    final want = _state.running || _state.coreRunning || _startRequested;
+    final want =
+        _state.running ||
+        _state.coreRunning ||
+        _startRequested ||
+        lanternStateRetryKeepsPoller(
+          failures: _stateReadFailures,
+          wasLive: _state.running || _state.coreRunning || _startRequested,
+        );
     if (want && _poller == null) {
       _poller = Timer.periodic(
         enginePollPeriod(foreground: _foreground),

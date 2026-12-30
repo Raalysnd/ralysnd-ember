@@ -1316,6 +1316,19 @@ Map<String, dynamic>? buildOutbound(
     }
   }
 
+  // Build 2259 (scan M14): the fragment chain rides
+  // dialerProxy, which only the TLS-stream outbounds
+  // (vless/vmess/trojan) honour. Shadowsocks ignores
+  // dialerProxy (proven 2256); SOCKS/HTTP proxy
+  // outbounds, WireGuard and Hysteria2 (UDP) never
+  // shape through it either — the toggle was a dead
+  // control for them and the frag outbound an orphan.
+  // Fragment stands down for those protocols; the
+  // connect path journals why (fragmentAppliesTo).
+  if (!fragmentAppliesTo(p)) {
+    fragment = false;
+    sniffGuardFragment = false;
+  }
   // Build 2181 (F4): the sniff guard's TLS hiding rides
   // this same fragment chain, switched on per attempt by
   // the guard decision instead of the global toggle.
@@ -1391,6 +1404,17 @@ String _fragmentDelaySpec(XraySettings s, [Profile? p]) =>
 /// Build 2247 (#15): this connection's persona fragments
 /// (TLS/REALITY only — fragmenting a plain stream would
 /// shape nothing the filter reads as a hello).
+/// Build 2259 (scan M14): whether the fragment chain
+/// (global toggle, TCP noise, sniff-guard fragment,
+/// persona fragment) can shape [p]'s dial at all. Only
+/// the TLS-stream outbounds honour dialerProxy;
+/// Shadowsocks/SOCKS/HTTP/WireGuard/Hysteria2 do not.
+/// Pure, so the dead-control set is unit-locked.
+bool fragmentAppliesTo(Profile p) =>
+    p.protocol == Protocol.vless ||
+    p.protocol == Protocol.vmess ||
+    p.protocol == Protocol.trojan;
+
 bool _personaFragments(XraySettings s, Profile p) =>
     activePersona(s, p)?.fragments == true &&
     (p.security == 'tls' || p.security == 'reality');
@@ -2671,11 +2695,21 @@ String buildTunnelConfig(
   // this is the builder-side lock so no caller (watchdog
   // rotation above all) can re-apply them.
   final sidecarHop = sidecarSocksPort > 0;
-  final zapretUnderlay = p.zapretStrategy.isNotEmpty && !sidecarHop;
-  final psiphonChain = psiphonUnderlay && !sidecarHop;
-  final warpChain = warpUnderlay && !sidecarHop;
-  final dnsttChain = dnsttUnderlay && !sidecarHop;
-  final olcrtcChain = olcrtcUnderlay && !sidecarHop;
+  // Build 2259 (scan H1): builder-side lock, the sidecar
+  // shape above — a Shadowsocks exit ignores dialerProxy
+  // (proven 2256), so NO underlay/detour/zapret chain is
+  // ever wired under it, whatever a caller passes. The
+  // controller refuses the combination with a notice
+  // before dialing; this lock keeps a missed caller from
+  // presenting a direct SS dial as a chain. The WARP
+  // overlay (exit leg) is NOT a dialerProxy chain and
+  // stays exactly as before.
+  final ssExit = p.protocol == Protocol.shadowsocks;
+  final zapretUnderlay = p.zapretStrategy.isNotEmpty && !sidecarHop && !ssExit;
+  final psiphonChain = psiphonUnderlay && !sidecarHop && !ssExit;
+  final warpChain = warpUnderlay && !sidecarHop && !ssExit;
+  final dnsttChain = dnsttUnderlay && !sidecarHop && !ssExit;
+  final olcrtcChain = olcrtcUnderlay && !sidecarHop && !ssExit;
   // Build 2161: the overlay never applies to a sidecar-served
   // profile (its outbound IS the sidecar hop; retagging it
   // would corrupt the session). The controller already
@@ -2774,6 +2808,7 @@ String buildTunnelConfig(
     // the proxy carries the fragment in its own finalmask
     // and never chains to `frag`.
     if (!sidecarHop &&
+        fragmentAppliesTo(p) &&
         (p.afTcpNoise ||
             (sniffGuardFragment &&
                 !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
@@ -2799,7 +2834,10 @@ String buildTunnelConfig(
   // tail-walking _chainThroughUnderlay appends each
   // underlay after the last detour hop, so the dial order
   // stays device → underlay → detour hops → server.
-  if (!sidecarHop && detourChain.isNotEmpty) {
+  if (!sidecarHop &&
+      !ssExit &&
+      detourChain.isNotEmpty &&
+      !detourChain.any((h) => h.protocol == Protocol.shadowsocks)) {
     final firstHop = _addDetourOutbounds(detourChain, s, extraOutbounds);
     if (firstHop != null) {
       _chainThroughUnderlay(outbound, extraOutbounds, firstHop);
@@ -3052,6 +3090,7 @@ String buildTestConfig(
     // Build 2126 (D2): same FinalMask rule as the
     // tunnel config's extra outbounds.
     if (sidecarSocksPort == 0 &&
+        fragmentAppliesTo(p) &&
         (p.afTcpNoise ||
             (_personaFragments(s, p) &&
                 !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
@@ -3069,16 +3108,23 @@ String buildTestConfig(
     if (p.afEch && sidecarSocksPort == 0) _echOutbound(),
     // Build 2198: never chain the desync proxy onto a
     // sidecar's loopback hop (see buildTunnelConfig).
-    if (p.zapretStrategy.isNotEmpty && sidecarSocksPort == 0)
+    if (p.zapretStrategy.isNotEmpty &&
+        sidecarSocksPort == 0 &&
+        p.protocol != Protocol.shadowsocks)
       _zapretUnderlayOutbound(),
   ];
-  if (p.zapretStrategy.isNotEmpty && sidecarSocksPort == 0) {
+  if (p.zapretStrategy.isNotEmpty &&
+      sidecarSocksPort == 0 &&
+      p.protocol != Protocol.shadowsocks) {
     _chainThroughUnderlay(outbound, zapretTestOutbounds, zapretUnderlayTag);
   }
   // Build 2245 (feature 13): detour hops in the test
   // config too — appended after the zapret hop by the
   // tail-walking chain helper.
-  if (sidecarSocksPort == 0 && detourChain.isNotEmpty) {
+  if (sidecarSocksPort == 0 &&
+      p.protocol != Protocol.shadowsocks &&
+      detourChain.isNotEmpty &&
+      !detourChain.any((h) => h.protocol == Protocol.shadowsocks)) {
     final firstHop = _addDetourOutbounds(detourChain, s, zapretTestOutbounds);
     if (firstHop != null) {
       _chainThroughUnderlay(outbound, zapretTestOutbounds, firstHop);

@@ -128,7 +128,7 @@ void main() {
       );
       expect(
         read('lib/ui/ember/aether_pages.dart'),
-        contains('controller.exitTrace != null'),
+        contains('aetherExitProven('), // PIN 2259 H2/M7
       );
     });
   });

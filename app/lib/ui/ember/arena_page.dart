@@ -907,6 +907,9 @@ class _ArenaPageState extends State<ArenaPage>
         await xray.addProfile(profile);
       }
       xray.selectedProfileId = profile.id;
+      // Build 2259 (scan M5): direct assignment is a
+      // selection path — armed chain + SS neutralizes.
+      xray.neutralizeSsChainFor(profile);
       await xray.connect();
       if (mounted) {
         setState(() {

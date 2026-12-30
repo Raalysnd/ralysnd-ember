@@ -212,8 +212,15 @@ class _AetherStatusCard extends StatelessWidget {
             ).emberAetherPagesCloudflareMasqueInMasque,
             _ => 'CLOUDFLARE · ${title.toUpperCase()}',
           };
+    // Build 2259 (scan H2/M7): Connected only on the
+    // shared proven predicate (warp=on/plus, not stale).
     final stateWord =
-        on && !controller.exitUnverified && controller.exitTrace != null
+        aetherExitProven(
+          connected: on,
+          exitUnverified: controller.exitUnverified,
+          exitTrace: controller.exitTrace,
+          dataPlaneStale: controller.dataPlaneStale,
+        )
         ? AppLocalizations.of(context).emberHomeConnected
         : on
         ? AppLocalizations.of(context).emberShellTunnelUpNotProven
@@ -261,9 +268,12 @@ class _AetherStatusCard extends StatelessWidget {
                 // Round-3 (scan 25): green only on the
                 // verified exit trace, like the word.
                 color:
-                    on &&
-                        !controller.exitUnverified &&
-                        controller.exitTrace != null
+                    aetherExitProven(
+                      connected: on,
+                      exitUnverified: controller.exitUnverified,
+                      exitTrace: controller.exitTrace,
+                      dataPlaneStale: controller.dataPlaneStale,
+                    )
                     ? Ember.green
                     : on || state.running || controller.connecting
                     ? Ember.amber
@@ -2702,9 +2712,12 @@ class AetherAboutView extends StatelessWidget {
                           // Connected only on a verified exit
                           // trace (the home hero's rule).
                           color:
-                              controller.connected &&
-                                  !controller.exitUnverified &&
-                                  controller.exitTrace != null
+                              aetherExitProven(
+                                connected: controller.connected,
+                                exitUnverified: controller.exitUnverified,
+                                exitTrace: controller.exitTrace,
+                                dataPlaneStale: controller.dataPlaneStale,
+                              )
                               ? Ember.green
                               : controller.connected || state.running
                               ? Ember.amber
@@ -2716,9 +2729,12 @@ class AetherAboutView extends StatelessWidget {
                       Text(
                         localizeEngineMessage(
                           AppLocalizations.of(context),
-                          (controller.connected &&
-                                  !controller.exitUnverified &&
-                                  controller.exitTrace != null
+                          (aetherExitProven(
+                                connected: controller.connected,
+                                exitUnverified: controller.exitUnverified,
+                                exitTrace: controller.exitTrace,
+                                dataPlaneStale: controller.dataPlaneStale,
+                              )
                               ? AppLocalizations.of(context).emberHomeConnected
                               : controller.connected
                               ? AppLocalizations.of(context)

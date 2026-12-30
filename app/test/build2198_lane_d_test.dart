@@ -199,8 +199,10 @@ void main() {
         ),
         isTrue,
       );
-      // Non-anchored fake works on a plain TCP dial.
-      expect(tcpDesyncApplies(_p(Protocol.shadowsocks), 'zap-fake'), isTrue);
+      // PIN UPDATED by build 2259 (scan H1): SS ignores
+      // dialerProxy, so the desync hop never shapes it.
+      expect(tcpDesyncApplies(_p(Protocol.shadowsocks), 'zap-fake'), isFalse);
+      expect(tcpDesyncApplies(_p(Protocol.socks), 'zap-fake'), isTrue);
     });
 
     test('shapes exclude UDP transports', () {

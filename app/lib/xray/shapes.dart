@@ -89,11 +89,14 @@ List<String> shapesFor(Profile p) {
 /// SNI-anchored strategy additionally needs a TLS/
 /// REALITY ClientHello with a server name to anchor to.
 bool tcpDesyncApplies(Profile p, String candidateId) {
+  // Build 2259 (scan H1): Shadowsocks is NOT a desync
+  // candidate — the zapret hop rides dialerProxy, which
+  // the core's SS outbound ignores (proven 2256), so the
+  // hop would never shape the SS dial.
   const tcpDialProtos = {
     Protocol.vless,
     Protocol.vmess,
     Protocol.trojan,
-    Protocol.shadowsocks,
     Protocol.socks,
     Protocol.http,
   };

@@ -315,10 +315,10 @@ void main() {
       expect(refusal, contains('served by the sidecar core'));
     });
 
-    test('fronting OFF: psiphon keeps 2125 answer, warp refused (2258)', () {
-      // 2258: SS-inside-WARP removed, so warp+SS is now
-      // refused even with fronting off; other underlays
-      // keep the 2125 no-refusal answer.
+    test('fronting OFF: SS refused under psiphon and warp (2259 H1)', () {
+      // PIN UPDATED by build 2259 (scan H1): SS ignores
+      // dialerProxy under every underlay, so psiphon+SS
+      // is refused like warp+SS.
       expect(
         validateChainEntry(
           name: 'c',
@@ -326,7 +326,7 @@ void main() {
           profileId: 'ss1',
           profiles: [exit()],
         ),
-        isNull,
+        isNotNull,
       );
       expect(
         validateChainEntry(

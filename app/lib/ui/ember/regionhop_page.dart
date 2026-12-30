@@ -396,6 +396,7 @@ class _RegionHopPageState extends State<RegionHopPage>
         _previousSelection = xray.selectedProfileId;
       }
       xray.selectedProfileId = profile.id;
+      xray.neutralizeSsChainFor(profile); // 2259 scan M5
       await xray.connect();
       // The exit-IP probe for the location being
       // connected runs once, here — never on the poll.
@@ -417,6 +418,11 @@ class _RegionHopPageState extends State<RegionHopPage>
           previous.isNotEmpty &&
           xray.profiles.any((p) => p.id == previous)) {
         xray.selectedProfileId = previous;
+        // Build 2259 (scan M5): restoring an SS selection
+        // neutralizes an armed chain entry too.
+        xray.neutralizeSsChainFor(
+          xray.profiles.where((p) => p.id == previous).firstOrNull,
+        );
         await xray.save();
       }
     } finally {

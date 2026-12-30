@@ -1298,6 +1298,12 @@ class LanternVpnService : VpnService() {
             var connectedSinceMs = 0L
             var seenProofEpoch = proofEpoch
             var proofSettled = false
+            // Build 2259 (scan M7): stale-data-plane
+            // tracking for the proven latch — last
+            // counter totals and when they last moved.
+            var lastTrafficUp = -1L
+            var lastTrafficDown = -1L
+            var lastTrafficMoveMs = 0L
             while (!stopping.get() && LanternStateStore.running && gen == watchGen) {
                 val connected = runCatching { bridge.connected() }
                     .getOrDefault(false)
@@ -1318,6 +1324,9 @@ class LanternVpnService : VpnService() {
                         connectedSinceMs = System.currentTimeMillis()
                         seenProofEpoch = proofEpoch
                         proofSettled = false
+                        lastTrafficUp = traffic.first
+                        lastTrafficDown = traffic.second
+                        lastTrafficMoveMs = connectedSinceMs
                         LanternStateStore.stage = "starting"
                         // The kill-switch duplicate: taken
                         // once the bridge has a TUN to dup.
@@ -1328,6 +1337,49 @@ class LanternVpnService : VpnService() {
                         updateNotification()
                     }
                     applySelectedServer()
+                    // Build 2259 (scan M7): the proven latch
+                    // re-proves on staleness. Ten minutes
+                    // with zero counter movement while the
+                    // core claims connected clears proven
+                    // (orange demotes) and rebases the
+                    // proof — fresh volume must earn it
+                    // back. The session is never torn down
+                    // (owner guard); idle-but-alive simply
+                    // reads unproven until traffic moves.
+                    run {
+                        val trafficNow =
+                            LanternStateStore.sessionTraffic()
+                        val nowMs = System.currentTimeMillis()
+                        if (trafficNow.first >= 0 &&
+                            trafficNow.second >= 0
+                        ) {
+                            if (trafficNow.first != lastTrafficUp ||
+                                trafficNow.second != lastTrafficDown
+                            ) {
+                                lastTrafficUp = trafficNow.first
+                                lastTrafficDown = trafficNow.second
+                                lastTrafficMoveMs = nowMs
+                            } else if (LanternStateStore.proven &&
+                                lastTrafficMoveMs > 0 &&
+                                nowMs - lastTrafficMoveMs >= 600_000
+                            ) {
+                                LanternStateStore.proven = false
+                                LanternStateStore.stage = "unproven"
+                                proofBaseUp = trafficNow.first
+                                proofBaseDown = trafficNow.second
+                                connectedSinceMs = nowMs
+                                proofSettled = true
+                                lastTrafficMoveMs = nowMs
+                                CrashLog.breadcrumb(
+                                    this@LanternVpnService,
+                                    "lantern:proven-stale (no " +
+                                        "traffic for 10 min; " +
+                                        "re-proof required)",
+                                )
+                                updateNotification()
+                            }
+                        }
+                    }
                     if (!LanternStateStore.proven) {
                         val traffic = LanternStateStore.sessionTraffic()
                         val nowMs = System.currentTimeMillis()
@@ -1682,8 +1734,21 @@ class LanternVpnService : VpnService() {
         stopping.set(true)
         closeTunDup()
         runCatching { bridge.close() }
+        // Build 2259 (scan M8): onDestroy clears the
+        // whole live claim and republishes, like
+        // stopTunnelInternal — a destroyed service must
+        // not leave connected=true (or a stale exit
+        // identity) standing in the published state.
+        LanternStateStore.killSwitchHeld = false
         LanternStateStore.running = false
+        LanternStateStore.connected = false
         LanternStateStore.proven = false
+        LanternStateStore.stage = "idle"
+        LanternStateStore.exitCity = ""
+        LanternStateStore.exitCountry = ""
+        LanternStateStore.exitCode = ""
+        LanternStateStore.selectedTag = ""
+        LanternStateStore.republish()
         worker.shutdownNow()
         statusWorker.shutdownNow()
         super.onDestroy()

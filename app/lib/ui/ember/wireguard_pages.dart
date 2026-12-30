@@ -356,16 +356,28 @@ const wgProofUpBytes = 8192;
   // without this leg a verified session whose exit lookup
   // had not landed read Connected on home/shell and "no
   // response yet" here.
-  if (s.verified) {
+  // Build 2259 (scan H3): AWG first — its rule below
+  // governs even over a verified latch.
+  if (!xray.awgSession && s.verified) {
     return (
       proven: true,
       line: l?.emberWireguardPagesTrafficIsFlowing ?? 'Traffic is flowing',
     );
   }
   if (xray.awgSession) {
+    // Build 2259 (scan H3): proven needs a FRESH
+    // handshake (<=180 s) and a verified exit
+    // (awgSessionProven) — a stale handshake, or the
+    // AWG exit-unverified stamp, never stays
+    // orange/Connected. The handshake line still shows
+    // the age honestly either way.
+    final proven = awgSessionProven(
+      handshakeAgeSec: s.awgHandshakeAgeSec,
+      exitUnverified: xray.wgExitUnverified,
+    );
     return s.awgHandshakeAgeSec >= 0
         ? (
-            proven: true,
+            proven: proven,
             line:
                 l?.emberWireguardPagesHandshakeSAgo(
                   (latDigits(s.awgHandshakeAgeSec)).toString(),
@@ -438,6 +450,10 @@ bool xraySessionProven(XrayController xray, {int? nowMs}) {
   // trafficProven. Adoption alone never proves.
   if (xray.bridgeSessionActive) return xray.bridgeSessionProven;
   if (!s.running) return false;
+  // Build 2259 (scan H3): an AWG session proves only
+  // by the fresh-handshake + verified-exit rule; a
+  // verified latch never overrides it.
+  if (xray.awgSession) return wgPeerLiveness(xray, null, nowMs).proven;
   if (s.verified) return true;
   final p = xray.sessionProfile;
   if (p == null || p.protocol != Protocol.wireguard) return false;

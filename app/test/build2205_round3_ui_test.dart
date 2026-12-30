@@ -210,7 +210,7 @@ void main() {
         settings,
         contains('controller.state.connected && controller.trafficProven'),
       );
-      expect(settings, contains('c.exitTrace != null'));
+      expect(settings, contains('aetherExitProven(')); // PIN 2259 H2/M7
       expect(settings, contains("openvpn.state.phase == 'connected'"));
       for (final f in [
         'lib/ui/ember/ember_home.dart',
@@ -243,7 +243,7 @@ void main() {
         );
       }
       final aether = read('lib/ui/ember/aether_pages.dart');
-      expect(aether, contains('!controller.exitUnverified'));
+      expect(aether, contains('exitUnverified: controller.exitUnverified')); // PIN 2259
       // 62: hero word wraps, no ellipsis.
       final hero = aether.substring(
         aether.indexOf('_aetherHeroWord(controller)'),

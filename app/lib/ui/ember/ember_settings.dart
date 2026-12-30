@@ -1134,7 +1134,12 @@ class _WarpSection extends StatelessWidget {
     // exit trace, else the unproven word.
     final stateWord = c == null
         ? l.navSettings
-        : c.connected && !c.exitUnverified && c.exitTrace != null
+        : aetherExitProven(
+            connected: c.connected,
+            exitUnverified: c.exitUnverified,
+            exitTrace: c.exitTrace,
+            dataPlaneStale: c.dataPlaneStale,
+          )
         ? l.statusConnected
         : c.connected
         ? l.emberShellTunnelUpNotProven

@@ -866,6 +866,47 @@ String migratedUnderlay2258({
     ? 'none'
     : underlay;
 
+/// Build 2259 (scan H1/M5): the general form of the 2258
+/// block — a Shadowsocks profile under ANY armed chain
+/// entry (Psiphon/DNSTT/OLCRTC/WARP underlay, or the
+/// exit-never-dialed-direct WARP entry) would dial
+/// direct while claiming the chain, because the core's
+/// SS outbound ignores dialerProxy (proven 2256). The
+/// WARP overlay (exit leg) is not an entry and is never
+/// blocked. Pure, unit-locked.
+bool ssChainComboBlocked({
+  required String underlay,
+  required bool shadowsocks,
+  bool exitNeverDialedDirect = false,
+}) =>
+    shadowsocks &&
+    ((underlay.isNotEmpty && underlay != 'none') || exitNeverDialedDirect);
+
+/// Build 2259 (scan H3): AmneziaWG proven needs a FRESH
+/// handshake (WireGuard rejects keys after 180 s, so an
+/// older handshake proves nothing current) AND a
+/// verified exit — wgExitUnverified (the AWG stamp
+/// since 2257: no live exit read exists) vetoes the
+/// orange/Connected word however fresh the handshake.
+/// Pure, unit-locked.
+bool awgSessionProven({
+  required int handshakeAgeSec,
+  required bool exitUnverified,
+}) => !exitUnverified && handshakeAgeSec >= 0 && handshakeAgeSec <= 180;
+
+/// Build 2259 (Low): a user profile NAMED 'EmberWarp'
+/// must not stamp the session as the standalone WARP
+/// session — the name alone was the stamp. When the
+/// connected profile is known and carries that name,
+/// it is a V2Ray profile session; the standalone WARP
+/// session has no connected profile. Pure.
+bool warpSessionStamp({
+  required bool running,
+  required String sampleName,
+  required String? connectedProfileName,
+}) =>
+    running && sampleName == 'EmberWarp' && connectedProfileName != 'EmberWarp';
+
 /// Build 2164 (WS-3a): the per-session budget for exit-info
 /// lookups. Up to 2163 a failed lookup retried on the
 /// exitRetryDelay schedule FOREVER and silently
@@ -1813,7 +1854,13 @@ class XrayController extends ChangeNotifier {
   /// and watchdog stood down, the exit fetch dialed the
   /// dead warp port). Transitions journal (A-L2).
   void _stampSessionKind(XrayState sample) {
-    final warp = sample.running && sample.name == warpSessionName;
+    // Build 2259 (Low): a profile named EmberWarp is
+    // not the standalone WARP session.
+    final warp = warpSessionStamp(
+      running: sample.running,
+      sampleName: sample.name,
+      connectedProfileName: _profileById(_connectedProfileId)?.name,
+    );
     final awg = sample.running && sample.awg;
     if (warp == warpSession && awg == awgSession) return;
     warpSession = warp;
@@ -5455,24 +5502,12 @@ class XrayController extends ChangeNotifier {
       chainNotice = reason;
       notifyListeners();
     }
-    // Build 2258 migration: armed settings (underlay=warp
-    // + SS selected) neutralize with journal + notice.
-    if (ssWarpComboBlocked(
-      underlay: settings.underlay,
-      shadowsocks: selected?.protocol == Protocol.shadowsocks,
-    )) {
-      settings.underlay = migratedUnderlay2258(
-        underlay: settings.underlay,
-        selectedIsShadowsocks: true,
-      );
-      const notice =
-          'Shadowsocks inside WARP was removed: the WARP '
-          'underlay was turned off for the selected '
-          'Shadowsocks profile. It was NOT left dialing '
-          'direct as a chain.';
-      diagnostics.add('chain', notice, ok: false);
-      chainNotice = notice;
-      lastError = notice;
+    // Build 2258/2259 migration: armed settings (any
+    // chain entry + SS selected) neutralize with
+    // journal + notice — never left dialing direct as
+    // a chain.
+    if (neutralizeSsChainFor(selected)) {
+      lastError = chainNotice;
       unawaited(_save());
       notifyListeners();
     }
@@ -7577,7 +7612,10 @@ class XrayController extends ChangeNotifier {
       for (final p in clash.profiles) {
         p.subscriptionId = subscriptionId;
         profiles.add(p);
-        if (selectedProfileId.isEmpty) selectedProfileId = p.id;
+        if (selectedProfileId.isEmpty) {
+          selectedProfileId = p.id;
+          neutralizeSsChainFor(p); // 2259 M5
+        }
       }
       if (clash.profiles.isNotEmpty) unawaited(_save());
       // Build 2240 (scan M6): the synchronous import path
@@ -7596,7 +7634,10 @@ class XrayController extends ChangeNotifier {
     for (final p in parsed) {
       p.subscriptionId = subscriptionId;
       profiles.add(p);
-      if (selectedProfileId.isEmpty) selectedProfileId = p.id;
+      if (selectedProfileId.isEmpty) {
+        selectedProfileId = p.id;
+        neutralizeSsChainFor(p); // 2259 M5
+      }
     }
     if (parsed.isNotEmpty) unawaited(_save());
     // Build 2240 (scan M6): see the Clash branch above.
@@ -7767,7 +7808,10 @@ class XrayController extends ChangeNotifier {
           continue;
         }
         profiles.add(p);
-        if (selectedProfileId.isEmpty) selectedProfileId = p.id;
+        if (selectedProfileId.isEmpty) {
+          selectedProfileId = p.id;
+          neutralizeSsChainFor(p); // 2259 M5
+        }
         addedWg++;
       }
       if (addedWg > 0) {
@@ -7806,7 +7850,10 @@ class XrayController extends ChangeNotifier {
       for (final p in clash.profiles) {
         if (!known.add(profileImportKey(p))) continue;
         profiles.add(p);
-        if (selectedProfileId.isEmpty) selectedProfileId = p.id;
+        if (selectedProfileId.isEmpty) {
+          selectedProfileId = p.id;
+          neutralizeSsChainFor(p); // 2259 M5
+        }
         addedClash++;
       }
       if (addedClash > 0) {
@@ -7863,7 +7910,10 @@ class XrayController extends ChangeNotifier {
       try {
         final profile = await fetchLanternPrivateServerProfile(link);
         profiles.add(profile);
-        if (selectedProfileId.isEmpty) selectedProfileId = profile.id;
+        if (selectedProfileId.isEmpty) {
+          selectedProfileId = profile.id;
+          neutralizeSsChainFor(profile); // 2259 M5
+        }
         added++;
       } on LanternImportException catch (e) {
         errors.add(e.message);
@@ -7944,7 +7994,10 @@ class XrayController extends ChangeNotifier {
         continue;
       }
       profiles.add(p);
-      if (selectedProfileId.isEmpty) selectedProfileId = p.id;
+      if (selectedProfileId.isEmpty) {
+        selectedProfileId = p.id;
+        neutralizeSsChainFor(p); // 2259 M5
+      }
       added++;
     }
     // Build 2095 (V2Ray journey audit #1): nothing above read
@@ -8036,7 +8089,10 @@ class XrayController extends ChangeNotifier {
             continue;
           }
           profiles.add(p);
-          if (selectedProfileId.isEmpty) selectedProfileId = p.id;
+          if (selectedProfileId.isEmpty) {
+            selectedProfileId = p.id;
+            neutralizeSsChainFor(p); // 2259 M5
+          }
           added++;
         }
         // Build 2240 (scan M6): a pasted subscription BODY
@@ -8091,7 +8147,10 @@ class XrayController extends ChangeNotifier {
             continue;
           }
           profiles.add(p);
-          if (selectedProfileId.isEmpty) selectedProfileId = p.id;
+          if (selectedProfileId.isEmpty) {
+            selectedProfileId = p.id;
+            neutralizeSsChainFor(p); // 2259 M5
+          }
           added++;
         }
         // Build 2240 (scan M6): mixed paste body route —
@@ -9218,6 +9277,7 @@ class XrayController extends ChangeNotifier {
       );
       selectedProfileId =
           (sameProtocol.isNotEmpty ? sameProtocol.first : profiles.first).id;
+      neutralizeSsChainFor(selected); // 2259 scan M5
     }
     await _save();
     notifyListeners();
@@ -10175,7 +10235,10 @@ class XrayController extends ChangeNotifier {
     // Build 2220 (Low C1): taking a damaged entry's
     // id supersedes it now, not at the next save.
     _purgeSupersededDamaged();
-    if (selectedProfileId.isEmpty) selectedProfileId = p.id;
+    if (selectedProfileId.isEmpty) {
+      selectedProfileId = p.id;
+      neutralizeSsChainFor(p); // 2259 M5
+    }
     await _save();
     notifyListeners();
   }
@@ -10579,6 +10642,14 @@ class XrayController extends ChangeNotifier {
     }
     if (!detourEligible(p) ||
         resolved.chain.any((h) => !detourHopEligible(h))) {
+      // Build 2259 (scan H1): name the SS fact plainly.
+      if (p.protocol == Protocol.shadowsocks ||
+          resolved.chain.any((h) => h.protocol == Protocol.shadowsocks)) {
+        return 'A detour cannot carry ${p.name} — the '
+            'core dials Shadowsocks direct and would '
+            'skip the detour chain. Clear the detour or '
+            'pick a non-Shadowsocks config for the chain.';
+      }
       return 'A detour cannot carry ${p.name} — detours ride '
           'the Xray core over TCP, and this config or a hop '
           'is served by another engine. Clear the detour or '
@@ -10657,27 +10728,55 @@ class XrayController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Build 2259 (scan H1/M5): THE central neutralization
+  /// for an armed chain entry meeting a Shadowsocks
+  /// profile. Every selection path — select, per-network
+  /// preselect, Arena, RegionHop, fallback/group walks,
+  /// load/restore migration — funnels here instead of
+  /// re-implementing the 2258 SS+WARP shape, so no path
+  /// can leave SS armed under Psiphon/DNSTT/OLCRTC/WARP
+  /// or exit-never-dialed-direct (SS ignores
+  /// dialerProxy: the chain would be a lie and the dial
+  /// direct). Disarms with journal + notice; returns
+  /// whether anything changed. Plain SS and every
+  /// non-SS selection are untouched.
+  bool neutralizeSsChainFor(Profile? p) {
+    if (p == null ||
+        !ssChainComboBlocked(
+          underlay: settings.underlay,
+          shadowsocks: p.protocol == Protocol.shadowsocks,
+          exitNeverDialedDirect: settings.exitNeverDialedDirect,
+        )) {
+      return false;
+    }
+    final armed = <String>[
+      if (settings.underlay.isNotEmpty && settings.underlay != 'none')
+        '${settings.underlay} underlay',
+      if (settings.exitNeverDialedDirect) 'exit-never-dialed-direct',
+    ].join(' + ');
+    settings.underlay = 'none';
+    settings.exitNeverDialedDirect = false;
+    final notice =
+        'A Shadowsocks profile cannot ride a chain entry '
+        '(the core dials Shadowsocks direct), so the '
+        'armed $armed was turned off for this '
+        'Shadowsocks profile. Plain Shadowsocks still '
+        'works; pick another profile for the chain.';
+    diagnostics.add('chain', notice, ok: false);
+    chainNotice = notice;
+    return true;
+  }
+
   void select(Profile p, {bool labRestoreDial = false}) {
     // Build 2087: an explicit choice — the per-network winner
     // memory yields to it for the rest of this session (see
     // [_userChoseSelection]).
     _userChoseSelection = true;
     selectedProfileId = p.id;
-    // Build 2258: picking SS while the WARP underlay is
-    // armed neutralizes the underlay (SS-in-WARP removed)
-    // with journal + notice — never an armed combo.
-    if (ssWarpComboBlocked(
-      underlay: settings.underlay,
-      shadowsocks: p.protocol == Protocol.shadowsocks,
-    )) {
-      settings.underlay = 'none';
-      const notice =
-          'Shadowsocks inside WARP was removed: the WARP '
-          'underlay was turned off for this Shadowsocks '
-          'profile.';
-      diagnostics.add('chain', notice, ok: false);
-      chainNotice = notice;
-    }
+    // Build 2258/2259: picking SS while a chain entry is
+    // armed neutralizes it with journal + notice — never
+    // an armed combo (see neutralizeSsChainFor).
+    neutralizeSsChainFor(p);
     unawaited(_save());
     notifyListeners();
     // Build 2190 (LC-3): a user server tap during the Lab's
@@ -11170,21 +11269,9 @@ class XrayController extends ChangeNotifier {
     dpiRemoteStrategies = newDpiRemoteStrategies;
     dpiRemoteUpdatedMs = newDpiRemoteUpdatedMs;
     selectedProfileId = newSelectedId;
-    // Build 2258: a restored armed SS-in-WARP setting
+    // Build 2258/2259: a restored armed SS chain setting
     // neutralizes like the upgrade migration.
-    if (ssWarpComboBlocked(
-      underlay: settings.underlay,
-      shadowsocks: selected?.protocol == Protocol.shadowsocks,
-    )) {
-      settings.underlay = 'none';
-      diagnostics.add(
-        'chain',
-        'Restored Shadowsocks-inside-WARP setting '
-            'neutralized: WARP underlay off for the '
-            'selected Shadowsocks profile (feature removed).',
-        ok: false,
-      );
-    }
+    neutralizeSsChainFor(selected);
     // Build 2095 (audit 4a-2): a restore never carries a
     // live-session claim — the field used to keep whatever
     // the target (or the backup) last wrote, so a restart
@@ -12878,6 +12965,7 @@ class XrayController extends ChangeNotifier {
       final best = candidates.first;
       _adaptiveSwitches++;
       selectedProfileId = best.id;
+      neutralizeSsChainFor(best); // 2259 scan M5
       final gen = _tunnelGen;
       try {
         // The seamless path first (build 2039): the VPN stays
@@ -13100,6 +13188,7 @@ class XrayController extends ChangeNotifier {
     final profileId = _reconnectProfileId;
     if (kind != 'warp' && profileId.isNotEmpty) {
       selectedProfileId = profileId;
+      neutralizeSsChainFor(_profileById(profileId)); // 2259 M5
     }
     try {
       switch (kind) {
@@ -13858,6 +13947,7 @@ class XrayController extends ChangeNotifier {
           ok: true,
         );
         selectedProfileId = member.id;
+        neutralizeSsChainFor(member); // 2259 scan M5
         final gen = _tunnelGen;
         var switched = false;
         try {
@@ -14698,18 +14788,23 @@ class XrayController extends ChangeNotifier {
   /// Applies to the NEXT V2Ray session: a running session
   /// keeps the shape it started with.
   Future<void> setUnderlay(String value) async {
-    // Build 2258: SS+WARP underlay is blocked (feature
-    // removed; SS ignores dialerProxy, so the combo
+    // Build 2258/2259: an SS profile under ANY underlay
+    // is blocked (SS ignores dialerProxy, so the combo
     // would dial direct while claiming a chain).
-    if (ssWarpComboBlocked(
+    if (ssChainComboBlocked(
       underlay: value,
       shadowsocks: selected?.protocol == Protocol.shadowsocks,
     )) {
-      const notice =
-          'Shadowsocks inside WARP was removed — the '
-          'WARP underlay cannot be armed for a '
-          'Shadowsocks profile. Plain WARP and plain '
-          'Shadowsocks still work separately.';
+      final notice = value == 'warp'
+          ? 'Shadowsocks inside WARP was removed — the '
+                'WARP underlay cannot be armed for a '
+                'Shadowsocks profile. Plain WARP and plain '
+                'Shadowsocks still work separately.'
+          : 'The $value underlay cannot be armed for a '
+                'Shadowsocks profile — the core dials '
+                'Shadowsocks direct and would skip the '
+                'chain. Pick another profile for the '
+                'chain, or plain Shadowsocks.';
       diagnostics.add('chain', notice, ok: false);
       chainNotice = notice;
       lastError = notice;
@@ -17089,6 +17184,24 @@ class XrayController extends ChangeNotifier {
       );
       return false;
     }
+    // Build 2259 (scan M4): a seamless switch to SS
+    // while a chain entry is ARMED in settings would
+    // rotate SS in under an armed underlay/exit-never
+    // claim, bypassing the connect funnel's refusal.
+    // Refuse the seamless path; the caller's full
+    // connect neutralizes/refuses in plain words.
+    if (ssChainComboBlocked(
+      underlay: settings.underlay,
+      shadowsocks: next.protocol == Protocol.shadowsocks,
+      exitNeverDialedDirect: settings.exitNeverDialedDirect,
+    )) {
+      _noteSwitchRefusal(
+        'A Shadowsocks profile cannot ride the armed '
+        'chain entry — switching needs a full reconnect '
+        'so the chain setting is dealt with plainly.',
+      );
+      return false;
+    }
     if (!seamlessSwitchAllowed(
       running: state.running,
       warpSession: warpSession,
@@ -17255,6 +17368,9 @@ class XrayController extends ChangeNotifier {
         // keeps the saved switch — read fresh here, so a
         // toggle since the connect lands on the next switch.
         smartIranEnabled: (await _loadSmartIranPrefs()).enabled,
+        // Build 2259 (scan M12): a WG switch keeps the
+        // multi-peer group, like every other rotate.
+        wgPeerProfiles: _wgPeersFor(dialProfile),
         detourChain: detourChainOf(dialProfile),
       );
       // Build 2127 (H1): the Zapret proxy's flags are
@@ -19731,6 +19847,10 @@ class XrayController extends ChangeNotifier {
           for (final p in profiles) {
             if (p.id == chosen.profileId) {
               selectedProfileId = p.id;
+              // Build 2259 (scan M5): preselection is a
+              // selection path too — an armed chain entry
+              // meeting SS neutralizes here.
+              neutralizeSsChainFor(p);
               diagnostics.add(
                 'connect',
                 'Dynamic selection: ${pick.reason}',
@@ -19760,6 +19880,7 @@ class XrayController extends ChangeNotifier {
     for (final p in profiles) {
       if (p.id == id) {
         selectedProfileId = p.id;
+        neutralizeSsChainFor(p); // 2259 scan M5
         unawaited(_save());
         notifyListeners();
         return true;
@@ -19966,6 +20087,10 @@ class XrayController extends ChangeNotifier {
         attempts++;
         _lastConnectTries = 1 + attempts;
         selectedProfileId = next.id;
+        // Build 2259 (scan M5): a walk landing on SS
+        // neutralizes an armed chain entry before the
+        // dial, with notice — never SS direct as a chain.
+        neutralizeSsChainFor(next);
         try {
           await _connectSelected();
           adaptiveNotice =
@@ -22435,17 +22560,33 @@ class XrayController extends ChangeNotifier {
     final fresh = _profileById(current.id);
     if (fresh == null) return;
     try {
+      // Build 2259 (scan M13): a hot-swap rotation
+      // carries the SAME full session shape as the
+      // other rotate sites — server-name/provider pins,
+      // WG peers, Smart Iran, sniff guard — instead of
+      // silently dropping them on the refreshed config.
+      final smartIranOn = (await _loadSmartIranPrefs()).enabled;
       final config = buildTunnelConfig(
         fresh,
         settings,
         // A hot-swap keeps the live session's chain shape.
         psiphonUnderlay: _sessionUnderlay == 'psiphon',
         warpUnderlay: _sessionUnderlay == 'warp',
-        warpOverlay: _sessionChainOverlay == 'warp',
+        warpOverlay: _sessionChainOverlay == 'warp' && _sessionSidecarPort == 0,
         warp: warpProfile,
         dnsttUnderlay: _sessionUnderlay == 'dnstt',
         olcrtcUnderlay: _sessionUnderlay == 'olcrtc',
-        detourChain: detourChainOf(fresh),
+        wgWstunnelPort: _sessionWgWstunnelPort,
+        sidecarSocksPort: _sessionSidecarPort,
+        wgPeerProfiles: _wgPeersFor(fresh),
+        sniffGuardFragment: _sessionSniffGuardFor2181(fresh).tlsFragment,
+        sniffGuardQuicDecoy: _sessionSniffGuardFor2181(fresh).quicDecoy,
+        smartIranEnabled: smartIranOn,
+        serverHostPins: _mergedServerPins(
+          _sessionServerPins,
+          settings.providerDnsEnabled ? _sessionProviderPins : const {},
+        ),
+        detourChain: _sessionSidecarPort == 0 ? detourChainOf(fresh) : const [],
       );
       // LAN restamp before every rotateConfig site (2192 r6).
       _sessionLanShare = settings.lanShareEnabled;
@@ -22996,19 +23137,42 @@ class XrayController extends ChangeNotifier {
       // the combo would dial direct from Iran while
       // claiming a chain. Never silent direct, never
       // WARP-only presented as SS.
-      if (p.protocol == Protocol.shadowsocks &&
-          (settings.underlay == 'warp' || settings.exitNeverDialedDirect)) {
+      // Build 2259 (scan H1): EVERY chain entry, not
+      // only WARP — Psiphon/DNSTT/OLCRTC underlays ride
+      // the same dialerProxy SS ignores.
+      if (ssChainComboBlocked(
+        underlay: settings.underlay,
+        shadowsocks: p.protocol == Protocol.shadowsocks,
+        exitNeverDialedDirect: settings.exitNeverDialedDirect,
+      )) {
         const reason =
-            'Shadowsocks inside WARP was removed, and a '
-            'Shadowsocks profile cannot ride the WARP '
-            'underlay/entry — connect refused instead of '
-            'dialing direct as a chain. Turn the WARP '
-            'underlay (and exit-never-dialed-direct) off '
-            'for plain Shadowsocks, or pick another '
-            'profile for the WARP chain.';
+            'A Shadowsocks profile cannot ride a chain '
+            'entry (underlay or exit-never-dialed-direct) '
+            '— the core dials Shadowsocks direct, so '
+            'connect is refused instead of dialing direct '
+            'as a chain. Turn the underlay (and '
+            'exit-never-dialed-direct) off for plain '
+            'Shadowsocks, or pick another profile for '
+            'the chain.';
         diagnostics.add('chain', reason, ok: false);
         chainNotice = reason;
         throw StateError(reason);
+      }
+      // Build 2259 (scan M14): fragment/sniff-guard
+      // fragment cannot shape this protocol's dial —
+      // say so instead of leaving a dead toggle looking
+      // applied. The builder emits no frag chain for it.
+      if ((settings.fragmentEnabled || p.afTcpNoise) &&
+          !fragmentAppliesTo(p) &&
+          !servedViaSidecar(p)) {
+        diagnostics.add(
+          'connect',
+          'Fragment does not apply to ${p.protocol.label} '
+              '— it shapes TLS-stream configs '
+              '(VLESS/VMess/Trojan) only, so this session '
+              'dials without it.',
+          ok: false,
+        );
       }
       final sidecarServed = servedViaSidecar(p);
       if (sidecarServed && settings.underlay != 'none') {

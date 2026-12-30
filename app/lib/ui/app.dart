@@ -211,7 +211,11 @@ class VpnApp extends StatelessWidget {
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       debugShowCheckedModeBanner: false,
       locale: settings.locale,
-      supportedLocales: AppLocalizations.supportedLocales,
+      // Build 2259 (Lane B Low): only en/fa are real
+      // selectable locales (AppSettings.supportedLanguages);
+      // the generated list still carries the donor's
+      // other ARBs, which stay in tree untouched.
+      supportedLocales: const [Locale('en'), Locale('fa')],
       localeListResolutionCallback: (locales, _) =>
           AppSettings.localeOf(AppSettings.languageForList(locales)),
       localizationsDelegates: const [

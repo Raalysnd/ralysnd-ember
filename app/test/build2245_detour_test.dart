@@ -54,11 +54,12 @@ List<String> tags(Map<String, dynamic> config) => (config['outbounds'] as List)
 void main() {
   group('build 2245 detour eligibility and chain resolution', () {
     test('only Xray-core TCP profiles are eligible', () {
+      // PIN UPDATED by build 2259 (scan H1): SS is
+      // detour-ineligible (core SS ignores dialerProxy).
       for (final protocol in [
         Protocol.vless,
         Protocol.vmess,
         Protocol.trojan,
-        Protocol.shadowsocks,
         Protocol.socks,
         Protocol.http,
       ]) {
@@ -71,6 +72,7 @@ void main() {
         );
       }
       for (final protocol in [
+        Protocol.shadowsocks,
         Protocol.wireguard,
         Protocol.hysteria2,
         Protocol.tuic,

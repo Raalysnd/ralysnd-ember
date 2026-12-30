@@ -151,7 +151,9 @@ void main() {
       // pre-adoption error). The helper itself is defined
       // outside this body, so it is not counted here.
       // PIN UPDATED 2207 N1: + adopted-Bridge refusal.
-      expect('_noteSwitchRefusal('.allMatches(body).length, 13);
+      // PIN UPDATED by build 2259 (scan M4): + SS armed
+      // chain-entry seamless refusal.
+      expect('_noteSwitchRefusal('.allMatches(body).length, 14);
       expect(
         body,
         contains('switchFailureReason = \'\';'),

@@ -136,10 +136,12 @@ void main() {
             'sharedRelayEnabledForDonor(donor);'),
       );
     });
-    test('Mozilla TUN IPv6 shape + geo seed never overwrites', () {
+    test('Mozilla TUN IPv6 shape + geo seed floor (2259 Low)', () {
       expect(coreKt, contains('fun setIpv6Route'));
-      expect(coreKt, contains('target.length() > 0'));
-      expect(coreKt, isNot(contains('target.length() >= expectedBytes')));
+      // PIN UPDATED by build 2259 (Low): a corrupt
+      // non-empty list below a quarter of the seed
+      // reseeds; a whole newer list still stands.
+      expect(coreKt, contains('target.length() >= expectedBytes / 4'));
     });
   });
 }

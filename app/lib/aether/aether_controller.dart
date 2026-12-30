@@ -123,6 +123,31 @@ class _AetherSuperseded implements Exception {
   const _AetherSuperseded();
 }
 
+/// Build 2259 (scan H2): a Cloudflare trace proves the
+/// WARP exit only when it says warp=on/plus — the same
+/// bar the connect proof (_awaitWarpProof) applies. A
+/// trace that lands warp=off answered DIRECT; it must
+/// never clear exitUnverified, persist the stamp, or
+/// show the session proven/orange. Pure, unit-locked.
+bool aetherTraceProvesWarp(Map<String, String>? trace) =>
+    trace != null && (trace['warp'] == 'on' || trace['warp'] == 'plus');
+
+/// Build 2259 (scan H2/M7): THE Aether proven predicate
+/// every surface shares — connected, exit verified by a
+/// warp=on/plus trace, and the data plane not stale.
+/// Running alone, a warp=off trace, or a stale data
+/// plane never reads Connected/PROTECTED. Pure.
+bool aetherExitProven({
+  required bool connected,
+  required bool exitUnverified,
+  required Map<String, String>? exitTrace,
+  required bool dataPlaneStale,
+}) =>
+    connected &&
+    !exitUnverified &&
+    !dataPlaneStale &&
+    aetherTraceProvesWarp(exitTrace);
+
 class AetherController extends ChangeNotifier {
   AetherController(this.slot);
 
@@ -921,7 +946,16 @@ class AetherController extends ChangeNotifier {
   void _pollTimerTick() {
     final period = settledSessionPollPeriod(
       foreground: _foreground,
-      settled: connected && !connecting && !dataPlaneStale,
+      // Build 2259 (Low): the idle stretch needs a
+      // PROVEN session too — an unverified exit keeps
+      // the live cadence so its proof/stale edges land
+      // at once.
+      settled:
+          connected &&
+          !connecting &&
+          !dataPlaneStale &&
+          !exitUnverified &&
+          aetherTraceProvesWarp(exitTrace),
       idleTicks: _idlePollTicks,
     );
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -1022,6 +1056,12 @@ class AetherController extends ChangeNotifier {
     _busyToken = busyToken;
     _lastError = null;
     exitUnverified = false;
+    // Build 2259 (scan M11): a fresh attempt clears the
+    // previous session's exit identity — a stale exit
+    // IP/country must never dress this attempt (the
+    // MASQUE ladder path in particular never rewrites
+    // exitTrace, so the old trace survived whole).
+    exitTrace = null;
     // Build 2159 (B2): a fresh attempt clears the last
     // attempt's deep-search offer and learning bookkeeping.
     deepSearchOffered = false;
@@ -1934,6 +1974,10 @@ class AetherController extends ChangeNotifier {
       // Build 2095 (audit #57): the scan result persists —
       // the write rides the normal options save.
       await setOptions(options);
+      // Build 2259 (scan M11): the scan's trace replaces
+      // the old exit identity; a failed trace leaves
+      // none, never the previous session's.
+      exitTrace = null;
       exitTrace = await AetherPlatform.trace(slot);
     } on _AetherSuperseded {
       // Build 2096 (audit M22): superseded mid-scan — the
@@ -1968,10 +2012,17 @@ class AetherController extends ChangeNotifier {
   /// A fresh trace through the live tunnel (the exit card's
   /// refresh action).
   Future<void> refreshTrace() async {
-    exitTrace = await AetherPlatform.trace(slot);
+    final trace = await AetherPlatform.trace(slot);
     // Build 2115: a trace that lands answers the exit
-    // question the connect left open.
-    if (exitTrace != null) {
+    // question the connect left open. Build 2259 (scan
+    // H2): only a warp=on/plus trace does — a warp=off
+    // answer came back DIRECT, so it neither clears
+    // exitUnverified nor persists the stamp, and the
+    // session stays unproven (never orange). The direct
+    // trace itself is kept for display: it is the honest
+    // current answer, labelled unverified.
+    exitTrace = trace;
+    if (aetherTraceProvesWarp(trace)) {
       exitUnverified = false;
       await _saveStamp();
     }

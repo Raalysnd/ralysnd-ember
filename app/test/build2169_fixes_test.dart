@@ -111,7 +111,13 @@ void main() {
           .setMockMethodCallHandler(channel, (call) async {
             if (call.method == 'dataDir') return '${tmp.path}/data';
             if (call.method == 'aetherTrace') {
-              return <String, String>{'ip': '203.0.113.7', 'loc': 'DE'};
+              // PIN UPDATED by build 2259 (scan H2): only
+              // a warp=on/plus trace stamps the exit.
+              return <String, String>{
+                'ip': '203.0.113.7',
+                'loc': 'DE',
+                'warp': 'on',
+              };
             }
             return null;
           });

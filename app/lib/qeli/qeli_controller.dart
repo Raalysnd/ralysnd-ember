@@ -278,9 +278,12 @@ class QeliController extends ChangeNotifier {
     ];
     if (selectedId == id) selectedId = profiles.firstOrNull?.id ?? '';
     pings.remove(id);
+    // Build 2259 (Low): save BEFORE the vault delete —
+    // if the document write fails, the profile
+    // resurrects WITH its secrets, never without.
     // L-2209-1: the vault entry goes with the profile.
-    await SecretStore.delete(qeliSecretsVaultKey(id));
     await _saveStore();
+    await SecretStore.delete(qeliSecretsVaultKey(id));
     notifyListeners();
     return true;
   }

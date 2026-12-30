@@ -1486,7 +1486,19 @@ class CoreService : VpnService() {
             val routingDir = File(dataDir(context), "routing").apply { mkdirs() }
             for ((name, expectedBytes) in routingListSeeds) {
                 val target = File(routingDir, name)
-                if (target.isFile && target.length() > 0) continue
+                // Build 2259 (Low): a corrupt/truncated
+                // non-empty list reseeds too. A valid
+                // downloaded list is never this small
+                // (the seeds are 3.5-16.6 MB); below a
+                // quarter of the seed it cannot be a
+                // whole routing list. A merely smaller
+                // newer list above the floor still stands
+                // (build 2198).
+                if (target.isFile &&
+                    target.length() >= expectedBytes / 4
+                ) {
+                    continue
+                }
                 try {
                     val tmp = File(routingDir, "$name.tmp")
                     context.assets.open("flutter_assets/assets/mozilla-geo/$name").use { input ->
