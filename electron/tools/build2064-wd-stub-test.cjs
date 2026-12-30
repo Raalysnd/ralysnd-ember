@@ -355,7 +355,7 @@ const ctrl = src('renderer/controllers.js');
   const templates = src('renderer/templates.json');
   check('L-9 armanlife credited by name (controller text + Mozilla page eyebrow)',
     moz.includes("MOZILLA_CREDIT_TEXT = 'Mozilla VPN engine by armanlife") &&
-    templates.includes('by armanlife &middot; credited in-app'));
+    templates.includes('Mozilla VPN engine by armanlife &middot; firefox-vpn-client &middot; credited in-app'));
   check('L-9 WARP/relay excisions stay documented in-tree (not silent drift)',
     srcRepo('core/internal/service/network.go').includes('no WARP in this') &&
     srcRepo('core/internal/service/relay_ech.go').includes('auto_relay.go itself stays excised'));

@@ -93,9 +93,9 @@ ok((defaultsBlock.match(/autoConnect:/g) || []).length === 1 &&
    (defaultsBlock.match(/localDns:/g) || []).length === 1,
   'Low SETTING_DEFAULTS keys deduped');
 const pkg = JSON.parse(src('package.json'));
-ok(pkg.emberBuild === 2103 && main.includes(".emberBuild"),
-  'Low build number single-sourced from package.json emberBuild=2103');
-ok(tpl.includes('v2103') && app.includes('v2103') && !tpl.includes('v2094'),
+ok(pkg.emberBuild === 2104 && main.includes(".emberBuild"),
+  'Low build number single-sourced from package.json emberBuild=2104');
+ok(tpl.includes('v2104') && app.includes('v2104') && !tpl.includes('v2094'),
   'Low stamps are 2099');
 const iss = fs.readFileSync(path.join(ROOT, '..', 'app', 'windows', 'installer', 'firefox-vpn.iss'), 'utf8');
 ok(iss.includes('github.com/Raalysnd/ralysnd-ember/releases') && !iss.includes('Mojdee12'),

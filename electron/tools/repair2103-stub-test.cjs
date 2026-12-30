@@ -11,7 +11,7 @@ const app = R('renderer/app.js'), main = R('main.js');
 const httpApi = R('host/http-api.js');
 const t = JSON.parse(R('renderer/templates.json'));
 const pkg = JSON.parse(R('package.json'));
-assert.strictEqual(pkg.emberBuild, 2103, 'emberBuild 2103');
+assert.strictEqual(pkg.emberBuild, 2104, 'emberBuild 2104');
 
 // L-1
 for (const k of ['home', 'home-connected']) {

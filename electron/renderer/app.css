@@ -135,9 +135,9 @@ input,select,textarea{background:var(--panel2);border:1px solid var(--line);bord
    #win-utils (Servers/Settings/Account icons) is hidden: the rail
    now carries that navigation, so the overlay would only duplicate
    it over the header. wireTopbar still binds the (hidden) elements.
-   #win-dragstrip keeps its old geometry (top 56px band): it covers
-   the rail brand, so the brand is not clickable — the Home nav item
-   directly below it is the working route home. */
+   #win-dragstrip keeps its old geometry (top 56px band) for
+   window dragging; BUILD 2104 lifts .brand above it (z 291,
+   no-drag) so the wordmark Home click lands. */
 #win-dragstrip{position:fixed;left:0;top:0;right:470px;height:56px;z-index:290;
     -webkit-app-region:drag;}
 #win-controls{position:fixed;top:0;right:0;z-index:300;display:flex;gap:2px;
@@ -498,6 +498,10 @@ input.fieldbox:focus{border-color:var(--orange)}
 .stage::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,5,6,.90),rgba(5,5,6,.62) 55%,rgba(5,5,6,.78));pointer-events:none}
 .app{flex-direction:column;position:relative;z-index:1}
 #win-dragstrip{height:52px;right:190px}
+/* BUILD 2104 (scan M-3): the brand sits ABOVE the drag strip
+   (z 290) so its Home click lands on every page; the strip
+   still drags the window everywhere else. */
+.brand{z-index:291}
 .rail{width:1440px;height:150px;flex:none;display:flex;flex-direction:column;justify-content:flex-end;
  padding:0 48px;background:transparent;border-right:none;border-bottom:1px solid rgba(255,255,255,.16)}
 .brand{position:absolute;top:8px;left:48px;display:flex;align-items:center;gap:12px;border-bottom:none;padding:0;
@@ -536,7 +540,11 @@ h1,.poster-h1{font-size:76px;font-weight:800;letter-spacing:-.5px;text-transform
 .srow .t{font-size:16px}
 .btn,.chipbtn,.tbtn{min-height:38px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;border-radius:999px;padding:9px 20px}
 .chip,.pchip{min-height:34px;display:inline-flex;align-items:center;font-size:13.5px}
+/* BUILD 2104 (scan Low): Poster toggle handle centred in the
+   54x30 track (base 46x26 offsets left it high/left). */
 .tgl{width:54px;height:30px;flex:none}
+.tgl::after{left:4px;top:4px}
+.tgl.on::after{left:28px}
 .kebab,.pingone,.mozilla-ping-one,.svcdismiss,.ember-menu-item{min-width:32px;min-height:32px}
 .srow,.srvrow,.mozilla-location-row{content-visibility:auto;contain-intrinsic-size:auto 56px}
 :focus-visible{outline:3px solid var(--orange);outline-offset:2px}

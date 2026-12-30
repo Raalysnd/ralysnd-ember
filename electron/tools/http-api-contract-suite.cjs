@@ -1755,11 +1755,17 @@ test('T12 meta + updater + shell.open + dialog routes + engine-configs', async (
   if (upd.json.result.available === false && /failed/i.test(String(upd.json.result.reason || ''))) {
     noteCi(rec, 'live GitHub releases list unreachable from this VM (egress proxy answers 301; checkUpdates does not follow redirects) — the live leg runs on Windows CI');
   }
-  /* shell.open: https opens, http refuses, the prepared-port
-   * dashboard login link is the ONE http exception (L9). */
-  const openHttps = await api('POST', '/api/shell/open', { url: 'https://example.com/' });
-  eq(openHttps.json.result.opened, true, 'shell.open https opens');
-  ok(openedUrls.includes('https://example.com/'), 'shell stub recorded the https open');
+  /* shell.open: allowlisted https opens (BUILD 2104 scan Low:
+   * github.com + accounts.firefox.com only), other https and
+   * http refuse, the prepared-port dashboard login link is
+   * the ONE http exception (L9). */
+  const openHttps = await api('POST', '/api/shell/open', { url: 'https://github.com/Mojdee12/ralysnd-ember/releases' });
+  eq(openHttps.json.result.opened, true, 'shell.open allowlisted https opens');
+  ok(openedUrls.includes('https://github.com/Mojdee12/ralysnd-ember/releases'), 'shell stub recorded the https open');
+  const openOtherHttps = await api('POST', '/api/shell/open', { url: 'https://example.com/' });
+  eq(openOtherHttps.json.result.opened, false, 'shell.open non-allowlisted https refuses (2104)');
+  const openFirefox = await api('POST', '/api/shell/open', { url: 'https://accounts.firefox.com/settings' });
+  eq(openFirefox.json.result.opened, true, 'shell.open Firefox account https opens');
   const openHttp = await api('POST', '/api/shell/open', { url: 'http://evil.example/' });
   eq(openHttp.json.result.opened, false, 'shell.open http refuses');
   const movedPort = B.mozillaDashboardPort();
@@ -2372,9 +2378,9 @@ test('T18 regression locks — wrong-type refusal per route', async () => {
     eq(JSON.parse(r.text).ok, true, 'bodiless DELETE answers ok');
   });
   await lock('shell.open awaits its async handler (T12)', async () => {
-    const r = await api('POST', '/api/shell/open', { url: 'https://example.com/' });
+    const r = await api('POST', '/api/shell/open', { url: 'https://github.com/' });
     eq(typeof r.json.result.opened, 'boolean', 'shell.open opened must be a boolean, never a serialised promise {}');
-    eq(r.json.result.opened, true, 'shell.open https opens');
+    eq(r.json.result.opened, true, 'shell.open allowlisted https opens');
   });
   await lock('long-poll pending marker', async () => {
     const src = fs.readFileSync(path.join(ROOT, 'host', 'http-api.js'), 'utf8');

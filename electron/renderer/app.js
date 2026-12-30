@@ -1849,6 +1849,9 @@ async function autoUpdateOneSubscription(rec) {
 }
 async function subAutoTick() {
   if (subAutoRunning || v2raySubsUpdating) return;
+  /* BUILD 2104 (scan Low): the 60 s tick does no work at all
+   * while no subscription has auto-update on (the default). */
+  if (!(store.subscriptions || []).some(rec => rec && rec.autoUpdate === true)) return;
   const S = (typeof window !== 'undefined' && window.EmberV2raySubs) || null;
   if (!S || typeof S.subAutoDue !== 'function') return;
   const due = (store.subscriptions || []).map(normalizeSubscription)
@@ -2128,14 +2131,14 @@ function railHTML(active) {
   return '<div class="rail"><div class="brand" title="Home">' +
     '<img class="brandshield" src="assets/logo.png" alt="">' +
     '<div class="brandwords"><div class="name">EMBER</div>' +
-    '<div class="sub">Windows &middot; Poster &middot; v2103</div></div></div>' +
+    '<div class="sub">Windows &middot; Poster &middot; v2104</div></div></div>' +
     '<nav class="nav" aria-label="Main">' +
     item('home', '01', 'Home', null) + item('v2ray', '02', 'V2Ray', 'v2ray') +
     item('mozilla', '03', 'Mozilla', 'mozilla') + item('lantern', '04', 'Lantern', 'lantern') +
     item('settings', '05', 'Settings', null) + item('account', '06', 'Account', null) +
     '</nav><div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2103</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2104</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2210,7 +2213,7 @@ function accountHTML() {
 <div class="hact"><span class="btn btn-ghost" data-action="account-edit-profile">Firefox account settings</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div></div>
 <section class="panel poster-account">
  <div class="poster-acctrow" data-action="account-open-mozilla"><div><div class="t">Mozilla account</div><div class="d" id="acct-moz-title">Account state unknown</div></div><span class="pill" id="acct-moz-pill"><span class="dot"></span><span id="acct-moz-pill-txt">Unknown</span></span><span class="poster-chev">&rsaquo;</span></div>
- <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2103</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2104</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-credits"><div><div class="t">Credits</div><div class="d">armanlife &middot; patterniha</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-privacy"><div><div class="t">Privacy</div><div class="d">No telemetry &middot; no activity logging</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-licences"><div><div class="t">Licences</div><div class="d">Open-source components</div></div><span class="poster-chev">&rsaquo;</span></div>
@@ -2243,7 +2246,7 @@ function accountHTML() {
   </div>
   <div class="panel">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2103</span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2104</span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2315,7 +2318,16 @@ function render() {
   const oldRail2102 = appRoot2102.querySelector ? appRoot2102.querySelector('.rail') : null;
   const oldMain2102 = appRoot2102.querySelector ? appRoot2102.querySelector('.main') : null;
   let swapped2102 = false;
-  if (oldRail2102 && oldMain2102 && typeof document.createElement === 'function') {
+  /* BUILD 2104 (scan M-6): a same-screen re-render whose
+   * template HTML is byte-identical to the last paint keeps
+   * the live DOM (scroll, focus, painted state) instead of
+   * rebuilding .main; wiring/refresh below still run, so
+   * state-driven paints stay current. */
+  const samePaint2104 = prevScreen === currentScreen && oldRail2102 && oldMain2102 &&
+    render._lastHtml2104 === html && render._lastScreen2104 === currentScreen;
+  if (samePaint2104) {
+    swapped2102 = true;
+  } else if (oldRail2102 && oldMain2102 && typeof document.createElement === 'function') {
     const tpl2102 = document.createElement('template');
     tpl2102.innerHTML = html;
     const newMain2102 = tpl2102.content && tpl2102.content.querySelector ? tpl2102.content.querySelector('.main') : null;
@@ -2329,6 +2341,7 @@ function render() {
     }
   }
   if (!swapped2102) appRoot2102.innerHTML = html;
+  render._lastHtml2104 = html; render._lastScreen2104 = currentScreen;
   const splash2102 = document.getElementById('boot-splash');
   if (splash2102 && splash2102.remove) splash2102.remove();
   // BUILD 2048 (A-5): the painted markup IS the approved Center
@@ -3101,7 +3114,27 @@ async function paintV2raySubsNow() {
   const protoFilter = (typeof serversFilter === 'string') ? serversFilter : 'all';
   const chip = (typeof serversGroup === 'string') ? serversGroup : 'all';
   const filtering = !!(q || protoFilter !== 'all' || chip !== 'all');
-  const storeById = new Map((store.profiles || []).filter((p) => p && p.id).map((p) => [p.id, p]));
+  /* BUILD 2104 (scan M-6): memoize the O(N) paint derivations.
+   * Cache lives on the function (self-contained for extracted
+   * harnesses); keys are profiles identity + length + a ping
+   * checksum, so a repaint for selection/engine-word/search
+   * reuses them while any profile/ping change busts the key. */
+  const paintCache2104 = paintV2raySubsNow._cache2104 ||
+    (paintV2raySubsNow._cache2104 = { byIdFor: null, byIdLen: -1, byId: null,
+      chipsKey: '', chips: null, lists: new Map(), listsFor: null });
+  if (paintCache2104.listsFor !== persistedProfiles) {
+    paintCache2104.lists.clear(); paintCache2104.listsFor = persistedProfiles;
+  }
+  let storeById;
+  if (paintCache2104.byIdFor === persistedProfiles &&
+      paintCache2104.byIdLen === persistedProfiles.length && paintCache2104.byId) {
+    storeById = paintCache2104.byId;
+  } else {
+    storeById = new Map(persistedProfiles.filter((p) => p && p.id).map((p) => [p.id, p]));
+    paintCache2104.byIdFor = persistedProfiles;
+    paintCache2104.byIdLen = persistedProfiles.length;
+    paintCache2104.byId = storeById;
+  }
   const rowMsOf = (r) => (typeof r.ms === 'number') ? r.ms
     : (typeof serverRowMs === 'function' && r && r.id)
       ? serverRowMs(storeById.get(r.id) || r) : null;
@@ -3140,12 +3173,33 @@ async function paintV2raySubsNow() {
   const groupById = new Map();
   const cards = shown.map((g) => {
     groupById.set(g.id, g);
-    let list = (g.profiles || []).filter(passFilters);
-    if (sortFastest) {
-      list = list.slice().sort((a, b) => {
-        const ma = rowMsOf(a), mb = rowMsOf(b);
-        return (ma == null ? Infinity : ma) - (mb == null ? Infinity : mb);
-      });
+    /* BUILD 2104 M-6: filtered (+sorted) list memo per group.
+     * Key: query/proto/chip/sort + group length + ms/error
+     * checksum + id/name/address length sums — a ping result,
+     * rename-to-different-length, add/remove or query change
+     * busts it; a selection/engine repaint reuses it. */
+    const gRows2104 = g.profiles || [];
+    let msSum2104 = 0, errN2104 = 0, idHash2104 = 0, lenSum2104 = 0;
+    for (const r2104 of gRows2104) {
+      if (typeof r2104.ms === 'number') msSum2104 += r2104.ms;
+      if (r2104.error) errN2104++;
+      const id2104 = String(r2104.id || '');
+      for (let i2104 = 0; i2104 < id2104.length; i2104++) idHash2104 = (idHash2104 * 31 + id2104.charCodeAt(i2104)) | 0;
+      lenSum2104 += String(r2104.name || '').length + String(r2104.address || '').length;
+    }
+    const listKey2104 = [g.id, q, protoFilter, chip, sortFastest ? 1 : 0,
+      gRows2104.length, msSum2104, errN2104, idHash2104, lenSum2104].join('|');
+    let list = paintCache2104.lists.get(listKey2104);
+    if (!list) {
+      list = gRows2104.filter(passFilters);
+      if (sortFastest) {
+        list = list.slice().sort((a, b) => {
+          const ma = rowMsOf(a), mb = rowMsOf(b);
+          return (ma == null ? Infinity : ma) - (mb == null ? Infinity : mb);
+        });
+      }
+      if (paintCache2104.lists.size > 64) paintCache2104.lists.clear();
+      paintCache2104.lists.set(listKey2104, list);
     }
     if (filtering && !list.length) return '';
     const expanded = (typeof serversExpanded !== 'undefined') && serversExpanded.has(g.id);
@@ -3231,11 +3285,28 @@ async function paintV2raySubsNow() {
   const chipsEl = document.getElementById('srv-chips');
   if (chipsEl) {
     const all = store.profiles || [];
-    const fastCount = all.filter((p) => { const m = (typeof serverRowMs === 'function') ? serverRowMs(p) : null; return m != null && m < 100; }).length;
+    /* BUILD 2104 M-6: chip counts memo (profiles + ping key). */
+    let pingSum2104 = 0;
+    for (const p2104 of all) { if (!p2104) continue;
+      if (typeof p2104.ping === 'number') pingSum2104 += p2104.ping;
+      if (typeof p2104.lastPingMs === 'number') pingSum2104 += p2104.lastPingMs * 3; }
+    const chipsKey2104 = all.length + '|' + pingSum2104;
+    let chipCounts2104 = (paintCache2104.chipsFor === all &&
+      paintCache2104.chipsKey === chipsKey2104) ? paintCache2104.chips : null;
+    if (!chipCounts2104) {
+      chipCounts2104 = {
+        all: all.length,
+        v2ray: all.filter((p) => (p.engine || 'v2ray') === 'v2ray' || p.engine === 'singbox').length,
+        fast: all.filter((p) => { const m = (typeof serverRowMs === 'function') ? serverRowMs(p) : null; return m != null && m < 100; }).length,
+      };
+      paintCache2104.chipsFor = all;
+      paintCache2104.chipsKey = chipsKey2104;
+      paintCache2104.chips = chipCounts2104;
+    }
     const chipDefs = [
-      ['all', 'All \u00b7 ' + all.length],
-      ['v2ray', 'V2Ray \u00b7 ' + all.filter((p) => (p.engine || 'v2ray') === 'v2ray' || p.engine === 'singbox').length],
-      ['fast', 'Fast < 100 ms \u00b7 ' + fastCount],
+      ['all', 'All \u00b7 ' + chipCounts2104.all],
+      ['v2ray', 'V2Ray \u00b7 ' + chipCounts2104.v2ray],
+      ['fast', 'Fast < 100 ms \u00b7 ' + chipCounts2104.fast],
     ];
     chipsEl.innerHTML = chipDefs.map(([k, label]) =>
       '<span class="chip' + (chip === k ? ' on' : '') + '" data-chip="' + k + '" data-ember-wired="1">' + esc(label) + '</span>').join('');
@@ -4007,6 +4078,27 @@ async function startV2rayDonorFace() {
    * above) is marked only at owned spawn issue below
    * (never on borrow/refuse); the outer catch clears it
    * token-guarded on any spawn failure. */
+  /* BUILD 2104 (scan H-2): LAN auth is fetched BEFORE the stamp
+   * and shared by the sing-box and Xray donor paths — sing-box
+   * used to listen on 0.0.0.0 with no users. The await is a
+   * pre-stamp interleave window, so recheck faces/word after it
+   * (borrow a live user session, refuse an in-flight attempt)
+   * exactly like the kill-switch gate recheck above. When LAN
+   * sharing is off there is no await and the sing-box path
+   * stays synchronous entry-to-start. */
+  const lanPass = settingGet('lanSharing')
+    ? await secretsGet('lanAuthPass').catch(() => null) : null;
+  if (settingGet('lanSharing') && (!settingGet('lanAuthUser') || !lanPass)) {
+    throw new Error('Allow LAN connections is on but no LAN username/password is set — refusing to expose an unauthenticated proxy. Set LAN auth in Settings or turn LAN sharing off.');
+  }
+  if (lanPass) {
+    const liveAfterLan = [CTRLS.v2ray, sb].find(face => face && face.running);
+    if (liveAfterLan) { liveAfterLan.borrowed = true; return liveAfterLan; }
+    if ([CTRLS.v2ray, sb].some(v2rayFaceActive) ||
+        isInFlightWord(engineState.get('v2ray'))) {
+      throw new Error('V2Ray is still connecting — the Mozilla bootstrap donor cannot start a second core beside it.');
+    }
+  }
   v2rayAttemptProfile = { profileId: p.id, token: donorStampToken };
     const proxyMode = settingGet('tunMode') === false;
     if (p.engine === 'singbox') {
@@ -4016,7 +4108,8 @@ async function startV2rayDonorFace() {
        * singbox-config.json, deleted on stop, and renderer
        * memory). The poller reads it off the controller instance. */
       const clashSecret = newClashSecret();
-      const sbCfg = EP.buildSingboxConfig(p, singboxConnectOpts({ clashSecret })); // BUILD 2063 (F-1)
+      const sbCfg = EP.buildSingboxConfig(p, singboxConnectOpts({ clashSecret,
+        lanAuth: lanPass ? { user: settingGet('lanAuthUser'), pass: lanPass } : null })); // BUILD 2104 H-2
       CTRLS.singbox.clashSecret = clashSecret;
       /* ADV14-3: mark scaffolding at spawn issue — the
        * entry checks proved no live/active face and no
@@ -4077,11 +4170,8 @@ async function startV2rayDonorFace() {
       }
       return null;
     };
-    const lanPass = settingGet('lanSharing')
-      ? await secretsGet('lanAuthPass').catch(() => null) : null;
-    if (settingGet('lanSharing') && (!settingGet('lanAuthUser') || !lanPass)) {
-      throw new Error('Allow LAN connections is on but no LAN username/password is set — refusing to expose an unauthenticated proxy. Set LAN auth in Settings or turn LAN sharing off.');
-    }
+    /* BUILD 2104 H-2: lanPass was fetched pre-stamp above and
+     * is shared with the sing-box donor path. */
     let issueFace = recheckFacesAtIssue();
     if (issueFace) return issueFace;
     const donorSocksPort = (CTRLS.v2ray.cfg && CTRLS.v2ray.cfg.socksPort) || settingGet('socksPort');
@@ -4606,6 +4696,22 @@ function paintPoster2102(eng) {
       : w2.trim().toLowerCase() === 'unproven' ? 'UNPROVEN'
       : isInFlightWord(w2) ? w2.toUpperCase() : 'DISCONNECTED';
   });
+  /* BUILD 2104 (scan M-4): the Lantern status pill follows the
+   * real Lantern word — it was baked "Ready" (pill ok) whatever
+   * the engine state. Painted before the Home-city early return
+   * so the Lantern page (no city) still gets it. */
+  const lanternPill2104 = document.getElementById('lantern-pill');
+  if (lanternPill2104) {
+    const lw2104 = String(engineState.get('lantern') || 'Idle').trim().toLowerCase();
+    const lState2104 = isConnectedWord(lw2104) ? ['pill ok', 'Connected']
+      : lw2104 === 'unproven' ? ['pill warn', 'Unproven']
+      : lw2104 === 'stopping' ? ['pill warn', 'Stopping…']
+      : isInFlightWord(lw2104) ? ['pill warn', 'Connecting…']
+      : (lw2104 === 'failed' || lw2104 === 'error') ? ['pill warn', 'Failed']
+      : ['pill off', 'Disconnected'];
+    lanternPill2104.className = lState2104[0];
+    lanternPill2104.innerHTML = '<span class="dot"></span>' + lState2104[1];
+  }
   const city = document.getElementById('poster-home-city');
   if (!city) return;
   const p = (connected || unproven || busy) ? connectedProfileFor(eng) : selectedProfileFor(eng);
@@ -10701,7 +10807,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2103');
+  lines.push('Build: 2104');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -11678,6 +11784,13 @@ function paintHome() {
   const sessLive = sessP ? liveProfileOf(sessP) : null;
   const sessPing = sessP ? ((sessLive && sessLive.ms != null) ? sessLive.ms : sessP.ping) : null;
   set('home-lat', (homeConnected && sessPing != null) ? sessPing + ' ms' : '—');
+  /* BUILD 2104 (scan H-1): the secondary Session panel's detail
+   * ids paint from the same counters (they were baked static);
+   * the dead second Connect/detail panel is removed from the
+   * templates — the Poster bottom bar is the one Connect. */
+  set('home-up-detail', sessP ? fmtBytes(sessP.upBytes || 0) : ((homeConnected || homeInFlight) ? '—' : '0 MB'));
+  set('home-down-detail', sessP ? fmtBytes(sessP.downBytes || 0) : ((homeConnected || homeInFlight) ? '—' : '0 MB'));
+  set('home-lat-detail', (homeConnected && sessPing != null) ? sessPing + ' ms' : '—');
   const host = document.getElementById('home-fastest');
   if (host) {
     /* BUILD 2060 win-fresh (P21): the approved sample's Fastest list is
@@ -11874,7 +11987,7 @@ function wireAccountPage() {
    * report + save-dialog path as the problem report. */
   bind('account-export-diag', async () => { await exportDiagnostics(); });
   /* BUILD 2102 Poster Account rows: real dialogs, real text. */
-  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build 2103. Engines: V2Ray (Xray by patterniha), Mozilla (by armanlife, credited in-app), Lantern. Full orange means traffic is proven; amber means unproven.', false); });
+  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build 2104. Engines: V2Ray (Xray by patterniha), Mozilla (by armanlife, credited in-app), Lantern. Full orange means traffic is proven; amber means unproven.', false); });
   bind('account-credits', async () => { await emberDialog('Credits: Mozilla engine by armanlife (firefox-vpn-client), credited in-app. Xray core by patterniha. Lantern by the Lantern team. Ember shell and service are original work.', false); });
   bind('account-privacy', async () => { await emberDialog('Privacy: no telemetry, no analytics, no activity logging. Logs stay on this device unless you export a problem report yourself. Secrets live in the Windows DPAPI vault. After quit: no live tunnel, no resident service, no persistent firewall rule, no auto-connect.', false); });
   bind('account-licences', async () => { await emberDialog('Licences: Xray-core (MPL-2.0, patterniha fork), sing-box (GPL-3.0), Lantern Radiance (Apache-2.0), Mozilla Firefox VPN client components by armanlife, Electron (MIT), Chromium (BSD). Full notices ship in the licences folder beside the app; components whose upstream licence could not be verified are named there as unverified, never guessed.', false); });
@@ -13441,6 +13554,22 @@ async function toggleConnect(engine) {
         const p = (sel && (sel.engine === 'v2ray' || sel.engine === 'singbox')) ? sel : selectedProfileFor(engine);
         if (!p) throw new Error('No ' + ENGINE_LABEL[engine] + ' config selected — import one on the V2Ray page first.');
         if (p.quarantined) throw new Error('Profile "' + p.name + '" is quarantined — restore it on the V2Ray page first.');
+        /* BUILD 2104 (scan H-2): LAN auth fetched before either
+         * face branch and shared — the sing-box branch used to
+         * build a 0.0.0.0 inbound with no users. Token recheck
+         * after the await: a cancel during it must not let this
+         * attempt spawn after the cancel's Idle paint. No await
+         * at all while LAN sharing is off. */
+        const lanPass = settingGet('lanSharing')
+          ? await secretsGet('lanAuthPass').catch(() => null) : null;
+        if (settingGet('lanSharing') && (!settingGet('lanAuthUser') || !lanPass)) {
+          throw new Error('Allow LAN connections is on but no LAN username/password is set — refusing to expose an unauthenticated proxy. Set LAN auth in Settings or turn LAN sharing off.');
+        }
+        if (lanPass && !toggleAttemptCurrent(engine, attemptToken)) {
+          const e = new Error('V2Ray connect cancelled (a newer start or a stop superseded it).');
+          e.cancelled = true;
+          throw e;
+        }
         /* ADV11-1: stamp the attempt profile (picker-best
          * included) before either face starts; cleared
          * token-guarded on trafficSession assignment and in
@@ -13455,7 +13584,8 @@ async function toggleConnect(engine) {
           // from the per-session clash API (secret below) — the
           // session no longer honestly shows none.
           const clashSecret = newClashSecret();
-          const sbCfg = EP.buildSingboxConfig(p, singboxConnectOpts({ clashSecret })); // BUILD 2063 (F-1)
+          const sbCfg = EP.buildSingboxConfig(p, singboxConnectOpts({ clashSecret,
+            lanAuth: lanPass ? { user: settingGet('lanAuthUser'), pass: lanPass } : null })); // BUILD 2104 H-2
           CTRLS.singbox.clashSecret = clashSecret;
           await sb.startWithConfig(JSON.stringify(sbCfg, null, 1), { proxyMode, mtu: Number(settingGet('tunnelMtu')) || 0, perApp: perAppOpts(), ...v2rayProofOpts(20862) });
           trafficSession = { engine, profileId: p.id, bytes: 0, down: 0, lastPersist: Date.now() };
@@ -13467,12 +13597,8 @@ async function toggleConnect(engine) {
           EP.CUSTOM_PROTOCOL, EP.CUSTOM_OUTBOUND_PROTOCOL].includes(p.protocol)) { // BUILD 2063 (F-1): donor-site parity + 2064 (M-1)
           throw new Error('Profile "' + p.name + '" (' + p.protocol + ') cannot run on the Xray engine.');
         }
-        // LAN auth password comes from the vault, never the store.
-        const lanPass = settingGet('lanSharing')
-          ? await secretsGet('lanAuthPass').catch(() => null) : null;
-        if (settingGet('lanSharing') && (!settingGet('lanAuthUser') || !lanPass)) {
-          throw new Error('Allow LAN connections is on but no LAN username/password is set — refusing to expose an unauthenticated proxy. Set LAN auth in Settings or turn LAN sharing off.');
-        }
+        /* BUILD 2104 H-2: lanPass fetched pre-branch above,
+         * shared with the sing-box path. */
         /* ADV4-2 audit (hop/pre-controller variant): a
          * cancel during this await stopped the faces, but
          * this attempt had not issued its face start yet —
@@ -13883,7 +14009,14 @@ async function boot() {
    * vault into memory (disk keeps only the public form); legacy
    * inline credentials / subscription URLs are migrated to the vault
    * and the store rewritten clean (see rehydrateProfileCredentials). */
-  try { await rehydrateProfileCredentials(); } catch {}
+  /* BUILD 2104 (scan M-7): paint the shell FIRST, rehydrate
+   * lazily behind it — boot used to await the whole vault
+   * decrypt before first paint (the backup-import path already
+   * painted first). toggleConnect waits on
+   * __emberRehydratePromise, so no connect runs on
+   * half-decrypted profiles; the render/await/render below
+   * repaints once credentials land. */
+  window.__emberRehydratePromise = rehydrateProfileCredentials().catch(() => {});
   window.__emberSettings = store.settings || {};
   window.__appRoot = meta.appRoot || null;
   /* REPAIR 2094 final5 L-1: a user-data DACL pin failure is

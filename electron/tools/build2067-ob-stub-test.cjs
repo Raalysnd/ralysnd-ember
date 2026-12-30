@@ -652,10 +652,17 @@ const makeDonor = (src, opts) => {
    * pre-controller during donor lanPass meets an owned
    * spawn it then joins. */
   {
+    /* BUILD 2104: also drop the word clause from the pre-stamp
+     * lanPass recheck (H-2), which otherwise refuses first. */
     const mutated = appSrc.replace(
       '      if ([CTRLS.v2ray, sb].some(v2rayFaceActive) ||\n' +
       "          isInFlightWord(engineState.get('v2ray'))) {\n",
-      '      if ([CTRLS.v2ray, sb].some(v2rayFaceActive)) {\n');
+      '      if ([CTRLS.v2ray, sb].some(v2rayFaceActive)) {\n').replace(
+      '    if (liveAfterLan) { liveAfterLan.borrowed = true; return liveAfterLan; }\n' +
+      '    if ([CTRLS.v2ray, sb].some(v2rayFaceActive) ||\n' +
+      "        isInFlightWord(engineState.get('v2ray'))) {\n",
+      '    if (liveAfterLan) { liveAfterLan.borrowed = true; return liveAfterLan; }\n' +
+      '    if ([CTRLS.v2ray, sb].some(v2rayFaceActive)) {\n');
     ok(mutated !== appSrc, 'OB-19a harness: recheck-word mutation applied');
     const lanHold = deferred();
     const startHold = deferred();

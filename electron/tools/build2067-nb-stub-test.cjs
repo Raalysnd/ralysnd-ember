@@ -401,10 +401,22 @@ const makeDonor = (src, opts) => {
    * sing-box session before the hop-side recheck borrows
    * (proving NB-1's hop assertion bites). */
   {
+    /* BUILD 2104: the pre-stamp lanPass recheck (H-2) also
+     * borrows before the hop — remove it too, or the mutation
+     * no longer reaches the hop it is proving bites. */
     const mutated = appSrc.replace(
       '    let issueFace = recheckFacesAtIssue();\n' +
       '    if (issueFace) return issueFace;\n',
-      '    let issueFace = null;\n');
+      '    let issueFace = null;\n').replace(
+      '  if (lanPass) {\n' +
+      '    const liveAfterLan = [CTRLS.v2ray, sb].find(face => face && face.running);\n' +
+      '    if (liveAfterLan) { liveAfterLan.borrowed = true; return liveAfterLan; }\n' +
+      '    if ([CTRLS.v2ray, sb].some(v2rayFaceActive) ||\n' +
+      "        isInFlightWord(engineState.get('v2ray'))) {\n" +
+      "      throw new Error('V2Ray is still connecting — the Mozilla bootstrap donor cannot start a second core beside it.');\n" +
+      '    }\n' +
+      '  }\n',
+      '');
     ok(mutated !== appSrc, 'NB-13 harness: lanPass-recheck mutation applied');
     const lanHold = deferred();
     const h = makeDonor(mutated,
@@ -493,7 +505,9 @@ const makeDonor = (src, opts) => {
       "        throw new Error('V2Ray is still connecting — the Mozilla bootstrap donor cannot start a second core beside it.');\n" +
       '      }\n' +
       '      return null;\n' +
-      '    };\n');
+      '    };\n')
+      /* BUILD 2104: strip the pre-stamp borrow stamp too. */
+      .replace('liveAfterLan.borrowed = true; ', '');
     ok(mutated !== appSrc, 'NB-16 harness: borrow-stamp mutation applied');
     const lanHold = deferred();
     const h = makeDonor(mutated, { lanSharing: true, lanHold });

@@ -751,6 +751,17 @@ function createHttpApi(deps) {
     }
     return result;
   }
+  /* BUILD 2104 (scan M-2): reserved app-lock secret keys —
+   * denied on the generic secrets routes (see the route table);
+   * main's own app-lock code bypasses the routes entirely. */
+  const RESERVED_SECRET_KEYS_2104 = new Set([
+    'appLockPinHash', 'appLockLegacyResetRequired',
+  ]);
+  function denyReservedSecret2104(key) {
+    if (RESERVED_SECRET_KEYS_2104.has(String(key))) {
+      throw new Error('secret key is reserved for the app lock and is not available through the secrets API');
+    }
+  }
   const routes = [
     // A. proc.* — per-line stdin (D-28): one POST per config line, then stdin-close.
     { method: 'POST', pattern: ['api', 'proc', 'start'], run: (c) => gated('proc.start', () => needFn('hostCall')('proc.start', c.body)) },
@@ -918,8 +929,23 @@ function createHttpApi(deps) {
       return needFn('storeSet')(c.params.key, c.body.value);
     } },
     { method: 'GET', pattern: ['api', 'secrets'], run: () => needFn('secretKeys')() },
-    { method: 'GET', pattern: ['api', 'secrets', ':key'], run: (c) => needFn('secretGet')(c.params.key) },
+    /* BUILD 2104 (scan M-2): reserved app-lock keys are denied
+     * at the ROUTE layer — the renderer could still GET/PUT/
+     * DELETE the PIN hash (and the legacy-reset marker) through
+     * the generic secrets routes even though Settings PIN flow
+     * moved main-side in 2103. Deny single GET/PUT/DELETE and
+     * bulk set/delete naming them; `exists` stays (the gate
+     * reads presence only). NOT blocked inside secretGet/Set:
+     * main's own app-lock code uses those directly. lanAuthPass
+     * / webdavPass are untouched (renderer reads them on
+     * demand). Bulk-get already refuses non-cred key classes
+     * in main (2102). */
+    { method: 'GET', pattern: ['api', 'secrets', ':key'], run: (c) => {
+      denyReservedSecret2104(c.params.key);
+      return needFn('secretGet')(c.params.key);
+    } },
     { method: 'PUT', pattern: ['api', 'secrets', ':key'], run: (c) => {
+      denyReservedSecret2104(c.params.key);
       if (!c.body || typeof c.body !== 'object' || !('value' in c.body)) throw new Error('PUT /api/secrets/:key needs {value}');
       return needFn('secretSet')(c.params.key, c.body.value);
     } },
@@ -935,14 +961,19 @@ function createHttpApi(deps) {
     } },
     { method: 'POST', pattern: ['api', 'secrets', 'bulk'], run: (c) => {
       if (!c.body || typeof c.body !== 'object' || !c.body.entries || typeof c.body.entries !== 'object') throw new Error('POST /api/secrets/bulk needs {entries}');
+      for (const k2104 of Object.keys(c.body.entries)) denyReservedSecret2104(k2104);
       return needFn('secretSetMany')(c.body.entries);
     } },
     { method: 'POST', pattern: ['api', 'secrets', 'bulk-delete'], run: (c) => {
       if (!c.body || typeof c.body !== 'object' || !Array.isArray(c.body.keys)) throw new Error('POST /api/secrets/bulk-delete needs {keys}');
+      for (const k2104 of c.body.keys) denyReservedSecret2104(k2104);
       return needFn('secretDeleteMany')(c.body.keys);
     } },
     { method: 'GET', pattern: ['api', 'secrets', ':key', 'exists'], run: (c) => ({ exists: needFn('secretHas')(c.params.key) }) },
-    { method: 'DELETE', pattern: ['api', 'secrets', ':key'], run: (c) => needFn('secretDelete')(c.params.key) },
+    { method: 'DELETE', pattern: ['api', 'secrets', ':key'], run: (c) => {
+      denyReservedSecret2104(c.params.key);
+      return needFn('secretDelete')(c.params.key);
+    } },
     // L. app / updater / shell / files (L9 regionhopDefaults CUT)
     { method: 'POST', pattern: ['api', 'updater', 'check'], run: () => needFn('checkUpdates')() },
     /* BUILD 2095 M-1: in-app setup download, SHA-256 verified in main. */

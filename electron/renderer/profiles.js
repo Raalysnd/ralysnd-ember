@@ -6094,7 +6094,23 @@ function singboxOutboundFor(p) {
 function buildSingboxConfig(profile, settings, opts) {
   const o = Object.assign({}, settings || {}, opts || {});
   const socksPort = o.socksPort || 20862;
-  const listen = o.lanSharing === true ? '0.0.0.0' : (o.listenAddress || '127.0.0.1');
+  /* BUILD 2104 (scan H-2): LAN sharing on sing-box was an OPEN
+   * proxy — 0.0.0.0 with no users, and singboxConnectOpts never
+   * sent lanAuth. Invariant in the builder (the Xray path is
+   * unchanged): a non-loopback listen is emitted ONLY with
+   * published LAN auth (sing-box socks `users`); LAN sharing
+   * without credentials refuses by name, and a restored
+   * non-loopback listenAddress with LAN sharing OFF clamps to
+   * loopback instead of silently exposing the proxy. */
+  const lanAuth2104 = (o.lanAuth && o.lanAuth.user && o.lanAuth.pass)
+    ? { user: String(o.lanAuth.user), pass: String(o.lanAuth.pass) } : null;
+  if (o.lanSharing === true && !lanAuth2104) {
+    throw new Error('Allow LAN connections is on but no LAN username/password is set — refusing to expose an unauthenticated sing-box proxy. Set LAN auth in Settings or turn LAN sharing off.');
+  }
+  const loopback2104 = (a) => a === '127.0.0.1' || a === '::1' ||
+    a === 'localhost' || /^127\.\d+\.\d+\.\d+$/.test(a);
+  let listen = o.lanSharing === true ? '0.0.0.0' : (o.listenAddress || '127.0.0.1');
+  if (o.lanSharing !== true && !loopback2104(String(listen))) listen = '127.0.0.1';
   const outbounds = [singboxOutboundFor(profile)];
   /* BUILD 2060 — the ShadowTLS front for a shadow-tls SS profile (src2
    * singbox_config.dart: shadowTlsOutboundTag 'shadowtls-out'; TLS
@@ -6109,7 +6125,9 @@ function buildSingboxConfig(profile, settings, opts) {
   }
   const cfg = {
     log: { level: 'warn', timestamp: true },
-    inbounds: [{ type: 'socks', tag: 'in', listen, listen_port: socksPort }],
+    inbounds: [Object.assign({ type: 'socks', tag: 'in', listen, listen_port: socksPort },
+      (o.lanSharing === true && lanAuth2104)
+        ? { users: [{ username: lanAuth2104.user, password: lanAuth2104.pass }] } : {})],
     outbounds,
     route: { final: 'proxy' },
   };

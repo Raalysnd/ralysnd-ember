@@ -1961,6 +1961,32 @@ function verifySecretsOnDisk(expected) {
   }
   return bad;
 }
+/* BUILD 2104 (scan M-5): time-sliced twin of
+ * verifySecretsOnDisk for the bulk write path — decrypt-compare
+ * of thousands of entries must not freeze main (the read side
+ * got this in 2099; the write side did not). Same verdicts. */
+async function verifySecretsOnDiskAsync2104(expected) {
+  const back = readSecrets();
+  const bad = [];
+  let sinceYield = 0;
+  let sliceStart = Date.now();
+  for (const [k, v] of Object.entries(expected || {})) {
+    if (v == null) { if (k in back) bad.push(k); continue; }
+    if (!(k in back)) { bad.push(k); continue; }
+    let dec = null, okDec = false;
+    try { dec = safeStorage.decryptString(Buffer.from(back[k], 'base64')); okDec = true; } catch {}
+    if (!okDec || dec !== String(v)) bad.push(k);
+    else rememberVaultPlain(k, back[k], v);
+    if (++sinceYield >= 32) {
+      sinceYield = 0;
+      if (Date.now() - sliceStart >= 8) {
+        await new Promise(r => setImmediate(r));
+        sliceStart = Date.now();
+      }
+    }
+  }
+  return bad;
+}
 function secretGet(key) {
   const all = readSecrets(); if (!all[key]) return null;
   try { return safeStorage.decryptString(Buffer.from(all[key], 'base64')); }
@@ -2032,17 +2058,36 @@ function secretSet(key, value) {
  * in a single call; unchanged keys are never rewritten. Returns
  * { written: [keys confirmed on disk] }; a verify-back failure
  * throws, so the caller keeps the inline credentials (C-1). */
+/* BUILD 2104 (scan M-5): bulk vault WRITE is time-sliced like
+ * the 2099 bulk read — importing thousands of credentials used
+ * to run every DPAPI decrypt-compare + encrypt + verify-decrypt
+ * synchronously on main, freezing the window. Calls serialize
+ * on a queue (bulk vs bulk never interleave); the encrypt phase
+ * yields every ~8 ms against a snapshot, then ONE synchronous
+ * apply on a FRESH read (a concurrent single-key write during
+ * the yields is preserved, never overwritten by a stale copy),
+ * the same tmp+rename writeSecrets, and the time-sliced
+ * verify-back. Atomicity/verify semantics unchanged. */
+let secretSetManyQueue2104 = Promise.resolve();
 function secretSetMany(entries) {
+  const run2104 = () => secretSetManyInner2104(entries);
+  const result2104 = secretSetManyQueue2104.then(run2104, run2104);
+  secretSetManyQueue2104 = result2104.catch(() => {});
+  return result2104;
+}
+async function secretSetManyInner2104(entries) {
   refreshVaultCorruptFlag();
   assertVaultWritable();
   if (!entries || typeof entries !== 'object') throw new Error('secretSetMany needs {entries}');
-  const all = readSecrets();
+  const snapshot2104 = readSecrets();
   const wanted = {};
+  const ciphers2104 = {};
   const deleted = [];
-  let changed = false;
+  let sinceYield2104 = 0;
+  let sliceStart2104 = Date.now();
   for (const [key, value] of Object.entries(entries)) {
     if (value == null || value === '') {
-      if (key in all) { delete all[key]; deleted.push(key); changed = true; }
+      if (key in snapshot2104) deleted.push(key);
     } else {
       /* BUILD 2062 FIX (review R2-W4): decrypt-compare dedup.
        * Production DPAPI encryption (safeStorage.encryptString /
@@ -2057,26 +2102,39 @@ function secretSetMany(entries) {
        * DPAPI calls); decrypt-compare remains the fallback
        * and the authority for anything unproven. */
       const fp = vaultPlainFingerprints.get(key);
-      if (fp && key in all && fp.cipher === all[key] && fp.hmac === vaultPlainHmac(value)) {
+      if (fp && key in snapshot2104 && fp.cipher === snapshot2104[key] && fp.hmac === vaultPlainHmac(value)) {
         continue;
       }
       let cur = null, haveCur = false;
-      if (key in all) {
-        try { cur = safeStorage.decryptString(Buffer.from(all[key], 'base64')); haveCur = true; } catch { haveCur = false; }
+      if (key in snapshot2104) {
+        try { cur = safeStorage.decryptString(Buffer.from(snapshot2104[key], 'base64')); haveCur = true; } catch { haveCur = false; }
       }
-      if (haveCur && cur === String(value)) rememberVaultPlain(key, all[key], value);
+      if (haveCur && cur === String(value)) rememberVaultPlain(key, snapshot2104[key], value);
       if (!haveCur || cur !== String(value)) {
-        all[key] = safeStorage.encryptString(String(value)).toString('base64');
+        ciphers2104[key] = safeStorage.encryptString(String(value)).toString('base64');
         wanted[key] = String(value);
-        changed = true;
+      }
+    }
+    if (++sinceYield2104 >= 32) {
+      sinceYield2104 = 0;
+      if (Date.now() - sliceStart2104 >= 8) {
+        await new Promise(r => setImmediate(r));
+        sliceStart2104 = Date.now();
       }
     }
   }
-  if (!changed) return { written: [] };
+  if (!Object.keys(wanted).length && !deleted.length) return { written: [] };
+  /* Synchronous apply on a fresh read: no await between read,
+   * merge and write, so no other writer can interleave here. */
+  refreshVaultCorruptFlag();
+  assertVaultWritable();
+  const all = readSecrets();
+  for (const k of deleted) delete all[k];
+  for (const [k, cipher] of Object.entries(ciphers2104)) all[k] = cipher;
   writeSecrets(all);
   const expected = Object.assign({}, wanted);
   for (const k of deleted) expected[k] = null;
-  const missing = verifySecretsOnDisk(expected);
+  const missing = await verifySecretsOnDiskAsync2104(expected);
   if (missing.length) throw new Error('The vault write did not verify on disk for ' + missing.length + ' key(s) — the values may not be stored.');
   return { written: Object.keys(wanted) };
 }
@@ -2310,12 +2368,18 @@ async function checkUpdates() {
  * and refuses. The installer is NEVER auto-run (unsigned);
  * the verified file is revealed in Explorer for the user. */
 let updateDownloadCancel2098 = null; // BUILD 2098: cancel handle
+let updateDownloadActive2104 = false; // BUILD 2104: one download at a time
 function cancelUpdateDownload() {
   if (typeof updateDownloadCancel2098 !== 'function') return { ok: true, cancelled: false };
   updateDownloadCancel2098();
   return { ok: true, cancelled: true };
 }
 function downloadUpdate(params) {
+  /* BUILD 2104 (scan Low): a second concurrent download would
+   * share the .part file and the cancel handle — refuse it. */
+  if (updateDownloadActive2104) {
+    return Promise.reject(new Error('an update download is already in progress — cancel it or wait for it to finish'));
+  }
   const url = String((params && params.url) || '');
   const digest = String((params && params.digest) || '');
   const name = String((params && params.name) || '');
@@ -2341,6 +2405,7 @@ function downloadUpdate(params) {
       lastUpdateOffer2102.name !== name) {
     return Promise.reject(new Error('update download refused: it does not match a fresh update check — run Check for updates first'));
   }
+  updateDownloadActive2104 = true;
   const dir = path.join(app.getPath('userData'), 'updates');
   const dest = path.join(dir, name);
   const part = dest + '.part';
@@ -2413,6 +2478,19 @@ function downloadUpdate(params) {
           return;
         }
         if (res.statusCode !== 200 && res.statusCode !== 206) { res.resume(); fail(new Error('update download failed: HTTP ' + res.statusCode)); return; }
+        /* BUILD 2104 (scan Low): a 206 must carry a Content-Range
+         * starting exactly at the resume offset — appending a
+         * body that starts elsewhere would corrupt the .part
+         * (the SHA-256 would catch it only after the full
+         * download, and the kept .part would poison resume). */
+        if (res.statusCode === 206) {
+          const cr2104 = /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(String(res.headers['content-range'] || ''));
+          if (!cr2104 || Number(cr2104[1]) !== resumeFrom2102) {
+            res.resume();
+            fail(new Error('update download: server sent a mismatched Content-Range for the resume offset — refusing to append'));
+            return;
+          }
+        }
         if (resumeFrom2102 > 0 && res.statusCode === 200) {
           /* Server ignored Range: restart from zero honestly. */
           resumeFrom2102 = 0; bytes = 0; hash = crypto.createHash('sha256');
@@ -2457,7 +2535,7 @@ function downloadUpdate(params) {
       req.setTimeout(120000, () => { req.destroy(); fail(new Error('update download timed out')); });
     };
     get(url, 0);
-  });
+  }).finally(() => { updateDownloadActive2104 = false; });
 }
 
 /* ---------- settings side effects (audit H-4) ----------
@@ -4100,7 +4178,7 @@ async function appLockResetLegacyPin(pin) {
   try {
     const salt = crypto.randomBytes(16);
     const bits = crypto.pbkdf2Sync(next, salt, 210000, 32, 'sha256');
-    secretSetMany({
+    await secretSetMany({
       [APP_LOCK_PIN_KEY]:
         'v2:' + salt.toString('hex') + ':210000:' + bits.toString('hex'),
       [APP_LOCK_LEGACY_RESET_KEY]: '',
@@ -4232,7 +4310,7 @@ async function appLockSetPin(body) {
     }
   }
   try {
-    secretSetMany({
+    await secretSetMany({
       [APP_LOCK_PIN_KEY]: appLockPinHashCreate2103(next),
       [APP_LOCK_LEGACY_RESET_KEY]: '',
     });
@@ -4250,7 +4328,7 @@ async function appLockRemovePin(pin) {
   if (!r.ok) return { removed: false, error: r.error,
     ...(r.retryAfterMs ? { retryAfterMs: r.retryAfterMs } : {}) };
   try {
-    secretSetMany({
+    await secretSetMany({
       [APP_LOCK_PIN_KEY]: '',
       [APP_LOCK_LEGACY_RESET_KEY]: '',
     });
@@ -5085,7 +5163,14 @@ function startMozillaSignInView(url) {
  * claiming success on a silent no-op. */
 async function shellOpen(url) {
   try {
-    if (typeof url === 'string' && /^https:\/\//.test(url)) { await shell.openExternal(url); return true; }
+    /* BUILD 2104 (scan Low): https is allowlisted by host, not
+     * open to any site a compromised renderer names — the only
+     * https destinations the app opens are the GitHub release
+     * page (update fallback) and the Firefox account page. */
+    if (typeof url === 'string' &&
+        /^https:\/\/(github\.com|accounts\.firefox\.com)(\/|$)/.test(url)) {
+      await shell.openExternal(url); return true;
+    }
     /* BUILD 2044 (F2): the Mozilla sign-in link is the ONE http URL
      * the shell may open — the core dashboard's own loopback base,
      * exact origin, /app/login/<code> path shape only (dashboard.go

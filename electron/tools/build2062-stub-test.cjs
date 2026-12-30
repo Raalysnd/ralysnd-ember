@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2099 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2103/.test(src('renderer/templates.json')) && /BUILD 2103</.test(src('renderer/templates.json')) && /2103 · Windows|BUILD 2102/.test(src('renderer/templates.json')) && /Poster &middot; v2103/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
+check('APP-A version stamps are 2099 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2104/.test(src('renderer/templates.json')) && /BUILD 2104</.test(src('renderer/templates.json')) && /2104 · Windows|BUILD 2102/.test(src('renderer/templates.json')) && /Poster &middot; v2104/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
   check('SCAN M-1 the build stamp is 2099 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
-    /\$BuildNumber = 2103/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2103/.test(src('../.github/workflows/windows.yml')));
+    /\$BuildNumber = 2104/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2104/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2099 (templates + app.js) [re-pinned BUILD 2086;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2103/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2103/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2104/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2104/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the
@@ -1221,10 +1221,10 @@ function loadSubs(stub) {
     vm.runInContext('this.__v = { secretSetMany, secretDeleteMany, secretKeys, secretSet, secretDelete, secretGet, readSecrets, verifySecretsOnDisk, backupVaultFile };', vaultCtx);
     const vaultFile = path.join(vaultTmp, 'ember-secrets.json');
     const vaultKeys = () => JSON.parse(fs.readFileSync(vaultFile, 'utf8'));
-    const r1 = vm.runInContext('__v.secretSetMany({ "cred:a": "{\\"uuid\\":\\"u1\\"}", "cred:b": "{\\"uuid\\":\\"u2\\"}", "suburl:s1": "https://example.com/sub" })', vaultCtx);
+    const r1 = await vm.runInContext('__v.secretSetMany({ "cred:a": "{\\"uuid\\":\\"u1\\"}", "cred:b": "{\\"uuid\\":\\"u2\\"}", "suburl:s1": "https://example.com/sub" })', vaultCtx);
     check('FIX secretSetMany writes a batch in one call and verifies back', r1 && r1.written && r1.written.length === 3, JSON.stringify(r1));
     check('FIX secretSetMany stored all three entries on disk', Object.keys(vaultKeys()).length === 3);
-    check('FIX secretSetMany skips unchanged values (no rewrite)', (() => { const before = fs.readFileSync(vaultFile, 'utf8'); const r = vm.runInContext('__v.secretSetMany({ "cred:a": "{\\"uuid\\":\\"u1\\"}" })', vaultCtx); return r.written.length === 0 && fs.readFileSync(vaultFile, 'utf8') === before; })());
+    check('FIX secretSetMany skips unchanged values (no rewrite)', await (async () => { const before = fs.readFileSync(vaultFile, 'utf8'); const r = await vm.runInContext('__v.secretSetMany({ "cred:a": "{\\"uuid\\":\\"u1\\"}" })', vaultCtx); return r.written.length === 0 && fs.readFileSync(vaultFile, 'utf8') === before; })());
     check('FIX secretGet reads a bulk-written value back', vm.runInContext('__v.secretGet("cred:a")', vaultCtx) === '{"uuid":"u1"}');
     const rDel = vm.runInContext('__v.secretDeleteMany(["cred:a", "cred:nope"])', vaultCtx);
     check('FIX secretDeleteMany deletes many keys in one write', rDel && rDel.deleted.length === 1 && !('cred:a' in vaultKeys()) && ('cred:b' in vaultKeys()));
@@ -1267,15 +1267,15 @@ function loadSubs(stub) {
     // must throw, vault bytes + .bak byte-identical.
     {
       // A second write so a .bak of the good vault exists.
-      vm.runInContext('__v.secretSetMany({ "cred:c": "{\\"uuid\\":\\"u3\\"}" })', vaultCtx);
+      await vm.runInContext('__v.secretSetMany({ "cred:c": "{\\"uuid\\":\\"u3\\"}" })', vaultCtx);
       const goodVault = fs.readFileSync(vaultFile, 'utf8');
       const goodBak = fs.readFileSync(vaultFile + '.bak', 'utf8');
       fs.writeFileSync(vaultFile, '{corrupt mid-session');
-      const tryWrite = (expr) => { try { vm.runInContext(expr, vaultCtx); return false; } catch (e) { return /refusing to overwrite|corrupt/.test(String(e && e.message || e)); } };
-      check('FIX2 R2-C1 secretSetMany REFUSES a vault corrupted mid-session (no intervening read)', tryWrite('__v.secretSetMany({ "cred:z": "x" })'));
-      check('FIX2 R2-C1 secretSet REFUSES a vault corrupted mid-session', tryWrite('__v.secretSet("cred:z", "x")'));
-      check('FIX2 R2-C1 secretDeleteMany REFUSES a vault corrupted mid-session', tryWrite('__v.secretDeleteMany(["cred:b"])'));
-      check('FIX2 R2-C1 secretDelete REFUSES a vault corrupted mid-session', tryWrite('__v.secretDelete("cred:b")'));
+      const tryWrite = async (expr) => { try { await vm.runInContext(expr, vaultCtx); return false; } catch (e) { return /refusing to overwrite|corrupt/.test(String(e && e.message || e)); } };
+      check('FIX2 R2-C1 secretSetMany REFUSES a vault corrupted mid-session (no intervening read)', await tryWrite('__v.secretSetMany({ "cred:z": "x" })'));
+      check('FIX2 R2-C1 secretSet REFUSES a vault corrupted mid-session', await tryWrite('__v.secretSet("cred:z", "x")'));
+      check('FIX2 R2-C1 secretDeleteMany REFUSES a vault corrupted mid-session', await tryWrite('__v.secretDeleteMany(["cred:b"])'));
+      check('FIX2 R2-C1 secretDelete REFUSES a vault corrupted mid-session', await tryWrite('__v.secretDelete("cred:b")'));
       check('FIX2 R2-C1 the corrupt vault file is byte-identical after the refused writes', fs.readFileSync(vaultFile, 'utf8') === '{corrupt mid-session');
       check('FIX2 R2-C1 the good .bak is byte-identical (never overwritten with the corrupt file)', fs.readFileSync(vaultFile + '.bak', 'utf8') === goodBak);
       check('FIX2 R2-C1 the .bak still holds the pre-write healthy vault (2 keys, not the corrupt file)', Object.keys(JSON.parse(goodBak)).length === 2 && goodVault !== goodBak);
@@ -1335,7 +1335,7 @@ function loadSubs(stub) {
     try { vm.runInContext('__v.secretSet("cred:z", "x")', vaultCtx); } catch (e) { setThrew = /refusing to overwrite|corrupt/.test(String(e && e.message || e)); }
     check('FIX secretSet REFUSES to overwrite a corrupt vault', setThrew);
     let bulkThrew = false;
-    try { vm.runInContext('__v.secretSetMany({ "cred:z": "x" })', vaultCtx); } catch (e) { bulkThrew = /refusing to overwrite|corrupt/.test(String(e && e.message || e)); }
+    try { await vm.runInContext('__v.secretSetMany({ "cred:z": "x" })', vaultCtx); } catch (e) { bulkThrew = /refusing to overwrite|corrupt/.test(String(e && e.message || e)); }
     check('FIX secretSetMany REFUSES to overwrite a corrupt vault', bulkThrew);
     check('FIX the corrupt vault file is byte-identical after the refused writes', fs.readFileSync(vaultFile, 'utf8') === vaultBefore);
     check('FIX secretGet on a corrupt vault returns null (never a bogus value)', vm.runInContext('__v.secretGet("cred:b")', vaultCtx) === null);
@@ -1937,8 +1937,12 @@ function loadSubs(stub) {
       /function deleteEngineConfig\(opts\)/.test(mainSrcL5) && httpApiSrc.includes("pattern: ['api', 'engine-configs', ':name']") && httpApiSrc.includes("needFn('deleteEngineConfig')"));
     check('SCAN L-5 fetchSubscriptionOnce exists and fetchSubscription tries primary then fallback through it',
       /async function fetchSubscriptionOnce\(url, pin, headers\)/.test(vmgrSrc) && vmgrSrc.includes('fetchSubscriptionOnce(a.url, a.pin, headers)'));
+    /* BUILD 2104 (scan M-7): boot paints first and rehydrates
+     * lazily — the promise is started, not awaited, pre-paint;
+     * connect still waits on it. */
     check('SCAN L-5 boot calls rehydrateProfileCredentials (two-phase vault migration)',
-      /await rehydrateProfileCredentials\(\)/.test(appSrc));
+      /window\.__emberRehydratePromise = rehydrateProfileCredentials\(\)/.test(appSrc) &&
+      /await window\.__emberRehydratePromise/.test(appSrc));
     check('SCAN L-5 deleteProfileCredentials clears the cache entry and deletes cred:<id>',
       /vaultedValues\.delete\('cred:'/.test(appSrc) && /secretsDelete\('cred:'/.test(appSrc));
     check('SCAN L-5 guardianTest runs the real core test and paints the measured result',

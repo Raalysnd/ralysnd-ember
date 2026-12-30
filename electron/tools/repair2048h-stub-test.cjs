@@ -143,8 +143,19 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
   cfg = EP.buildXrayConfig(prof, { ...base, lanSharing: false });
   ok(cfg.inbounds[0].listen === '127.0.0.1', 'A Share on LAN: OFF keeps the Xray inbound on 127.0.0.1');
   const hy2 = EP.parseLink(HY2);
-  let sbcfg = EP.buildSingboxConfig(hy2, { ...base, lanSharing: true });
-  ok(sbcfg.inbounds[0].listen === '0.0.0.0', 'A Share on LAN: sing-box inbound listens on 0.0.0.0');
+  /* BUILD 2104 (scan H-2): sing-box LAN listen only WITH auth
+   * (users emitted); without credentials the builder refuses —
+   * it used to emit an open 0.0.0.0 proxy. */
+  let sbcfg = EP.buildSingboxConfig(hy2, { ...base, lanSharing: true, lanAuth: { user: 'lanuser', pass: 'lanpass' } });
+  ok(sbcfg.inbounds[0].listen === '0.0.0.0' &&
+     JSON.stringify(sbcfg.inbounds[0].users) === JSON.stringify([{ username: 'lanuser', password: 'lanpass' }]),
+    'A Share on LAN: sing-box inbound listens on 0.0.0.0 WITH users auth (2104 H-2)');
+  let sbLanThrew = false;
+  try { EP.buildSingboxConfig(hy2, { ...base, lanSharing: true }); } catch (e) { sbLanThrew = /unauthenticated sing-box/.test(String(e && e.message || e)); }
+  ok(sbLanThrew, 'A Share on LAN: sing-box without LAN auth refuses by name (2104 H-2)');
+  sbcfg = EP.buildSingboxConfig(hy2, { ...base, lanSharing: false, listenAddress: '0.0.0.0' });
+  ok(sbcfg.inbounds[0].listen === '127.0.0.1' && !sbcfg.inbounds[0].users,
+    'A Share on LAN: restored 0.0.0.0 listenAddress with LAN off clamps to loopback (2104 H-2)');
   sbcfg = EP.buildSingboxConfig(hy2, { ...base, dnsPreset: 'custom', remoteDns: 'https://dns.example/dns-query', localDns: '8.8.8.8' });
   ok(sbcfg.dns && sbcfg.dns.servers.some(s => s.type === 'https' && s.server === 'dns.example'),
     'A Remote DNS: sing-box config carries the typed DoH resolver as an https DNS server', JSON.stringify(sbcfg.dns));
