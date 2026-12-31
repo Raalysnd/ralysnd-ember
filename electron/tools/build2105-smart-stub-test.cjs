@@ -10,7 +10,7 @@ const smartSrc = R('renderer/smart-features.js');
 const idx = R('renderer/index.html');
 const templates = R('renderer/templates.json');
 const pkg = JSON.parse(R('package.json'));
-assert.strictEqual(pkg.emberBuild, 2105, 'emberBuild 2105');
+assert.strictEqual(pkg.emberBuild, 2106, 'emberBuild 2105');
 const S = require('../renderer/smart-features.js');
 assert.strictEqual(S.FEATURES.length, 15, 'exactly 15 features');
 assert(idx.includes('smart-features.js'), 'smart module loaded');
@@ -31,9 +31,17 @@ for (const seam of ['smartHooks2105', 'sm.init(smartHooks2105())', 'sm.recordPin
   assert(app.includes(seam), 'seam: ' + seam);
 }
 assert(smartSrc.includes('H.toggleConnect'), 'guardian switch rides toggleConnect');
-assert(!smartSrc.includes('setInterval(function () {\n      if (document.hidden') === false,
-  'slow timer present');
+assert(smartSrc.includes('smartTimer2106 = setInterval(function () {'),
+  'slow timer present (2106: gated, inside syncSmartTimer2106)');
 assert(smartSrc.includes('document.hidden'), 'timer pauses while hidden');
+/* BUILD 2106 L2: timer armed only while any feature ON. */
+assert(smartSrc.includes('function syncSmartTimer2106()'), '2106 timer sync exists');
+assert(smartSrc.includes('var want = anyEnabled();'), '2106 timer gated on anyEnabled');
+assert(smartSrc.includes('clearInterval(smartTimer2106)'), '2106 last-disable stops timer');
+assert((smartSrc.match(/syncSmartTimer2106\(\);/g) || []).length >= 3,
+  '2106 timer synced at init + toggle + paint');
+assert.strictEqual((smartSrc.match(/setInterval\(/g) || []).length, 1,
+  '2106 exactly one interval site (inside sync)');
 
 const now = Date.now();
 let st = S.emptyState();

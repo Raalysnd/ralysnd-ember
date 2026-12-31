@@ -37,15 +37,16 @@ const net = require('net');
 const path = require('path');
 
 // ---------------------------------------------------------------------------
-// Credit (owner order 2026-12-10 ~16:12: armanlife's name visible in the app)
+// Credit (BUILD 2106: neutral engine line; only patterniha is named
+// as a source in About/Credits — licences folder unchanged)
 // ---------------------------------------------------------------------------
 
 const MOZILLA_CREDIT = Object.freeze({
   engine: 'Mozilla',
-  source: 'armanlife/firefox-vpn-client',
-  commit: 'feb27ff',
+  source: '',
+  commit: '',
   licence: 'GPL-3.0',
-  text: 'Mozilla VPN engine by armanlife — firefox-vpn-client',
+  text: 'Mozilla VPN engine · complete client',
 });
 
 // arman: core_api.dart CoreLocator constants + CoreApi timeout classes.

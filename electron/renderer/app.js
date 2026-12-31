@@ -2219,14 +2219,14 @@ function railHTML(active) {
   return '<div class="rail"><div class="brand" title="Home">' +
     '<img class="brandshield" src="assets/logo.png" alt="">' +
     '<div class="brandwords"><div class="name">EMBER</div>' +
-    '<div class="sub">Windows &middot; Poster &middot; v2105</div></div></div>' +
+    '<div class="sub">Windows &middot; Poster &middot; v2106</div></div></div>' +
     '<nav class="nav" aria-label="Main">' +
     item('home', '01', 'Home', null) + item('v2ray', '02', 'V2Ray', 'v2ray') +
     item('mozilla', '03', 'Mozilla', 'mozilla') + item('lantern', '04', 'Lantern', 'lantern') +
     item('settings', '05', 'Settings', null) + item('account', '06', 'Account', null) +
     '</nav><div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2105</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2106</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2301,8 +2301,8 @@ function accountHTML() {
 <div class="hact"><span class="btn btn-ghost" data-action="account-edit-profile">Firefox account settings</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div></div>
 <section class="panel poster-account">
  <div class="poster-acctrow" data-action="account-open-mozilla"><div><div class="t">Mozilla account</div><div class="d" id="acct-moz-title">Account state unknown</div></div><span class="pill" id="acct-moz-pill"><span class="dot"></span><span id="acct-moz-pill-txt">Unknown</span></span><span class="poster-chev">&rsaquo;</span></div>
- <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2105</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
- <div class="poster-acctrow" data-action="account-credits"><div><div class="t">Credits</div><div class="d">armanlife &middot; patterniha</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2106</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-credits"><div><div class="t">Credits</div><div class="d">patterniha</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-privacy"><div><div class="t">Privacy</div><div class="d">No telemetry &middot; no activity logging</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-licences"><div><div class="t">Licences</div><div class="d">Open-source components</div></div><span class="poster-chev">&rsaquo;</span></div>
 </section>
@@ -2334,7 +2334,7 @@ function accountHTML() {
   </div>
   <div class="panel">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2105</span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2106</span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -10904,7 +10904,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2105');
+  lines.push('Build: 2106');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -12084,8 +12084,8 @@ function wireAccountPage() {
    * report + save-dialog path as the problem report. */
   bind('account-export-diag', async () => { await exportDiagnostics(); });
   /* BUILD 2102 Poster Account rows: real dialogs, real text. */
-  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build 2104. Engines: V2Ray (Xray by patterniha), Mozilla (by armanlife, credited in-app), Lantern. Full orange means traffic is proven; amber means unproven.', false); });
-  bind('account-credits', async () => { await emberDialog('Credits: Mozilla engine by armanlife (firefox-vpn-client), credited in-app. Xray core by patterniha. Lantern by the Lantern team. Ember shell and service are original work.', false); });
+  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build ' + (meta.build || 2106) + '. Engines: V2Ray (Xray by patterniha), Mozilla, Lantern. Full orange means traffic is proven; amber means unproven.', false); });
+  bind('account-credits', async () => { await emberDialog('Source: patterniha. Ember shell and service are original work.', false); });
   bind('account-privacy', async () => { await emberDialog('Privacy: no telemetry, no analytics, no activity logging. Logs stay on this device unless you export a problem report yourself. Secrets live in the Windows DPAPI vault. After quit: no live tunnel, no resident service, no persistent firewall rule, no auto-connect.', false); });
   bind('account-licences', async () => { await emberDialog('Licences: Xray-core (MPL-2.0, patterniha fork), sing-box (GPL-3.0), Lantern Radiance (Apache-2.0), Mozilla Firefox VPN client components by armanlife, Electron (MIT), Chromium (BSD). Full notices ship in the licences folder beside the app; components whose upstream licence could not be verified are named there as unverified, never guessed.', false); });
   paintAccountMozilla().catch(() => {});

@@ -184,7 +184,10 @@ async function bridgeArgs(perApp) {
     srcRepo('core/internal/tunservice/programs.go').includes('ProgramsOnly') &&
     srcRepo('core/cmd/ember-tun-bridge/main.go').includes('"only"') &&
     srcRepo('core/internal/tunservice/programs_test.go').includes('TestPerAppOnlyModeInvertsTheProgramList'));
-  check('H-2 armanlife credit stays', src('renderer/mozilla-credit-fragment.html').includes('armanlife'));
+  check('H-2/2106 dead credit fragment deleted, subtitle neutral',
+    !fs.existsSync(path.join(ROOT, 'renderer', 'mozilla-credit-fragment.html')) &&
+    src('renderer/templates.json').includes('Mozilla VPN engine &middot; complete client') &&
+    !src('renderer/templates.json').includes('armanlife'));
   check('templates: split row no longer Android, kill switch guards Lantern',
     !src('renderer/templates.json').includes('Android ›') &&
     src('renderer/templates.json').includes('guards V2Ray, Mozilla and Lantern'));

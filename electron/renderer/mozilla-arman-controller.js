@@ -57,7 +57,7 @@
  * renderer (UMD export at the bottom).
  */
 
-const MOZILLA_CREDIT_TEXT = 'Mozilla VPN engine by armanlife — firefox-vpn-client';
+const MOZILLA_CREDIT_TEXT = 'Mozilla VPN engine · complete client';
 
 // arman: models.dart SignInStep / SignInError (steps verbatim; 'need_browser'
 // is the Ember-only extra step — vendored signin_flow.go:42 stepBrowser).
@@ -210,8 +210,8 @@ class MozillaArmanController {
   creditData() {
     return {
       engine: 'Mozilla',
-      source: 'armanlife/firefox-vpn-client',
-      commit: 'feb27ff',
+      source: '',
+      commit: '',
       licence: 'GPL-3.0',
       text: MOZILLA_CREDIT_TEXT,
     };

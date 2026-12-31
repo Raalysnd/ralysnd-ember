@@ -3,7 +3,7 @@
  * omitting sections resets them — Replace ALL means all),
  * L-10 (Lantern proof never passes fetch-only without a
  * baseline exit IP), L-9 (Mozilla OQ-3 delta: upstream 1.0.22
- * settings-reset endpoint ported, armanlife credit intact).
+ * settings-reset endpoint ported, Mozilla credit neutral 2106).
  * Run: node electron/tools/build2064-wd-stub-test.cjs */
 const fs = require('fs');
 const path = require('path');
@@ -353,9 +353,10 @@ const ctrl = src('renderer/controllers.js');
     dashTest.includes('"/api/settings/reset"'));
   const moz = src('renderer/mozilla-arman-controller.js');
   const templates = src('renderer/templates.json');
-  check('L-9 armanlife credited by name (controller text + Mozilla page eyebrow)',
-    moz.includes("MOZILLA_CREDIT_TEXT = 'Mozilla VPN engine by armanlife") &&
-    templates.includes('Mozilla VPN engine by armanlife &middot; firefox-vpn-client &middot; credited in-app'));
+  check('L-9/2106 Mozilla credit neutral (controller text + page subtitle, no source name)',
+    moz.includes("MOZILLA_CREDIT_TEXT = 'Mozilla VPN engine · complete client'") &&
+    templates.includes('Mozilla VPN engine &middot; complete client') &&
+    !templates.includes('armanlife'));
   check('L-9 WARP/relay excisions stay documented in-tree (not silent drift)',
     srcRepo('core/internal/service/network.go').includes('no WARP in this') &&
     srcRepo('core/internal/service/relay_ech.go').includes('auto_relay.go itself stays excised'));

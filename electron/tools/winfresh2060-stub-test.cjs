@@ -34,7 +34,7 @@
  *   W-7  Content gates: no "Rayan Vakili", no "Ping All" /
  *        "Test All" in shipped surfaces, subs2 content on the
  *        V2Ray page (built-in DarkPX + Ermao, per-group Ping),
- *        armanlife credit + per-row pings on Mozilla, no Data &
+ *        neutral Mozilla subtitle + per-row pings, no Data &
  *        privacy / Licences / About on Account, English UI with
  *        Latin digits only.
  *
@@ -355,8 +355,8 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
   ok(appSrc.includes("name: 'Imported'") && appSrc.includes('data-subkebab') &&
      appSrc.includes('data-expand') && appSrc.includes('buildServerRow(p)'),
     'W-7/2069: single list carries Imported group, subscription kebab, expand, full row actions');
-  ok(tpl.mozilla.includes('armanlife') && tpl.mozilla.includes('Refresh pings') && !/ping all/i.test(tpl.mozilla),
-    'W-7: Mozilla page credits armanlife and offers per-row "Refresh pings" (never "Ping all")');
+  ok(!tpl.mozilla.includes('armanlife') && tpl.mozilla.includes('Mozilla VPN engine &middot; complete client') && tpl.mozilla.includes('Refresh pings') && !/ping all/i.test(tpl.mozilla),
+    'W-7/2106: Mozilla subtitle neutral (no source name), per-row "Refresh pings" (never "Ping all")');
   ok(!appSrc.includes('WARP is Android-only') && !/WARP as backup/i.test(JSON.stringify(tpl)),
     'W-7: no WARP-as-backup toggle or disabled backstop remains (BUILD 2063 H-4 remainder: wire-or-remove; WARP is Android-only, row absent)');
   ok(/Kill switch<\/div><div class="ds">Block traffic if the tunnel drops — guards V2Ray, Mozilla and Lantern sessions\.<\/div>/.test(tpl.lantern),

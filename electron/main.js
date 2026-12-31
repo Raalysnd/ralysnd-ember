@@ -5250,7 +5250,7 @@ async function shellOpen(url) {
   return false;
 }
 function appMeta() {
-  return { version: app.getVersion(), shoot: SHOOT, platform: process.platform,
+  return { version: app.getVersion(), build: CURRENT_BUILD, shoot: SHOOT, platform: process.platform,
     stateRecovery: stateRecoveryNote,
     userDataAclWarning,
     appRoot: appRoot(), userData: app.getPath('userData'),

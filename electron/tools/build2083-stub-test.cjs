@@ -107,18 +107,21 @@ function extractFn(src, marker) {
 }
 /* stamps + registration parity */
 {
-  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2105'),
+  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2106'),
     'stamps: rail/footer 2099');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('v2093') && tpl.includes('v2105') && tpl.includes('BUILD 2105'),
+  ok(!tpl.includes('v2093') && tpl.includes('v2106') && tpl.includes('BUILD 2106'),
     'stamps: templates 2099');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const runner = fs.readFileSync(path.join(__dirname, 'run-stub-suites.cjs'), 'utf8');
   ok(ps1.includes("'build2083-stub-test.cjs'") &&
      runner.includes("'build2083-stub-test.cjs'") &&
-     /BuildNumber = 2105/.test(ps1),
+     /BuildNumber = 2106/.test(ps1),
     'stamps: suite registered ps1+runner, BuildNumber 2095');
-  ok(appSrc.includes('armanlife'), 'laws: armanlife credited');
+  ok(!appSrc.split('\n').filter(l => l.includes("bind('account-about'") ||
+       l.includes("bind('account-credits'")).join('\n').includes('armanlife') &&
+     appSrc.includes('Source: patterniha. Ember shell and service are original work.'),
+    'laws/2106: only patterniha named as source in About/Credits (Licences exempt)');
 }
 console.log('build2083: ' + (count - fails) + '/' + count);
 process.exit(fails ? 1 : 0);

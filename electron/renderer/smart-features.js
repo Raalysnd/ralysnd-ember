@@ -418,6 +418,32 @@
   function anyEnabled() {
     return FEATURES.some(function (f) { return H && H.settingGet(f.key) === true; });
   }
+  /* BUILD 2106 (L2): the 60 s stealth/graveyard/game-lock timer
+   * exists ONLY while at least one smart feature is ON — with
+   * all 15 OFF (the default) no interval is armed at all.
+   * syncSmartTimer2106() is idempotent and called at init, on
+   * every toggle persist (success or failure) and on every
+   * Settings paint, so first-enable starts it and last-disable
+   * stops it; behaviour while any feature is ON is identical
+   * to the old unconditional timer (same 60 s cadence, same
+   * hidden pause, same three checks). */
+  var smartTimer2106 = null;
+  function syncSmartTimer2106() {
+    var want = anyEnabled();
+    if (want && !smartTimer2106) {
+      smartTimer2106 = setInterval(function () {
+        if (document.hidden || !H) return;
+        try {
+          if (enabled('stealth')) applyStealth(false);
+          if (enabled('graveyard')) recheckGraveyard();
+          if (enabled('gameLock')) checkGameLock(false);
+        } catch (e) {}
+      }, 60000);
+    } else if (!want && smartTimer2106) {
+      clearInterval(smartTimer2106);
+      smartTimer2106 = null;
+    }
+  }
   function saveSoon() {
     /* Optimization: coalesce history writes — a ping sweep records
      * many events; one store write per 800 ms burst, not per event. */
@@ -497,16 +523,10 @@
       });
     }
     /* Stealth schedule + graveyard recheck + game-lock watch:
-     * one slow 60 s timer, only while a feature needs it, paused
-     * while hidden. Leaves nothing behind after quit. */
-    setInterval(function () {
-      if (document.hidden || !H) return;
-      try {
-        if (enabled('stealth')) applyStealth(false);
-        if (enabled('graveyard')) recheckGraveyard();
-        if (enabled('gameLock')) checkGameLock(false);
-      } catch (e) {}
-    }, 60000);
+     * one slow 60 s timer, armed only while a smart feature is
+     * ON (BUILD 2106 L2), paused while hidden. Leaves nothing
+     * behind after quit. */
+    syncSmartTimer2106();
   };
   api.recordPing = function (p, ms, ok) {
     if (!H || !p || !p.id) return;
@@ -883,6 +903,7 @@
   var sectionSig = '';
   function paintSection(force) {
     if (!H) return;
+    syncSmartTimer2106(); /* BUILD 2106 L2: repaint re-syncs the timer */
     var host = document.getElementById('smart-features-section');
     if (!host) return;
     var sel0 = H.selectedProfile();
@@ -931,10 +952,11 @@
         var next = !enabled(f.id);
         tgl.classList.toggle('on', next); /* same-frame paint */
         H.persistSetting(f.key, next).then(function () {
+          syncSmartTimer2106();
           if (next && f.id === 'stealth') applyStealth(true);
           if (next && f.id === 'guardian') prepareGuardian(H.selectedProfile());
           paintSection(true); paintBanner();
-        }).catch(function (e) { tgl.classList.toggle('on', !next); H.showSvcError(e); });
+        }).catch(function (e) { syncSmartTimer2106(); tgl.classList.toggle('on', !next); H.showSvcError(e); });
       };
       right.appendChild(tgl);
       row.appendChild(left); row.appendChild(right);

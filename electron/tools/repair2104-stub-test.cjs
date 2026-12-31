@@ -14,7 +14,7 @@ const app = R('renderer/app.js'), main = R('main.js');
 const httpApiSrc = R('host/http-api.js'), css = R('renderer/app.css');
 const t = JSON.parse(R('renderer/templates.json'));
 const pkg = JSON.parse(R('package.json'));
-assert.strictEqual(pkg.emberBuild, 2105, 'emberBuild 2104');
+assert.strictEqual(pkg.emberBuild, 2106, 'emberBuild 2104');
 
 /* ---------- H1: dead detail block gone, inventory exact ---------- */
 for (const k of ['home', 'home-connected']) {
@@ -102,8 +102,29 @@ for (const k of Object.keys(t)) {
 }
 assert(t.lantern.includes('<span class="pill off" id="lantern-pill"><span class="dot"></span>Disconnected</span>'),
   'M4 pill not baked Ready');
-assert(t.mozilla.includes('Mozilla VPN engine by armanlife &middot; firefox-vpn-client &middot; credited in-app'),
-  'Low Mozilla credit full line renders');
+assert(t.mozilla.includes('Mozilla VPN engine &middot; complete client'),
+  '2106 Mozilla subtitle neutral (no source name)');
+/* BUILD 2106 M1: only patterniha named as source in
+ * About/Credits/Mozilla subtitle; the Licences dialog +
+ * licences/ folder are exempt and untouched, so strip the
+ * licences bind line before the absence check. */
+{
+  const aboutCredits = app.split('\n').filter(l =>
+    l.includes("bind('account-about'") || l.includes("bind('account-credits'") ||
+    l.includes('data-action="account-credits"')).join('\n');
+  assert(aboutCredits.length > 0 && !aboutCredits.includes('armanlife'),
+    '2106 armanlife absent from About/Credits');
+  assert(!JSON.stringify(t).includes('armanlife'), '2106 armanlife absent from templates');
+  assert(app.includes("bind('account-about'") && app.includes("(meta.build || 2106)"),
+    '2106 About build dynamic from meta.build');
+  assert(!app.includes('Windows build 2104'), '2106 stale build 2104 gone');
+  assert(app.includes("emberDialog('Source: patterniha. Ember shell and service are original work.'"),
+    '2106 Credits dialog patterniha-only');
+  assert(app.includes('<div class="d">patterniha</div>'), '2106 Credits row patterniha only');
+  assert(main.includes('build: CURRENT_BUILD'), '2106 meta.build single-sourced');
+  assert(!fs.existsSync(path.join(__dirname, '..', 'renderer', 'mozilla-credit-fragment.html')),
+    '2106 dead credit fragment deleted');
+}
 assert(/\.tgl::after\{left:4px;top:4px\}/.test(css) &&
   /\.tgl\.on::after\{left:28px\}/.test(css), 'Low toggle handle centred');
 

@@ -283,13 +283,15 @@ async function main() {
     (c) => c.method === method && c.path.startsWith(pathPart)).length;
 
   // --- T1: constants are arman's (delta T-1/P-1) ---------------------------
-  await test('T1 constants: timeouts 10/60/150s, default listen, credit names armanlife', () => {
+  await test('T1 constants: timeouts 10/60/150s, default listen, credit neutral (2106)', () => {
     assert.strictEqual(MOZILLA_ARMAN.timeoutNormalMs, 10000);
     assert.strictEqual(MOZILLA_ARMAN.timeoutSlowMs, 60000);
     assert.strictEqual(MOZILLA_ARMAN.timeoutSlowestMs, 150000);
     assert.strictEqual(MOZILLA_ARMAN.defaultListen, '127.0.0.1:10820');
     assert.strictEqual(MOZILLA_ARMAN.defaultPort, 10820);
-    assert.strictEqual(MOZILLA_CREDIT.text, 'Mozilla VPN engine by armanlife — firefox-vpn-client');
+    assert.strictEqual(MOZILLA_CREDIT.text, 'Mozilla VPN engine · complete client');
+    assert.strictEqual(MOZILLA_CREDIT.source, '');
+    assert.strictEqual(MOZILLA_CREDIT.commit, '');
     assert.strictEqual(MOZILLA_CREDIT_TEXT, MOZILLA_CREDIT.text);
     // The credit text is pinned byte-for-byte above: no other name can
     // appear in it (standing law: the owner's name never appears in the app).
