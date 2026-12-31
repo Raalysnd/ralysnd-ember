@@ -132,7 +132,9 @@ void main() {
       // Build 2196 re-point: the features page shell → 53.
       // Build 2228 re-point: the new Zurvan page follows
       // the same pattern → 54.
-      expect(count, 54);
+      // Build 2261 re-point: the Smart features page is
+      // themed like the other pushed pages → 55.
+      expect(count, 55);
       expect(
         _src('ui/browser_signin_page.dart'),
         isNot(contains('extendBodyBehindAppBar')),
