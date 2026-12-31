@@ -29,9 +29,9 @@ ProfileDna dnaWith(List<({bool ok, int ping})> events, {int startMs = 0}) {
 }
 
 void main() {
-  test('version pin 2260', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2260'));
-    expect(src('lib/app_info.dart'), contains("defaultValue: '2260'"));
+  test('version pin 2261 (2260 pin advanced)', () {
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2261'));
+    expect(src('lib/app_info.dart'), contains("defaultValue: '2261'"));
   });
 
   test('all 15 smart gates default OFF + round-trip + anySmart2260', () {
@@ -227,8 +227,11 @@ void main() {
     final link = profileToLink(p);
     expect(link, startsWith('trojan://'));
     // The page warns before showing it (credentials inside).
+    // Build 2261: the warning text lives in the arb keys now
+    // (localized page); the pin follows it there.
     final page = src('lib/ui/ember/smart_features_2260_pages.dart');
-    expect(page, contains('contains the config'));
+    expect(page, contains('ember2260PageRescueDialogBody'));
+    expect(src('lib/l10n/app_en.arb'), contains('This QR contains the config'));
     expect(page, contains('showProfileQr'));
   });
 

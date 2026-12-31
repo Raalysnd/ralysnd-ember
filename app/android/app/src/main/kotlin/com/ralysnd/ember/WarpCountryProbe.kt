@@ -136,6 +136,15 @@ class WarpCountryProbe(val context: Context) {
                 if (!AetherFamily.hasIpv6RouteCached()) error("no_ipv6")
                 if (!ensureProbeIdentity()) error("identity")
                 val gate = Semaphore(PARALLEL)
+                // Build 2261 (H1): failures are collected, not yet counted
+                // toward the dead streak — whether they count depends on
+                // the whole run (an all-failed run is a local-line
+                // signature, see WarpCountryExits.runCountsTowardDead).
+                // Probe results still record progressively for display,
+                // and a success still clears its streak at once (revival).
+                val measured = java.util.Collections.synchronizedList(
+                    mutableListOf<Pair<WarpCountryExits.Gateway, Boolean>>(),
+                )
                 list.mapIndexed { i, gw ->
                     async {
                         gate.withPermit {
@@ -145,11 +154,23 @@ class WarpCountryProbe(val context: Context) {
                             // Build 2260: a cancelled run's non-measurement
                             // must not count as a gateway failure (dead
                             // streak / evidence pollution).
-                            if (isActive) WarpCountryExits.recordProbe(app, gw, r)
+                            if (isActive) {
+                                WarpCountryExits.recordProbe(app, gw, r, countTowardDead = false)
+                                measured.add(gw to r.ok)
+                            }
                             _state.value = _state.value.let { it.copy(testing = it.testing - gw.key, done = it.done + 1) }
                         }
                     }
                 }.awaitAll()
+                // Build 2261 (H1): only a run with at least one success
+                // proves the local line works, so only then do its
+                // failures extend dead streaks. A cancelled run counts
+                // nothing (isActive is false after cancel()).
+                if (isActive && WarpCountryExits.runCountsTowardDead(measured.map { it.second })) {
+                    for ((gw, ok) in measured) {
+                        if (!ok) WarpCountryExits.countProbeFailureTowardDead(app, gw)
+                    }
+                }
                 _state.value = _state.value.copy(running = false, testing = emptySet())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 _state.value = _state.value.copy(running = false, testing = emptySet())

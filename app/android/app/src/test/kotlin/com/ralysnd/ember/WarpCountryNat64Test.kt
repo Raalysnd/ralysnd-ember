@@ -277,6 +277,42 @@ class WarpCountryNat64Test {
         assertEquals(false, WarpCountryExits.deadRecheckDue(0, now))
     }
 
+    // ── build 2261 H1: all-failed runs + country floor ────────────────────────────────────────
+
+    @Test
+    fun `H1 an all-failed run does not count toward dead, a mixed run does`() {
+        // 19 gateways failing together is a local-line signature.
+        assertFalse(WarpCountryExits.runCountsTowardDead(List(19) { false }))
+        assertFalse(WarpCountryExits.runCountsTowardDead(emptyList()))
+        assertFalse(WarpCountryExits.runCountsTowardDead(listOf(false)))
+        // One success proves the line works: failures are real evidence.
+        assertTrue(WarpCountryExits.runCountsTowardDead(listOf(false, true, false)))
+        assertTrue(WarpCountryExits.runCountsTowardDead(listOf(true)))
+    }
+
+    @Test
+    fun `H1 floor never drops the last gateway of a country`() {
+        val all = WarpCountryExits.builtInGateways
+        // Every gateway dead: one per country survives (9), verified first.
+        val floored = WarpCountryExits.applyCountryFloor(all, all.map { it.key }.toSet())
+        assertEquals(9, floored.size)
+        assertEquals(9, floored.map { it.country }.toSet().size)
+        // GB keeps its verified nat64.net gateway, not the xyz backup.
+        assertEquals(
+            "2a00:1098:2c:0:0:5::",
+            floored.first { it.country == "GB" }.prefix,
+        )
+        // A country with a live gateway gets no floor entry: DE's two
+        // dead gateways stay dropped while the third lives.
+        val de = all.filter { it.country == "DE" }
+        val partial = WarpCountryExits.applyCountryFloor(
+            all, setOf(de[1].key, de[2].key),
+        )
+        assertEquals(listOf(de[0]), partial.filter { it.country == "DE" })
+        // No dead keys: catalogue untouched, order preserved.
+        assertEquals(all, WarpCountryExits.applyCountryFloor(all, emptySet()))
+    }
+
     // ── C-5: identity isolation ───────────────────────────────────────────────────────────────
 
     @Test

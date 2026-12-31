@@ -1667,7 +1667,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get licenseNote =>
-      'Open source under GPLv3; based on the Firefox VPN client by armanlife. The Xray engine is Xray-core (MPL-2.0) with a tun2socks bridge.';
+      'Open source under GPLv3. Source: patterniha. The Xray engine is Xray-core (MPL-2.0) with a tun2socks bridge.';
 
   @override
   String get linkCopied => 'Link copied';
@@ -15361,7 +15361,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get emberSettingsServesQeliProfiles =>
-      'Shows the Qeli engine (litvinovtd/qeli, AGPL-3.0) and connects qeli:// profiles through its Rust core. Off by default.';
+      'Shows the Qeli engine (AGPL-3.0) and connects qeli:// profiles through its Rust core. Off by default.';
 
   @override
   String get qeliConnected => 'Connected';
@@ -15470,7 +15470,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get qeliAbout =>
-      'Qeli (litvinovtd/qeli) is a self-hosted TUN VPN with REALITY / anti-DPI wire modes and a post-quantum X25519 + ML-KEM-768 handshake. Ember runs its Rust core (AGPL-3.0-only) as a top-level engine; Connected is shown only after traffic is proven through the tunnel.';
+      'Qeli is a self-hosted TUN VPN with REALITY / anti-DPI wire modes and a post-quantum X25519 + ML-KEM-768 handshake. Ember runs its Rust core (AGPL-3.0-only) as a top-level engine; Connected is shown only after traffic is proven through the tunnel.';
 
   @override
   String get qeliCoreMissing => 'The Qeli core is missing from this build.';
@@ -15690,7 +15690,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get zurvanAbout =>
-      'Zurvan is an optional Rust proxy core by ZethRise (Zurvan-Core). It dials your existing profiles itself — including dialMode/Decoy222 desync — instead of the Xray core. Profiles it cannot express are refused with the reason shown, never silently changed.';
+      'Zurvan is an optional Rust proxy core (Zurvan-Core). It dials your existing profiles itself — including dialMode/Decoy222 desync — instead of the Xray core. Profiles it cannot express are refused with the reason shown, never silently changed.';
 
   @override
   String get zurvanConnected => 'Connected';
@@ -16052,4 +16052,316 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get ember2260SubHealSub =>
       'Refresh retries via mirror address, then the running tunnel; reports which path served';
+
+  @override
+  String get ember2260PageAllOff =>
+      'All smart features are OFF — turn them on in the Smart features panel on the V2Ray page. Nothing is recorded while they are off.';
+
+  @override
+  String get ember2260PageOff => 'Off.';
+
+  @override
+  String get ember2260PageNever => 'never';
+
+  @override
+  String get ember2260PageGuardianWatching =>
+      'Watching. No fallback prepared — one is prepared automatically when the session proof degrades.';
+
+  @override
+  String ember2260PageGuardianPrepared(String name, String ping) {
+    return 'Prepared fallback: $name ($ping)';
+  }
+
+  @override
+  String ember2260PageGuardianSwitch(String name) {
+    return 'Switch to $name';
+  }
+
+  @override
+  String ember2260PageGuardianSwitched(String name) {
+    return 'Switched selection to $name. Connect when ready.';
+  }
+
+  @override
+  String get ember2260PageRouteNoSession =>
+      'No session is running — connect first, then the route shows here.';
+
+  @override
+  String ember2260PageRouteConfig(String name, String protocol) {
+    return 'Config: $name ($protocol)';
+  }
+
+  @override
+  String ember2260PageRoutePath(String path) {
+    return 'Path: $path';
+  }
+
+  @override
+  String ember2260PageRouteExitCountry(String country) {
+    return 'Exit country: $country';
+  }
+
+  @override
+  String ember2260PageRouteExitIp(String ip) {
+    return 'Exit IP: $ip';
+  }
+
+  @override
+  String get ember2260PageRouteNotMeasured => 'not measured yet';
+
+  @override
+  String get ember2260PageRouteVerified =>
+      'Traffic proof: verified through the tunnel';
+
+  @override
+  String get ember2260PageRouteNotVerified => 'Traffic proof: not verified yet';
+
+  @override
+  String ember2260PageTimeNoData(String country) {
+    return '$country: not enough data yet';
+  }
+
+  @override
+  String ember2260PageTimeBest(
+    String country,
+    String hour,
+    String percent,
+    String ping,
+    String samples,
+  ) {
+    return '$country: best hour $hour:00 ($percent% success, mean $ping, $samples samples)';
+  }
+
+  @override
+  String get ember2260PageTimeEmpty =>
+      'No exit data recorded yet — test configs or connect, and hours fill in from real outcomes.';
+
+  @override
+  String get ember2260PageDnaTitle => 'Config DNA & weather';
+
+  @override
+  String get ember2260PageDnaEmpty =>
+      'No history yet — ping tests and connects build each config\'s DNA.';
+
+  @override
+  String ember2260PageDnaRow(
+    String score,
+    String name,
+    String ok,
+    String fail,
+    String ping,
+  ) {
+    return '$score · $name ($ok ok / $fail fail, mean $ping)';
+  }
+
+  @override
+  String ember2260PageWeatherSuffix(String label) {
+    return ' · weather: $label';
+  }
+
+  @override
+  String get ember2260PageWeatherStable => 'stable';
+
+  @override
+  String get ember2260PageWeatherClearing => 'clearing';
+
+  @override
+  String get ember2260PageWeatherRain => 'rain';
+
+  @override
+  String get ember2260PageWeatherStorm => 'storm';
+
+  @override
+  String get ember2260PageWeatherUnknown => 'unknown';
+
+  @override
+  String get ember2260PageBatteryNote =>
+      'Whole-device battery estimate while each engine was the live session — shared with everything else the phone was doing.';
+
+  @override
+  String ember2260PageBatteryNoData(String label, String mb, String percent) {
+    return '$label: not enough data yet ($mb MB measured, $percent% drain)';
+  }
+
+  @override
+  String ember2260PageBatteryPerGb(
+    String label,
+    String perGb,
+    String gb,
+    String windows,
+  ) {
+    return '$label: $perGb% per GB ($gb GB, $windows windows)';
+  }
+
+  @override
+  String get ember2260PageBatteryEmpty =>
+      'No measured windows yet — stay connected and it fills in.';
+
+  @override
+  String ember2260PageGraveyardNote(String threshold) {
+    return 'Quarantine after $threshold failed tests in a row; rechecked every 6 hours, revived on success. Quarantined configs are excluded from auto-selection.';
+  }
+
+  @override
+  String get ember2260PageGraveyardEmpty => 'Nobody is buried right now.';
+
+  @override
+  String ember2260PageGraveyardBuried(String name, String when) {
+    return '$name — buried $when';
+  }
+
+  @override
+  String get ember2260PageRevive => 'Revive';
+
+  @override
+  String ember2260PageRevived(String name) {
+    return '$name revived by hand.';
+  }
+
+  @override
+  String ember2260PageGraveyardMore(String count) {
+    return '…and $count more buried';
+  }
+
+  @override
+  String get ember2260PageCallSafeGameTitle => 'Call-safe & game ping lock';
+
+  @override
+  String get ember2260PageCallSafeOff => 'Call-safe: off.';
+
+  @override
+  String get ember2260PageCallSafeNoHistory =>
+      'Call-safe: no config has enough ping history to measure jitter yet (needs 3+ successful tests).';
+
+  @override
+  String ember2260PageCallSafePick(String name, String jitter) {
+    return 'Call-safe pick: $name (jitter $jitter ms). Scope: this selects the steadiest measured config while idle; it does not route call traffic separately.';
+  }
+
+  @override
+  String get ember2260PageGameLockOff => 'Game ping lock: off.';
+
+  @override
+  String get ember2260PageGameLockConnect =>
+      'Game ping lock: connect and prove traffic to lock.';
+
+  @override
+  String ember2260PageGameLockLocked(String name, String ping, String when) {
+    return 'Game ping lock: $name locked at $ping ($when). Re-evaluates only on degradation beyond 1.5× + 50 ms.';
+  }
+
+  @override
+  String get ember2260PageIspEmpty =>
+      'No network remembered yet — a proven session on a network remembers its config for that network.';
+
+  @override
+  String ember2260PageIspRemembered(String count) {
+    return '$count network(s) remembered. Returning to a known network re-selects its proven config while idle (a hand-picked config is never overridden).';
+  }
+
+  @override
+  String get ember2260PageStealthNote =>
+      'At each chosen hour, while idle, the selection rotates to a config of a different protocol. A live session is never switched.';
+
+  @override
+  String get ember2260PagePassportNote =>
+      'Local only: exit country + time + config name. The exit IP and destinations are never stored.';
+
+  @override
+  String get ember2260PagePassportEmpty => 'No exit changes recorded yet.';
+
+  @override
+  String get ember2260PageClearPassport => 'Clear passport';
+
+  @override
+  String get ember2260PagePassportCleared => 'Passport cleared.';
+
+  @override
+  String get ember2260PageRescueNoConfig => 'No config selected.';
+
+  @override
+  String ember2260PageRescueSelected(String name) {
+    return 'Selected: $name';
+  }
+
+  @override
+  String get ember2260PageRescueShow => 'Show rescue QR';
+
+  @override
+  String get ember2260PageRescueDialogBody =>
+      'This QR contains the config\'s credentials. Anyone who scans it can use the config. Show it only to your other phone.';
+
+  @override
+  String get ember2260PageRescueShowQr => 'Show QR';
+
+  @override
+  String get ember2260PageVaultNote =>
+      'Encrypted backup of configs + settings (AES-256-GCM, password-based — the same seal as device sync). Export writes a file in the app folder and shows its path; import reads a pasted vault text. Works fully offline.';
+
+  @override
+  String get ember2260PageVaultPassword => 'Vault password';
+
+  @override
+  String get ember2260PageVaultConfirm => 'Confirm vault password';
+
+  @override
+  String get ember2260PageVaultExport => 'Export vault file';
+
+  @override
+  String get ember2260PageVaultImport => 'Import pasted vault';
+
+  @override
+  String get ember2260PageVaultPaste => 'Paste vault text to import';
+
+  @override
+  String get ember2260PageVaultShowSealed => 'Show sealed text';
+
+  @override
+  String get ember2260PageVaultHideSealed => 'Hide sealed text';
+
+  @override
+  String get ember2260PageVaultTooShort =>
+      'Vault password must be at least 8 characters.';
+
+  @override
+  String get ember2260PageVaultMismatch => 'Vault passwords do not match.';
+
+  @override
+  String get ember2260PageVaultNothing => 'Nothing to export yet.';
+
+  @override
+  String ember2260PageVaultWritten(String path, String bytes) {
+    return 'Vault written to $path ($bytes bytes). Keep the password safe — without it the file cannot be opened.';
+  }
+
+  @override
+  String ember2260PageVaultExportFailed(String error) {
+    return 'Vault export failed: $error. Nothing was written.';
+  }
+
+  @override
+  String get ember2260PageVaultImportNeed =>
+      'Type the password and paste the vault text.';
+
+  @override
+  String get ember2260PageVaultOpenFailed =>
+      'Could not open the vault — wrong password or damaged text. Nothing changed.';
+
+  @override
+  String get ember2260PageVaultRefused =>
+      'Vault opened but the backup was refused. Nothing changed.';
+
+  @override
+  String ember2260PageVaultImported(String profiles, String subscriptions) {
+    return 'Vault imported: $profiles configs, $subscriptions subscriptions.';
+  }
+
+  @override
+  String ember2260PageVaultImportFailed(String error) {
+    return 'Vault import failed: $error. Nothing changed.';
+  }
+
+  @override
+  String get ember2260PageSubHealEmpty =>
+      'No healed refresh yet. On failure the refresh retries via the mirror address, then through the running tunnel.';
 }

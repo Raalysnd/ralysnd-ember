@@ -479,7 +479,7 @@
   "importedCount": "{count} configs added",
   "ipv6Route": "IPv6 route",
   "languageRow": "Language",
-  "licenseNote": "Open source under GPLv3; based on the Firefox VPN client by armanlife. The Xray engine is Xray-core (MPL-2.0) with a tun2socks bridge.",
+  "licenseNote": "Open source under GPLv3. Source: patterniha. The Xray engine is Xray-core (MPL-2.0) with a tun2socks bridge.",
   "linkCopied": "Link copied",
   "localDns": "Local DNS (for the VPN interface)",
   "modeMozilla": "Mozilla",

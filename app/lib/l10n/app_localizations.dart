@@ -3006,7 +3006,7 @@ abstract class AppLocalizations {
   /// No description provided for @licenseNote.
   ///
   /// In en, this message translates to:
-  /// **'Open source under GPLv3; based on the Firefox VPN client by armanlife. The Xray engine is Xray-core (MPL-2.0) with a tun2socks bridge.'**
+  /// **'Open source under GPLv3. Source: patterniha. The Xray engine is Xray-core (MPL-2.0) with a tun2socks bridge.'**
   String get licenseNote;
 
   /// No description provided for @linkCopied.
@@ -24928,7 +24928,7 @@ abstract class AppLocalizations {
   /// No description provided for @emberSettingsServesQeliProfiles.
   ///
   /// In en, this message translates to:
-  /// **'Shows the Qeli engine (litvinovtd/qeli, AGPL-3.0) and connects qeli:// profiles through its Rust core. Off by default.'**
+  /// **'Shows the Qeli engine (AGPL-3.0) and connects qeli:// profiles through its Rust core. Off by default.'**
   String get emberSettingsServesQeliProfiles;
 
   /// No description provided for @qeliConnected.
@@ -25132,7 +25132,7 @@ abstract class AppLocalizations {
   /// No description provided for @qeliAbout.
   ///
   /// In en, this message translates to:
-  /// **'Qeli (litvinovtd/qeli) is a self-hosted TUN VPN with REALITY / anti-DPI wire modes and a post-quantum X25519 + ML-KEM-768 handshake. Ember runs its Rust core (AGPL-3.0-only) as a top-level engine; Connected is shown only after traffic is proven through the tunnel.'**
+  /// **'Qeli is a self-hosted TUN VPN with REALITY / anti-DPI wire modes and a post-quantum X25519 + ML-KEM-768 handshake. Ember runs its Rust core (AGPL-3.0-only) as a top-level engine; Connected is shown only after traffic is proven through the tunnel.'**
   String get qeliAbout;
 
   /// No description provided for @qeliCoreMissing.
@@ -25486,7 +25486,7 @@ abstract class AppLocalizations {
   /// No description provided for @zurvanAbout.
   ///
   /// In en, this message translates to:
-  /// **'Zurvan is an optional Rust proxy core by ZethRise (Zurvan-Core). It dials your existing profiles itself — including dialMode/Decoy222 desync — instead of the Xray core. Profiles it cannot express are refused with the reason shown, never silently changed.'**
+  /// **'Zurvan is an optional Rust proxy core (Zurvan-Core). It dials your existing profiles itself — including dialMode/Decoy222 desync — instead of the Xray core. Profiles it cannot express are refused with the reason shown, never silently changed.'**
   String get zurvanAbout;
 
   /// No description provided for @zurvanConnected.
@@ -26112,6 +26112,473 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh retries via mirror address, then the running tunnel; reports which path served'**
   String get ember2260SubHealSub;
+
+  /// No description provided for @ember2260PageAllOff.
+  ///
+  /// In en, this message translates to:
+  /// **'All smart features are OFF — turn them on in the Smart features panel on the V2Ray page. Nothing is recorded while they are off.'**
+  String get ember2260PageAllOff;
+
+  /// No description provided for @ember2260PageOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off.'**
+  String get ember2260PageOff;
+
+  /// No description provided for @ember2260PageNever.
+  ///
+  /// In en, this message translates to:
+  /// **'never'**
+  String get ember2260PageNever;
+
+  /// No description provided for @ember2260PageGuardianWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching. No fallback prepared — one is prepared automatically when the session proof degrades.'**
+  String get ember2260PageGuardianWatching;
+
+  /// No description provided for @ember2260PageGuardianPrepared.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepared fallback: {name} ({ping})'**
+  String ember2260PageGuardianPrepared(String name, String ping);
+
+  /// No description provided for @ember2260PageGuardianSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to {name}'**
+  String ember2260PageGuardianSwitch(String name);
+
+  /// No description provided for @ember2260PageGuardianSwitched.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched selection to {name}. Connect when ready.'**
+  String ember2260PageGuardianSwitched(String name);
+
+  /// No description provided for @ember2260PageRouteNoSession.
+  ///
+  /// In en, this message translates to:
+  /// **'No session is running — connect first, then the route shows here.'**
+  String get ember2260PageRouteNoSession;
+
+  /// No description provided for @ember2260PageRouteConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Config: {name} ({protocol})'**
+  String ember2260PageRouteConfig(String name, String protocol);
+
+  /// No description provided for @ember2260PageRoutePath.
+  ///
+  /// In en, this message translates to:
+  /// **'Path: {path}'**
+  String ember2260PageRoutePath(String path);
+
+  /// No description provided for @ember2260PageRouteExitCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit country: {country}'**
+  String ember2260PageRouteExitCountry(String country);
+
+  /// No description provided for @ember2260PageRouteExitIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit IP: {ip}'**
+  String ember2260PageRouteExitIp(String ip);
+
+  /// No description provided for @ember2260PageRouteNotMeasured.
+  ///
+  /// In en, this message translates to:
+  /// **'not measured yet'**
+  String get ember2260PageRouteNotMeasured;
+
+  /// No description provided for @ember2260PageRouteVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic proof: verified through the tunnel'**
+  String get ember2260PageRouteVerified;
+
+  /// No description provided for @ember2260PageRouteNotVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic proof: not verified yet'**
+  String get ember2260PageRouteNotVerified;
+
+  /// No description provided for @ember2260PageTimeNoData.
+  ///
+  /// In en, this message translates to:
+  /// **'{country}: not enough data yet'**
+  String ember2260PageTimeNoData(String country);
+
+  /// No description provided for @ember2260PageTimeBest.
+  ///
+  /// In en, this message translates to:
+  /// **'{country}: best hour {hour}:00 ({percent}% success, mean {ping}, {samples} samples)'**
+  String ember2260PageTimeBest(
+    String country,
+    String hour,
+    String percent,
+    String ping,
+    String samples,
+  );
+
+  /// No description provided for @ember2260PageTimeEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No exit data recorded yet — test configs or connect, and hours fill in from real outcomes.'**
+  String get ember2260PageTimeEmpty;
+
+  /// No description provided for @ember2260PageDnaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Config DNA & weather'**
+  String get ember2260PageDnaTitle;
+
+  /// No description provided for @ember2260PageDnaEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No history yet — ping tests and connects build each config\'s DNA.'**
+  String get ember2260PageDnaEmpty;
+
+  /// No description provided for @ember2260PageDnaRow.
+  ///
+  /// In en, this message translates to:
+  /// **'{score} · {name} ({ok} ok / {fail} fail, mean {ping})'**
+  String ember2260PageDnaRow(
+    String score,
+    String name,
+    String ok,
+    String fail,
+    String ping,
+  );
+
+  /// No description provided for @ember2260PageWeatherSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **' · weather: {label}'**
+  String ember2260PageWeatherSuffix(String label);
+
+  /// No description provided for @ember2260PageWeatherStable.
+  ///
+  /// In en, this message translates to:
+  /// **'stable'**
+  String get ember2260PageWeatherStable;
+
+  /// No description provided for @ember2260PageWeatherClearing.
+  ///
+  /// In en, this message translates to:
+  /// **'clearing'**
+  String get ember2260PageWeatherClearing;
+
+  /// No description provided for @ember2260PageWeatherRain.
+  ///
+  /// In en, this message translates to:
+  /// **'rain'**
+  String get ember2260PageWeatherRain;
+
+  /// No description provided for @ember2260PageWeatherStorm.
+  ///
+  /// In en, this message translates to:
+  /// **'storm'**
+  String get ember2260PageWeatherStorm;
+
+  /// No description provided for @ember2260PageWeatherUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown'**
+  String get ember2260PageWeatherUnknown;
+
+  /// No description provided for @ember2260PageBatteryNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Whole-device battery estimate while each engine was the live session — shared with everything else the phone was doing.'**
+  String get ember2260PageBatteryNote;
+
+  /// No description provided for @ember2260PageBatteryNoData.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: not enough data yet ({mb} MB measured, {percent}% drain)'**
+  String ember2260PageBatteryNoData(String label, String mb, String percent);
+
+  /// No description provided for @ember2260PageBatteryPerGb.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: {perGb}% per GB ({gb} GB, {windows} windows)'**
+  String ember2260PageBatteryPerGb(
+    String label,
+    String perGb,
+    String gb,
+    String windows,
+  );
+
+  /// No description provided for @ember2260PageBatteryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No measured windows yet — stay connected and it fills in.'**
+  String get ember2260PageBatteryEmpty;
+
+  /// No description provided for @ember2260PageGraveyardNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Quarantine after {threshold} failed tests in a row; rechecked every 6 hours, revived on success. Quarantined configs are excluded from auto-selection.'**
+  String ember2260PageGraveyardNote(String threshold);
+
+  /// No description provided for @ember2260PageGraveyardEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody is buried right now.'**
+  String get ember2260PageGraveyardEmpty;
+
+  /// No description provided for @ember2260PageGraveyardBuried.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} — buried {when}'**
+  String ember2260PageGraveyardBuried(String name, String when);
+
+  /// No description provided for @ember2260PageRevive.
+  ///
+  /// In en, this message translates to:
+  /// **'Revive'**
+  String get ember2260PageRevive;
+
+  /// No description provided for @ember2260PageRevived.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} revived by hand.'**
+  String ember2260PageRevived(String name);
+
+  /// No description provided for @ember2260PageGraveyardMore.
+  ///
+  /// In en, this message translates to:
+  /// **'…and {count} more buried'**
+  String ember2260PageGraveyardMore(String count);
+
+  /// No description provided for @ember2260PageCallSafeGameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Call-safe & game ping lock'**
+  String get ember2260PageCallSafeGameTitle;
+
+  /// No description provided for @ember2260PageCallSafeOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Call-safe: off.'**
+  String get ember2260PageCallSafeOff;
+
+  /// No description provided for @ember2260PageCallSafeNoHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Call-safe: no config has enough ping history to measure jitter yet (needs 3+ successful tests).'**
+  String get ember2260PageCallSafeNoHistory;
+
+  /// No description provided for @ember2260PageCallSafePick.
+  ///
+  /// In en, this message translates to:
+  /// **'Call-safe pick: {name} (jitter {jitter} ms). Scope: this selects the steadiest measured config while idle; it does not route call traffic separately.'**
+  String ember2260PageCallSafePick(String name, String jitter);
+
+  /// No description provided for @ember2260PageGameLockOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Game ping lock: off.'**
+  String get ember2260PageGameLockOff;
+
+  /// No description provided for @ember2260PageGameLockConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Game ping lock: connect and prove traffic to lock.'**
+  String get ember2260PageGameLockConnect;
+
+  /// No description provided for @ember2260PageGameLockLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Game ping lock: {name} locked at {ping} ({when}). Re-evaluates only on degradation beyond 1.5× + 50 ms.'**
+  String ember2260PageGameLockLocked(String name, String ping, String when);
+
+  /// No description provided for @ember2260PageIspEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No network remembered yet — a proven session on a network remembers its config for that network.'**
+  String get ember2260PageIspEmpty;
+
+  /// No description provided for @ember2260PageIspRemembered.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} network(s) remembered. Returning to a known network re-selects its proven config while idle (a hand-picked config is never overridden).'**
+  String ember2260PageIspRemembered(String count);
+
+  /// No description provided for @ember2260PageStealthNote.
+  ///
+  /// In en, this message translates to:
+  /// **'At each chosen hour, while idle, the selection rotates to a config of a different protocol. A live session is never switched.'**
+  String get ember2260PageStealthNote;
+
+  /// No description provided for @ember2260PagePassportNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Local only: exit country + time + config name. The exit IP and destinations are never stored.'**
+  String get ember2260PagePassportNote;
+
+  /// No description provided for @ember2260PagePassportEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No exit changes recorded yet.'**
+  String get ember2260PagePassportEmpty;
+
+  /// No description provided for @ember2260PageClearPassport.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear passport'**
+  String get ember2260PageClearPassport;
+
+  /// No description provided for @ember2260PagePassportCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Passport cleared.'**
+  String get ember2260PagePassportCleared;
+
+  /// No description provided for @ember2260PageRescueNoConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'No config selected.'**
+  String get ember2260PageRescueNoConfig;
+
+  /// No description provided for @ember2260PageRescueSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected: {name}'**
+  String ember2260PageRescueSelected(String name);
+
+  /// No description provided for @ember2260PageRescueShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show rescue QR'**
+  String get ember2260PageRescueShow;
+
+  /// No description provided for @ember2260PageRescueDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This QR contains the config\'s credentials. Anyone who scans it can use the config. Show it only to your other phone.'**
+  String get ember2260PageRescueDialogBody;
+
+  /// No description provided for @ember2260PageRescueShowQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Show QR'**
+  String get ember2260PageRescueShowQr;
+
+  /// No description provided for @ember2260PageVaultNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup of configs + settings (AES-256-GCM, password-based — the same seal as device sync). Export writes a file in the app folder and shows its path; import reads a pasted vault text. Works fully offline.'**
+  String get ember2260PageVaultNote;
+
+  /// No description provided for @ember2260PageVaultPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault password'**
+  String get ember2260PageVaultPassword;
+
+  /// No description provided for @ember2260PageVaultConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm vault password'**
+  String get ember2260PageVaultConfirm;
+
+  /// No description provided for @ember2260PageVaultExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export vault file'**
+  String get ember2260PageVaultExport;
+
+  /// No description provided for @ember2260PageVaultImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import pasted vault'**
+  String get ember2260PageVaultImport;
+
+  /// No description provided for @ember2260PageVaultPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste vault text to import'**
+  String get ember2260PageVaultPaste;
+
+  /// No description provided for @ember2260PageVaultShowSealed.
+  ///
+  /// In en, this message translates to:
+  /// **'Show sealed text'**
+  String get ember2260PageVaultShowSealed;
+
+  /// No description provided for @ember2260PageVaultHideSealed.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide sealed text'**
+  String get ember2260PageVaultHideSealed;
+
+  /// No description provided for @ember2260PageVaultTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault password must be at least 8 characters.'**
+  String get ember2260PageVaultTooShort;
+
+  /// No description provided for @ember2260PageVaultMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault passwords do not match.'**
+  String get ember2260PageVaultMismatch;
+
+  /// No description provided for @ember2260PageVaultNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to export yet.'**
+  String get ember2260PageVaultNothing;
+
+  /// No description provided for @ember2260PageVaultWritten.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault written to {path} ({bytes} bytes). Keep the password safe — without it the file cannot be opened.'**
+  String ember2260PageVaultWritten(String path, String bytes);
+
+  /// No description provided for @ember2260PageVaultExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault export failed: {error}. Nothing was written.'**
+  String ember2260PageVaultExportFailed(String error);
+
+  /// No description provided for @ember2260PageVaultImportNeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the password and paste the vault text.'**
+  String get ember2260PageVaultImportNeed;
+
+  /// No description provided for @ember2260PageVaultOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the vault — wrong password or damaged text. Nothing changed.'**
+  String get ember2260PageVaultOpenFailed;
+
+  /// No description provided for @ember2260PageVaultRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault opened but the backup was refused. Nothing changed.'**
+  String get ember2260PageVaultRefused;
+
+  /// No description provided for @ember2260PageVaultImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault imported: {profiles} configs, {subscriptions} subscriptions.'**
+  String ember2260PageVaultImported(String profiles, String subscriptions);
+
+  /// No description provided for @ember2260PageVaultImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault import failed: {error}. Nothing changed.'**
+  String ember2260PageVaultImportFailed(String error);
+
+  /// No description provided for @ember2260PageSubHealEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No healed refresh yet. On failure the refresh retries via the mirror address, then through the running tunnel.'**
+  String get ember2260PageSubHealEmpty;
 }
 
 class _AppLocalizationsDelegate

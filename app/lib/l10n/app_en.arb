@@ -1000,7 +1000,7 @@
   },
   "ipv6Route": "IPv6 route",
   "languageRow": "Language",
-  "licenseNote": "Open source under GPLv3; based on the Firefox VPN client by armanlife. The Xray engine is Xray-core (MPL-2.0) with a tun2socks bridge.",
+  "licenseNote": "Open source under GPLv3. Source: patterniha. The Xray engine is Xray-core (MPL-2.0) with a tun2socks bridge.",
   "linkCopied": "Link copied",
   "localDns": "Local DNS (for the VPN interface)",
   "modeMozilla": "Mozilla",
@@ -10528,7 +10528,7 @@
     }
   },
   "emberSettingsQeliEngine": "Qeli engine",
-  "emberSettingsServesQeliProfiles": "Shows the Qeli engine (litvinovtd/qeli, AGPL-3.0) and connects qeli:// profiles through its Rust core. Off by default.",
+  "emberSettingsServesQeliProfiles": "Shows the Qeli engine (AGPL-3.0) and connects qeli:// profiles through its Rust core. Off by default.",
   "qeliConnected": "Connected",
   "qeliUnproven": "Tunnel up — traffic unproven",
   "qeliConnecting": "Connecting…",
@@ -10569,7 +10569,7 @@
   "qeliPassword": "Password",
   "qeliServerKey": "Server key (hex, optional)",
   "qeliObfsKey": "Obfs key (optional)",
-  "qeliAbout": "Qeli (litvinovtd/qeli) is a self-hosted TUN VPN with REALITY / anti-DPI wire modes and a post-quantum X25519 + ML-KEM-768 handshake. Ember runs its Rust core (AGPL-3.0-only) as a top-level engine; Connected is shown only after traffic is proven through the tunnel.",
+  "qeliAbout": "Qeli is a self-hosted TUN VPN with REALITY / anti-DPI wire modes and a post-quantum X25519 + ML-KEM-768 handshake. Ember runs its Rust core (AGPL-3.0-only) as a top-level engine; Connected is shown only after traffic is proven through the tunnel.",
   "qeliCoreMissing": "The Qeli core is missing from this build.",
   "qeliLog": "Qeli log",
   "engineText1001": "The Qeli config is empty.",
@@ -10711,7 +10711,7 @@
   "emberSettingsZurvanEngine": "Zurvan engine",
   "emberSettingsServesZurvanProfiles": "Shows the Zurvan engine (Zurvan-Core/Zurvan, AGPL-3.0) and connects your existing profiles through its Rust core. Off by default.",
   "zurvanTitle": "Zurvan",
-  "zurvanAbout": "Zurvan is an optional Rust proxy core by ZethRise (Zurvan-Core). It dials your existing profiles itself — including dialMode/Decoy222 desync — instead of the Xray core. Profiles it cannot express are refused with the reason shown, never silently changed.",
+  "zurvanAbout": "Zurvan is an optional Rust proxy core (Zurvan-Core). It dials your existing profiles itself — including dialMode/Decoy222 desync — instead of the Xray core. Profiles it cannot express are refused with the reason shown, never silently changed.",
   "zurvanConnected": "Connected",
   "zurvanUnproven": "Tunnel up — traffic unproven",
   "zurvanConnecting": "Connecting…",
@@ -10859,5 +10859,318 @@
   "ember2260Vault": "Offline vault",
   "ember2260VaultSub": "Encrypted backup file of configs + settings, password-based, works offline",
   "ember2260SubHeal": "Self-healing subscription",
-  "ember2260SubHealSub": "Refresh retries via mirror address, then the running tunnel; reports which path served"
+  "ember2260SubHealSub": "Refresh retries via mirror address, then the running tunnel; reports which path served",
+  "ember2260PageAllOff": "All smart features are OFF — turn them on in the Smart features panel on the V2Ray page. Nothing is recorded while they are off.",
+  "ember2260PageOff": "Off.",
+  "ember2260PageNever": "never",
+  "ember2260PageGuardianWatching": "Watching. No fallback prepared — one is prepared automatically when the session proof degrades.",
+  "ember2260PageGuardianPrepared": "Prepared fallback: {name} ({ping})",
+  "@ember2260PageGuardianPrepared": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "ping": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageGuardianSwitch": "Switch to {name}",
+  "@ember2260PageGuardianSwitch": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageGuardianSwitched": "Switched selection to {name}. Connect when ready.",
+  "@ember2260PageGuardianSwitched": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageRouteNoSession": "No session is running — connect first, then the route shows here.",
+  "ember2260PageRouteConfig": "Config: {name} ({protocol})",
+  "@ember2260PageRouteConfig": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "protocol": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageRoutePath": "Path: {path}",
+  "@ember2260PageRoutePath": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageRouteExitCountry": "Exit country: {country}",
+  "@ember2260PageRouteExitCountry": {
+    "placeholders": {
+      "country": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageRouteExitIp": "Exit IP: {ip}",
+  "@ember2260PageRouteExitIp": {
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageRouteNotMeasured": "not measured yet",
+  "ember2260PageRouteVerified": "Traffic proof: verified through the tunnel",
+  "ember2260PageRouteNotVerified": "Traffic proof: not verified yet",
+  "ember2260PageTimeNoData": "{country}: not enough data yet",
+  "@ember2260PageTimeNoData": {
+    "placeholders": {
+      "country": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageTimeBest": "{country}: best hour {hour}:00 ({percent}% success, mean {ping}, {samples} samples)",
+  "@ember2260PageTimeBest": {
+    "placeholders": {
+      "country": {
+        "type": "String"
+      },
+      "hour": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      },
+      "ping": {
+        "type": "String"
+      },
+      "samples": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageTimeEmpty": "No exit data recorded yet — test configs or connect, and hours fill in from real outcomes.",
+  "ember2260PageDnaTitle": "Config DNA & weather",
+  "ember2260PageDnaEmpty": "No history yet — ping tests and connects build each config's DNA.",
+  "ember2260PageDnaRow": "{score} · {name} ({ok} ok / {fail} fail, mean {ping})",
+  "@ember2260PageDnaRow": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "ok": {
+        "type": "String"
+      },
+      "fail": {
+        "type": "String"
+      },
+      "ping": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageWeatherSuffix": " · weather: {label}",
+  "@ember2260PageWeatherSuffix": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageWeatherStable": "stable",
+  "ember2260PageWeatherClearing": "clearing",
+  "ember2260PageWeatherRain": "rain",
+  "ember2260PageWeatherStorm": "storm",
+  "ember2260PageWeatherUnknown": "unknown",
+  "ember2260PageBatteryNote": "Whole-device battery estimate while each engine was the live session — shared with everything else the phone was doing.",
+  "ember2260PageBatteryNoData": "{label}: not enough data yet ({mb} MB measured, {percent}% drain)",
+  "@ember2260PageBatteryNoData": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "mb": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageBatteryPerGb": "{label}: {perGb}% per GB ({gb} GB, {windows} windows)",
+  "@ember2260PageBatteryPerGb": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "perGb": {
+        "type": "String"
+      },
+      "gb": {
+        "type": "String"
+      },
+      "windows": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageBatteryEmpty": "No measured windows yet — stay connected and it fills in.",
+  "ember2260PageGraveyardNote": "Quarantine after {threshold} failed tests in a row; rechecked every 6 hours, revived on success. Quarantined configs are excluded from auto-selection.",
+  "@ember2260PageGraveyardNote": {
+    "placeholders": {
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageGraveyardEmpty": "Nobody is buried right now.",
+  "ember2260PageGraveyardBuried": "{name} — buried {when}",
+  "@ember2260PageGraveyardBuried": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageRevive": "Revive",
+  "ember2260PageRevived": "{name} revived by hand.",
+  "@ember2260PageRevived": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageGraveyardMore": "…and {count} more buried",
+  "@ember2260PageGraveyardMore": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageCallSafeGameTitle": "Call-safe & game ping lock",
+  "ember2260PageCallSafeOff": "Call-safe: off.",
+  "ember2260PageCallSafeNoHistory": "Call-safe: no config has enough ping history to measure jitter yet (needs 3+ successful tests).",
+  "ember2260PageCallSafePick": "Call-safe pick: {name} (jitter {jitter} ms). Scope: this selects the steadiest measured config while idle; it does not route call traffic separately.",
+  "@ember2260PageCallSafePick": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "jitter": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageGameLockOff": "Game ping lock: off.",
+  "ember2260PageGameLockConnect": "Game ping lock: connect and prove traffic to lock.",
+  "ember2260PageGameLockLocked": "Game ping lock: {name} locked at {ping} ({when}). Re-evaluates only on degradation beyond 1.5× + 50 ms.",
+  "@ember2260PageGameLockLocked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "ping": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageIspEmpty": "No network remembered yet — a proven session on a network remembers its config for that network.",
+  "ember2260PageIspRemembered": "{count} network(s) remembered. Returning to a known network re-selects its proven config while idle (a hand-picked config is never overridden).",
+  "@ember2260PageIspRemembered": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageStealthNote": "At each chosen hour, while idle, the selection rotates to a config of a different protocol. A live session is never switched.",
+  "ember2260PagePassportNote": "Local only: exit country + time + config name. The exit IP and destinations are never stored.",
+  "ember2260PagePassportEmpty": "No exit changes recorded yet.",
+  "ember2260PageClearPassport": "Clear passport",
+  "ember2260PagePassportCleared": "Passport cleared.",
+  "ember2260PageRescueNoConfig": "No config selected.",
+  "ember2260PageRescueSelected": "Selected: {name}",
+  "@ember2260PageRescueSelected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageRescueShow": "Show rescue QR",
+  "ember2260PageRescueDialogBody": "This QR contains the config's credentials. Anyone who scans it can use the config. Show it only to your other phone.",
+  "ember2260PageRescueShowQr": "Show QR",
+  "ember2260PageVaultNote": "Encrypted backup of configs + settings (AES-256-GCM, password-based — the same seal as device sync). Export writes a file in the app folder and shows its path; import reads a pasted vault text. Works fully offline.",
+  "ember2260PageVaultPassword": "Vault password",
+  "ember2260PageVaultConfirm": "Confirm vault password",
+  "ember2260PageVaultExport": "Export vault file",
+  "ember2260PageVaultImport": "Import pasted vault",
+  "ember2260PageVaultPaste": "Paste vault text to import",
+  "ember2260PageVaultShowSealed": "Show sealed text",
+  "ember2260PageVaultHideSealed": "Hide sealed text",
+  "ember2260PageVaultTooShort": "Vault password must be at least 8 characters.",
+  "ember2260PageVaultMismatch": "Vault passwords do not match.",
+  "ember2260PageVaultNothing": "Nothing to export yet.",
+  "ember2260PageVaultWritten": "Vault written to {path} ({bytes} bytes). Keep the password safe — without it the file cannot be opened.",
+  "@ember2260PageVaultWritten": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageVaultExportFailed": "Vault export failed: {error}. Nothing was written.",
+  "@ember2260PageVaultExportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageVaultImportNeed": "Type the password and paste the vault text.",
+  "ember2260PageVaultOpenFailed": "Could not open the vault — wrong password or damaged text. Nothing changed.",
+  "ember2260PageVaultRefused": "Vault opened but the backup was refused. Nothing changed.",
+  "ember2260PageVaultImported": "Vault imported: {profiles} configs, {subscriptions} subscriptions.",
+  "@ember2260PageVaultImported": {
+    "placeholders": {
+      "profiles": {
+        "type": "String"
+      },
+      "subscriptions": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageVaultImportFailed": "Vault import failed: {error}. Nothing changed.",
+  "@ember2260PageVaultImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "ember2260PageSubHealEmpty": "No healed refresh yet. On failure the refresh retries via the mirror address, then through the running tunnel."
 }

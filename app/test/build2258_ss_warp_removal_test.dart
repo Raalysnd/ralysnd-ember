@@ -41,9 +41,9 @@ Profile _vless() => Profile(
 );
 
 void main() {
-  test('pubspec is 2.2.0+2260', () {
-    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2260'));
-    expect(_src('lib/app_info.dart'), contains("defaultValue: '2260'"));
+  test('pubspec is 2.2.0+2261', () {
+    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2261'));
+    expect(_src('lib/app_info.dart'), contains("defaultValue: '2261'"));
   });
 
   group('combo block + migration decision', () {

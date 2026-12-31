@@ -162,16 +162,54 @@ object WarpCountryExits {
      * custom gateways are never removed by health state.
      */
     fun gateways(ctx: Context): List<Gateway> {
-        val out = LinkedHashMap<String, Gateway>()
         val now = System.currentTimeMillis()
+        val all = LinkedHashMap<String, Gateway>()
         for (g in BUILT_IN + fetched(ctx) + custom(ctx)) {
             val k = keyOf(g.prefix) ?: continue
-            if (k in out) continue
-            if (g.source != Source.CUSTOM && isDead(deadStreak(ctx, k), deadAt(ctx, k), now)) continue
-            out[k] = g
+            if (k !in all) all[k] = g
         }
-        return out.values.toList()
+        val deadKeys = all.values
+            .filter { it.source != Source.CUSTOM && isDead(deadStreak(ctx, it.key), deadAt(ctx, it.key), now) }
+            .map { it.key }
+            .toSet()
+        return applyCountryFloor(all.values.toList(), deadKeys)
     }
+
+    /**
+     * Build 2261 (H1 floor): dead gateways leave the catalogue, but a
+     * country never loses its LAST gateway to health state — when every
+     * gateway of a country is judged dead, the best of them (verified
+     * first, then catalogue order) stays selectable. Three bad-line ping
+     * runs must not empty the whole catalogue; the floor keeps one
+     * dialable exit per country while rechecks revive the rest. Custom
+     * gateways are never in [deadKeys] (the caller exempts them), so a
+     * country with a custom gateway keeps it and needs no floor entry.
+     * Pure (no `Context`) so the JVM tests drive this seam.
+     */
+    fun applyCountryFloor(all: List<Gateway>, deadKeys: Set<String>): List<Gateway> {
+        if (deadKeys.isEmpty()) return all
+        val liveCountries = all.filter { it.key !in deadKeys }
+            .map { it.country.lowercase() }.toSet()
+        val floorKeys = all.filter { it.key in deadKeys && it.country.lowercase() !in liveCountries }
+            .groupBy { it.country.lowercase() }
+            .values
+            .map { group -> group.firstOrNull { it.verified } ?: group.first() }
+            .map { it.key }
+            .toSet()
+        return all.filter { it.key !in deadKeys || it.key in floorKeys }
+    }
+
+    /**
+     * Build 2261 (H1 local-cause signature): a ping run in which EVERY
+     * measured gateway failed says more about the local line (no IPv6
+     * route, captive portal, dead uplink) than about 19 independent
+     * gateways in 9 countries — such a run must not count toward any
+     * gateway's dead streak. A run with at least one success proves the
+     * line works, so its failures are real evidence and count. Pure so
+     * the JVM tests drive this seam.
+     */
+    fun runCountsTowardDead(okFlags: List<Boolean>): Boolean =
+        okFlags.isNotEmpty() && okFlags.any { it }
 
     /**
      * Build 2260: what a ping run measures — the selectable catalogue plus a bounded
@@ -501,14 +539,20 @@ object WarpCountryExits {
         return _probes.value.mapValues { it.value.toMap() }
     }
 
-    fun recordProbe(ctx: Context, gw: Gateway, probe: Probe) {
+    fun recordProbe(ctx: Context, gw: Gateway, probe: Probe, countTowardDead: Boolean = true) {
         // Build 2260 (dead removal): the consecutive-failure streak behind
         // [gateways]' filter. A success clears it (revival); a failure
         // extends it and stamps when. Custom gateways are tracked too
         // (harmless — the filter never removes them).
+        // Build 2261 (H1): [countTowardDead] is false for an
+        // all-probes-failed run (see [runCountsTowardDead]) — the probe
+        // result is still recorded for display/evidence, but the dead
+        // streak is left exactly as it was.
         val prefs = p(ctx)
         if (probe.ok) {
             prefs.edit().remove("dead_${gw.key}").remove("dead_at_${gw.key}").apply()
+        } else if (!countTowardDead) {
+            // Local-cause signature: no streak change.
         } else {
             prefs.edit()
                 .putInt("dead_${gw.key}", prefs.getInt("dead_${gw.key}", 0) + 1)
@@ -522,6 +566,21 @@ object WarpCountryExits {
                 .put("loc", v.exitLoc.orEmpty()).put("colo", v.colo.orEmpty()).put("at", v.at))
         }
         p(ctx).edit().putString("probes", o.toString()).apply()
+    }
+
+    /**
+     * Build 2261 (H1): the deferred dead-streak increment for one failed
+     * probe, applied by the probe run only after the whole run is known
+     * not to be an all-failed (local-cause) run — see
+     * [runCountsTowardDead]. The probe itself was already recorded for
+     * display with `countTowardDead = false`.
+     */
+    fun countProbeFailureTowardDead(ctx: Context, gw: Gateway) {
+        val prefs = p(ctx)
+        prefs.edit()
+            .putInt("dead_${gw.key}", prefs.getInt("dead_${gw.key}", 0) + 1)
+            .putLong("dead_at_${gw.key}", System.currentTimeMillis())
+            .apply()
     }
 
     /** Connection outcomes, per gateway: a gateway that failed to connect moves to the back. */

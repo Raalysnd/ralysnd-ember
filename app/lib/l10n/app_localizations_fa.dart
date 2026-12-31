@@ -1654,7 +1654,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get licenseNote =>
-      'متن‌باز تحت GPLv3؛ بر پایه کلاینت Firefox VPN از armanlife. موتور Xray همان Xray-core (مجوز MPL-2.0) با پل tun2socks است.';
+      'متن‌باز تحت GPLv3. منبع: patterniha. موتور Xray همان Xray-core (مجوز MPL-2.0) با پل tun2socks است.';
 
   @override
   String get linkCopied => 'لینک کپی شد';
@@ -15323,7 +15323,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberSettingsServesQeliProfiles =>
-      'موتور Qeli (litvinovtd/qeli، AGPL-3.0) را نشان می‌دهد و پروفایل‌های qeli:// را با هستهٔ Rust آن وصل می‌کند. پیش‌فرض خاموش است.';
+      'موتور Qeli (AGPL-3.0) را نشان می‌دهد و پروفایل‌های qeli:// را با هستهٔ Rust آن وصل می‌کند. پیش‌فرض خاموش است.';
 
   @override
   String get qeliConnected => 'متصل';
@@ -15431,7 +15431,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get qeliAbout =>
-      'Qeli (litvinovtd/qeli) یک VPN تونلی خودمیزبان با حالت‌های REALITY / ضد DPI و هندشیک پساکوانتومی X25519 + ML-KEM-768 است. Ember هستهٔ Rust آن (AGPL-3.0-only) را به‌عنوان موتور اصلی اجرا می‌کند؛ Connected فقط بعد از اثبات عبور ترافیک از تونل نشان داده می‌شود.';
+      'Qeli یک VPN تونلی خودمیزبان با حالت‌های REALITY / ضد DPI و هندشیک پساکوانتومی X25519 + ML-KEM-768 است. Ember هستهٔ Rust آن (AGPL-3.0-only) را به‌عنوان موتور اصلی اجرا می‌کند؛ Connected فقط بعد از اثبات عبور ترافیک از تونل نشان داده می‌شود.';
 
   @override
   String get qeliCoreMissing => 'هستهٔ Qeli در این بیلد نیست.';
@@ -15648,7 +15648,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get zurvanAbout =>
-      'Zurvan یک هستهٔ پروکسی Rust اختیاری از ZethRise (Zurvan-Core) است. پروفایل‌های فعلی‌ات را خودش شماره‌گیری می‌کند — از جمله dialMode/Decoy222 — به‌جای هستهٔ Xray. پروفایل‌هایی که نمی‌تواند بیان کند با دلیل رد می‌شوند، هرگز بی‌صدا تغییر نمی‌کنند.';
+      'Zurvan یک هستهٔ پروکسی Rust اختیاری (Zurvan-Core) است. پروفایل‌های فعلی‌ات را خودش شماره‌گیری می‌کند — از جمله dialMode/Decoy222 — به‌جای هستهٔ Xray. پروفایل‌هایی که نمی‌تواند بیان کند با دلیل رد می‌شوند، هرگز بی‌صدا تغییر نمی‌کنند.';
 
   @override
   String get zurvanConnected => 'متصل';
@@ -16011,4 +16011,315 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get ember2260SubHealSub =>
       'رفرش با آدرس آینه و بعد تونل در حال اجرا دوباره تلاش می‌کند؛ گزارش می‌دهد کدام مسیر جواب داد';
+
+  @override
+  String get ember2260PageAllOff =>
+      'همهٔ قابلیت‌های هوشمند خاموش‌اند — از پنل قابلیت‌های هوشمند در صفحهٔ V2Ray روشنشان کن. تا وقتی خاموش‌اند چیزی ثبت نمی‌شود.';
+
+  @override
+  String get ember2260PageOff => 'خاموش است.';
+
+  @override
+  String get ember2260PageNever => 'هرگز';
+
+  @override
+  String get ember2260PageGuardianWatching =>
+      'در حال زیر نظر گرفتن. جایگزینی آماده نیست — وقتی اثبات سشن افت کند، خودکار آماده می‌شود.';
+
+  @override
+  String ember2260PageGuardianPrepared(String name, String ping) {
+    return 'جایگزین آماده: $name ($ping)';
+  }
+
+  @override
+  String ember2260PageGuardianSwitch(String name) {
+    return 'سوییچ به $name';
+  }
+
+  @override
+  String ember2260PageGuardianSwitched(String name) {
+    return 'انتخاب به $name سوییچ شد. هر وقت آماده بودی وصل شو.';
+  }
+
+  @override
+  String get ember2260PageRouteNoSession =>
+      'سشنی در حال اجرا نیست — اول وصل شو، بعد مسیر اینجا نشان داده می‌شود.';
+
+  @override
+  String ember2260PageRouteConfig(String name, String protocol) {
+    return 'کانفیگ: $name ($protocol)';
+  }
+
+  @override
+  String ember2260PageRoutePath(String path) {
+    return 'مسیر: $path';
+  }
+
+  @override
+  String ember2260PageRouteExitCountry(String country) {
+    return 'کشور خروج: $country';
+  }
+
+  @override
+  String ember2260PageRouteExitIp(String ip) {
+    return 'IP خروج: $ip';
+  }
+
+  @override
+  String get ember2260PageRouteNotMeasured => 'هنوز اندازه‌گیری نشده';
+
+  @override
+  String get ember2260PageRouteVerified => 'اثبات ترافیک: از تونل تأیید شده';
+
+  @override
+  String get ember2260PageRouteNotVerified => 'اثبات ترافیک: هنوز تأیید نشده';
+
+  @override
+  String ember2260PageTimeNoData(String country) {
+    return '$country: هنوز دادهٔ کافی نیست';
+  }
+
+  @override
+  String ember2260PageTimeBest(
+    String country,
+    String hour,
+    String percent,
+    String ping,
+    String samples,
+  ) {
+    return '$country: بهترین ساعت $hour:00 ($percent٪ موفقیت، میانگین $ping، $samples نمونه)';
+  }
+
+  @override
+  String get ember2260PageTimeEmpty =>
+      'هنوز دادهٔ خروجی ثبت نشده — کانفیگ‌ها را تست کن یا وصل شو تا ساعت‌ها از نتایج واقعی پر شوند.';
+
+  @override
+  String get ember2260PageDnaTitle => 'DNA و آب‌وهوای کانفیگ';
+
+  @override
+  String get ember2260PageDnaEmpty =>
+      'هنوز سابقه‌ای نیست — تست پینگ و اتصال‌ها DNA هر کانفیگ را می‌سازند.';
+
+  @override
+  String ember2260PageDnaRow(
+    String score,
+    String name,
+    String ok,
+    String fail,
+    String ping,
+  ) {
+    return '$score · $name ($ok موفق / $fail ناموفق، میانگین $ping)';
+  }
+
+  @override
+  String ember2260PageWeatherSuffix(String label) {
+    return ' · آب‌وهوا: $label';
+  }
+
+  @override
+  String get ember2260PageWeatherStable => 'پایدار';
+
+  @override
+  String get ember2260PageWeatherClearing => 'رو به بهبود';
+
+  @override
+  String get ember2260PageWeatherRain => 'بارانی';
+
+  @override
+  String get ember2260PageWeatherStorm => 'طوفانی';
+
+  @override
+  String get ember2260PageWeatherUnknown => 'نامشخص';
+
+  @override
+  String get ember2260PageBatteryNote =>
+      'برآورد باتری کل گوشی وقتی هر موتور سشن زنده بود — با همهٔ کارهای دیگر گوشی شریک است.';
+
+  @override
+  String ember2260PageBatteryNoData(String label, String mb, String percent) {
+    return '$label: هنوز دادهٔ کافی نیست ($mb مگابایت اندازه‌گیری، $percent٪ مصرف)';
+  }
+
+  @override
+  String ember2260PageBatteryPerGb(
+    String label,
+    String perGb,
+    String gb,
+    String windows,
+  ) {
+    return '$label: $perGb٪ به ازای هر گیگ ($gb گیگ، $windows بازه)';
+  }
+
+  @override
+  String get ember2260PageBatteryEmpty =>
+      'هنوز بازهٔ اندازه‌گیری‌شده‌ای نیست — متصل بمان تا پر شود.';
+
+  @override
+  String ember2260PageGraveyardNote(String threshold) {
+    return 'بعد از $threshold تست ناموفق پی‌درپی قرنطینه می‌شود؛ هر ۶ ساعت بازبینی و با موفقیت زنده می‌شود. کانفیگ‌های قرنطینه از انتخاب خودکار کنار گذاشته می‌شوند.';
+  }
+
+  @override
+  String get ember2260PageGraveyardEmpty => 'الان کسی دفن نیست.';
+
+  @override
+  String ember2260PageGraveyardBuried(String name, String when) {
+    return '$name — دفن‌شده در $when';
+  }
+
+  @override
+  String get ember2260PageRevive => 'زنده کن';
+
+  @override
+  String ember2260PageRevived(String name) {
+    return '$name دستی زنده شد.';
+  }
+
+  @override
+  String ember2260PageGraveyardMore(String count) {
+    return '…و $count دفن‌شدهٔ دیگر';
+  }
+
+  @override
+  String get ember2260PageCallSafeGameTitle => 'امن تماس و قفل پینگ بازی';
+
+  @override
+  String get ember2260PageCallSafeOff => 'امن تماس: خاموش.';
+
+  @override
+  String get ember2260PageCallSafeNoHistory =>
+      'امن تماس: هنوز هیچ کانفیگی سابقهٔ پینگ کافی برای اندازه‌گیری جیتر ندارد (به ۳+ تست موفق نیاز است).';
+
+  @override
+  String ember2260PageCallSafePick(String name, String jitter) {
+    return 'انتخاب امن تماس: $name (جیتر $jitter میلی‌ثانیه). دامنه: هنگام بیکاری پایدارترین کانفیگ اندازه‌گیری‌شده را انتخاب می‌کند؛ ترافیک تماس را جدا مسیریابی نمی‌کند.';
+  }
+
+  @override
+  String get ember2260PageGameLockOff => 'قفل پینگ بازی: خاموش.';
+
+  @override
+  String get ember2260PageGameLockConnect =>
+      'قفل پینگ بازی: وصل شو و ترافیک را اثبات کن تا قفل شود.';
+
+  @override
+  String ember2260PageGameLockLocked(String name, String ping, String when) {
+    return 'قفل پینگ بازی: $name روی $ping قفل شده ($when). فقط وقتی افت از ۱٫۵ برابر + ۵۰ میلی‌ثانیه بیشتر شود بازبینی می‌کند.';
+  }
+
+  @override
+  String get ember2260PageIspEmpty =>
+      'هنوز شبکه‌ای به یاد سپرده نشده — سشن اثبات‌شده روی یک شبکه، کانفیگش را برای آن شبکه به یاد می‌سپارد.';
+
+  @override
+  String ember2260PageIspRemembered(String count) {
+    return '$count شبکه به یاد سپرده شده. برگشت به شبکهٔ شناخته‌شده هنگام بیکاری کانفیگ اثبات‌شده‌اش را دوباره انتخاب می‌کند (کانفیگ دستی هرگز بازنویسی نمی‌شود).';
+  }
+
+  @override
+  String get ember2260PageStealthNote =>
+      'در هر ساعت انتخاب‌شده، هنگام بیکاری، انتخاب به کانفیگی با پروتکل متفاوت می‌چرخد. سشن زنده هرگز سوییچ نمی‌شود.';
+
+  @override
+  String get ember2260PagePassportNote =>
+      'فقط محلی: کشور خروج + زمان + نام کانفیگ. IP خروج و مقصدها هرگز ذخیره نمی‌شوند.';
+
+  @override
+  String get ember2260PagePassportEmpty => 'هنوز تغییر خروجی ثبت نشده.';
+
+  @override
+  String get ember2260PageClearPassport => 'پاک کردن پاسپورت';
+
+  @override
+  String get ember2260PagePassportCleared => 'پاسپورت پاک شد.';
+
+  @override
+  String get ember2260PageRescueNoConfig => 'کانفیگی انتخاب نشده.';
+
+  @override
+  String ember2260PageRescueSelected(String name) {
+    return 'انتخاب‌شده: $name';
+  }
+
+  @override
+  String get ember2260PageRescueShow => 'نشان دادن QR نجات';
+
+  @override
+  String get ember2260PageRescueDialogBody =>
+      'این QR اطلاعات ورود کانفیگ را دارد. هر کس اسکنش کند می‌تواند از کانفیگ استفاده کند. فقط به گوشی دیگرت نشانش بده.';
+
+  @override
+  String get ember2260PageRescueShowQr => 'نشان دادن QR';
+
+  @override
+  String get ember2260PageVaultNote =>
+      'بکاپ رمزدار کانفیگ‌ها + تنظیمات (AES-256-GCM، با رمز عبور — همان مهر همگام‌سازی دستگاه). خروجی فایلی در پوشهٔ برنامه می‌نویسد و مسیرش را نشان می‌دهد؛ ورودی متن چسبانده‌شدهٔ گاوصندوق را می‌خواند. کاملاً آفلاین کار می‌کند.';
+
+  @override
+  String get ember2260PageVaultPassword => 'رمز عبور گاوصندوق';
+
+  @override
+  String get ember2260PageVaultConfirm => 'تکرار رمز عبور گاوصندوق';
+
+  @override
+  String get ember2260PageVaultExport => 'خروجی فایل گاوصندوق';
+
+  @override
+  String get ember2260PageVaultImport => 'ورودی گاوصندوق چسبانده‌شده';
+
+  @override
+  String get ember2260PageVaultPaste => 'متن گاوصندوق را برای ورودی بچسبان';
+
+  @override
+  String get ember2260PageVaultShowSealed => 'نشان دادن متن مهرشده';
+
+  @override
+  String get ember2260PageVaultHideSealed => 'پنهان کردن متن مهرشده';
+
+  @override
+  String get ember2260PageVaultTooShort =>
+      'رمز عبور گاوصندوق باید دست‌کم ۸ نویسه باشد.';
+
+  @override
+  String get ember2260PageVaultMismatch => 'رمزهای عبور گاوصندوق یکی نیستند.';
+
+  @override
+  String get ember2260PageVaultNothing => 'هنوز چیزی برای خروجی نیست.';
+
+  @override
+  String ember2260PageVaultWritten(String path, String bytes) {
+    return 'گاوصندوق در $path نوشته شد ($bytes بایت). رمز عبور را نگه دار — بدون آن فایل باز نمی‌شود.';
+  }
+
+  @override
+  String ember2260PageVaultExportFailed(String error) {
+    return 'خروجی گاوصندوق ناموفق بود: $error. چیزی نوشته نشد.';
+  }
+
+  @override
+  String get ember2260PageVaultImportNeed =>
+      'رمز عبور را بنویس و متن گاوصندوق را بچسبان.';
+
+  @override
+  String get ember2260PageVaultOpenFailed =>
+      'گاوصندوق باز نشد — رمز عبور اشتباه یا متن خراب است. چیزی تغییر نکرد.';
+
+  @override
+  String get ember2260PageVaultRefused =>
+      'گاوصندوق باز شد ولی بکاپ رد شد. چیزی تغییر نکرد.';
+
+  @override
+  String ember2260PageVaultImported(String profiles, String subscriptions) {
+    return 'گاوصندوق وارد شد: $profiles کانفیگ، $subscriptions اشتراک.';
+  }
+
+  @override
+  String ember2260PageVaultImportFailed(String error) {
+    return 'ورودی گاوصندوق ناموفق بود: $error. چیزی تغییر نکرد.';
+  }
+
+  @override
+  String get ember2260PageSubHealEmpty =>
+      'هنوز رفرش ترمیم‌شده‌ای نیست. هنگام شکست، رفرش با آدرس آینه و بعد از تونل در حال اجرا دوباره تلاش می‌کند.';
 }

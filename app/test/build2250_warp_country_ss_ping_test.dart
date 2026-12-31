@@ -14,7 +14,7 @@ String _src(String p) => File(p).readAsStringSync();
 
 void main() {
   test('version pin 2250', () {
-    expect(_src('pubspec.yaml'), contains('+2260'));
+    expect(_src('pubspec.yaml'), contains('+2261'));
   });
 
   test('WARP country toggle on WARP page card, restore saved pick', () {

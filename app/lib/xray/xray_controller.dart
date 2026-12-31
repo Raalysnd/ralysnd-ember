@@ -3654,6 +3654,11 @@ class XrayController extends ChangeNotifier {
   String _smartLastNetworkKey = '';
   String _smartCallSafeAppliedId = '';
 
+  /// Build 2261 (A-L1): graveyard rechecks in flight, so
+  /// the 20 s observer does not stack duplicate tests
+  /// while the conclusive-outcome stamp is still pending.
+  final Set<String> _smartGraveyardRecheckInFlight = {};
+
   /// The smart-features store, loaded on first use. Only
   /// called when a smart gate is on (or the smart page is
   /// open), so a default install never touches the file.
@@ -3667,8 +3672,54 @@ class XrayController extends ChangeNotifier {
       _smartStore = store;
     }
     await store.ensureLoaded();
+    // Build 2261 (A-M4): prune records of profiles that no
+    // longer exist, on load (and on profile-set change in
+    // the observer) — pruneToProfiles was never called, so
+    // the document grew across refreshes. Guarded: an
+    // empty profile list (state not restored yet) must
+    // never wipe the recorded history.
+    if (profiles.isNotEmpty) {
+      final before = store.data.dna.length;
+      store.data.pruneToProfiles({for (final p in profiles) p.id});
+      if (store.data.dna.length != before) store.markDirty();
+    }
     return store;
   }
+
+  /// Build 2261 (A-M3): a smart auto-select gate
+  /// (call-safe / ISP / stealth) was just turned ON. A
+  /// manual pick made BEFORE the feature existed must not
+  /// silently disable it forever (_userChoseSelection was
+  /// never reset), so enabling the gate re-arms
+  /// auto-selection and wakes the observer now instead of
+  /// at its next 20 s tick. A manual pick made while the
+  /// feature is already on still sets the flag in select()
+  /// and is respected until the gate is re-enabled.
+  void smartAutoSelectGateEnabled(String feature) {
+    _userChoseSelection = false;
+    _smartCallSafeAppliedId = '';
+    _smartObserverAtMs = 0;
+    diagnostics.add(
+      'smart',
+      '$feature turned on — auto-selection is armed and '
+          'applies while idle. Picking a config by hand '
+          'pauses it again.',
+      ok: true,
+    );
+    notifyListeners();
+  }
+
+  /// Build 2261 (A-M5): is a chain entry armed that a
+  /// Shadowsocks profile cannot ride (underlay /
+  /// exit-never-dialed-direct)? Smart auto-picks skip SS
+  /// profiles while armed instead of disarming the chain
+  /// in the background via neutralizeSsChainFor.
+  bool get _smartChainArmed =>
+      (settings.underlay.isNotEmpty && settings.underlay != 'none') ||
+      settings.exitNeverDialedDirect;
+
+  bool _smartSkipsSs(Profile p) =>
+      _smartChainArmed && p.protocol == Protocol.shadowsocks;
 
   void _smartOnPingOutcome(Profile p) {
     // Only the recording features consume ping outcomes;
@@ -3715,6 +3766,11 @@ class XrayController extends ChangeNotifier {
         }
       }
       if (settings.smartGraveyard && dna != null) {
+        // Build 2261 (A-L1): stamp the recheck time only on
+        // a CONCLUSIVE outcome (this hook never runs for
+        // inconclusive stages) — an inconclusive recheck
+        // must not push the next one 6 hours out.
+        if (dna.quarantinedAtMs > 0) dna.lastRecheckMs = nowMs;
         if (ok && dna.quarantinedAtMs > 0) {
           // Revive on success (feature 8).
           dna.quarantinedAtMs = 0;
@@ -3794,7 +3850,7 @@ class XrayController extends ChangeNotifier {
 
   /// Features 3/10: prepare (never silently apply) the
   /// best fallback and surface a one-tap switch.
-  void _smartPrepareFallback(
+  bool _smartPrepareFallback(
     SmartData data, {
     required String excludeId,
     required String reason,
@@ -3811,12 +3867,12 @@ class XrayController extends ChangeNotifier {
       delayOf: (id) => _profileById(id)?.delayMs ?? -1,
       nowMs: nowMs,
     );
-    if (best == null) return;
+    if (best == null) return false;
     // Cooldown: a flapping proof must not spam prepares /
     // journal lines — one prepare per 10 minutes stands.
     if (data.guardianPreparedId == best &&
         nowMs - data.guardianPreparedAtMs < 10 * 60 * 1000) {
-      return;
+      return false;
     }
     data.guardianPreparedId = best;
     data.guardianPreparedAtMs = nowMs;
@@ -3829,14 +3885,35 @@ class XrayController extends ChangeNotifier {
       ok: false,
     );
     notifyListeners();
+    return true;
   }
 
   /// Build 2260: a smart-feature selection while idle —
   /// the preselectForNetwork shape (never marks an
-  /// explicit user choice, SS chain neutralized, saved).
+  /// explicit user choice, saved). Build 2261 (A-M5): an
+  /// SS pick under an armed chain is skipped, the chain
+  /// is never disarmed in the background.
   void _smartSelect(Profile p) {
+    // Build 2261 (A-M5): never disarm an armed chain in
+    // the background. Callers filter SS candidates out
+    // while the chain is armed; this is the last line —
+    // an SS pick under an armed chain is skipped with a
+    // journal line, the chain stays exactly as armed.
+    if (_smartSkipsSs(p)) {
+      diagnostics.add(
+        'smart',
+        'Smart auto-select skipped ${p.name}: a Shadowsocks '
+            'profile cannot ride the armed chain entry, and '
+            'the chain was left armed.',
+        ok: false,
+      );
+      return;
+    }
     selectedProfileId = p.id;
-    neutralizeSsChainFor(p);
+    // A-L4: a selection change by another feature resets
+    // the call-safe latch, so call-safe can re-apply its
+    // pick instead of believing it is still selected.
+    if (p.id != _smartCallSafeAppliedId) _smartCallSafeAppliedId = '';
     unawaited(_save());
     notifyListeners();
   }
@@ -3856,13 +3933,25 @@ class XrayController extends ChangeNotifier {
   Future<void> _smartObserve(int nowMs) async {
     final store = await ensureSmartStore();
     final data = store.data;
-    // Build 2260 (battery): the observer runs every 20 s
-    // while a gate is on; it must not rewrite the smart
-    // file when nothing changed. Snapshot-compare the
-    // bounded document instead of dirtying blindly.
-    final before = jsonEncode(data.toJson());
+    // Build 2261 (A-M4): dirty-flag instead of the 2260
+    // snapshot-compare, which re-encoded the WHOLE smart
+    // document twice every 20 s tick. Each mutation site
+    // below sets [changed]; a tick that changed nothing
+    // encodes and writes nothing.
+    var changed = false;
     final idle = !state.running && !connecting;
     final session = sessionProfile;
+
+    // Build 2261 (A-M4): profile-set change — prune
+    // records of profiles that no longer exist (refresh /
+    // delete), guarded like the load-time prune.
+    if (profiles.isNotEmpty && data.dna.isNotEmpty) {
+      final liveIds = {for (final p in profiles) p.id};
+      if (data.dna.keys.any((id) => !liveIds.contains(id))) {
+        data.pruneToProfiles(liveIds);
+        changed = true;
+      }
+    }
 
     // Feature 3: proof degraded → prepare fallback.
     if (settings.smartSilentGuardian && state.running) {
@@ -3871,12 +3960,14 @@ class XrayController extends ChangeNotifier {
         _smartVerifiedSinceMs = state.sinceMs;
       } else if (_smartWasVerified && _smartVerifiedSinceMs == state.sinceMs) {
         _smartWasVerified = false;
-        _smartPrepareFallback(
+        if (_smartPrepareFallback(
           data,
           excludeId: _connectedProfileId,
           reason: 'Silent guardian: the session proof no longer passes.',
           nowMs: nowMs,
-        );
+        )) {
+          changed = true;
+        }
       }
     }
 
@@ -3889,12 +3980,24 @@ class XrayController extends ChangeNotifier {
       data.gameLockId = session.id;
       data.gameLockPingMs = session.delayMs;
       data.gameLockAtMs = nowMs;
+      changed = true;
       diagnostics.add(
         'smart',
         'Game ping lock: locked to ${session.name}'
             '${session.delayMs >= 0 ? ' (${session.delayMs} ms)' : ''}.',
         ok: true,
       );
+    } else if (settings.smartGamePingLock &&
+        state.running &&
+        session != null &&
+        data.gameLockId == session.id &&
+        data.gameLockPingMs < 0 &&
+        session.delayMs >= 0) {
+      // Build 2261 (A-L3): locked before any real delay was
+      // measured — refresh the locked ping when one appears,
+      // so degradation has a real baseline to compare with.
+      data.gameLockPingMs = session.delayMs;
+      changed = true;
     }
 
     // Feature 4: battery-per-GB windows (5 min cadence).
@@ -3919,6 +4022,7 @@ class XrayController extends ChangeNotifier {
           agg.drainedPct += drained;
           agg.bytes += moved;
           agg.windows++;
+          changed = true;
         }
       }
       _smartBatteryLevel = level;
@@ -3931,8 +4035,12 @@ class XrayController extends ChangeNotifier {
       _smartNetworkAtMs = nowMs;
       final identity = await NetworkInfoService.current();
       final key = persistedNetworkKey(identity.key);
-      if (state.running && state.verified && session != null) {
+      if (state.running &&
+          state.verified &&
+          session != null &&
+          data.ispMemory[key] != session.id) {
         data.ispMemory[key] = session.id;
+        changed = true;
       }
       if (key != _smartLastNetworkKey) {
         final first = _smartLastNetworkKey.isEmpty;
@@ -3944,7 +4052,17 @@ class XrayController extends ChangeNotifier {
             remembered != null &&
             remembered != selectedProfileId) {
           final p = _profileById(remembered);
-          if (p != null && !p.quarantined) {
+          // Build 2261 (A-M5): an SS memory under an armed
+          // chain is skipped, never disarming the chain.
+          if (p != null && _smartSkipsSs(p)) {
+            diagnostics.add(
+              'smart',
+              'ISP mode: ${p.name} was proven on this network, '
+                  'but a Shadowsocks profile cannot ride the '
+                  'armed chain entry — selection left as is.',
+              ok: false,
+            );
+          } else if (p != null && !p.quarantined) {
             diagnostics.add(
               'smart',
               'ISP mode: network changed — ${p.name} '
@@ -3961,16 +4079,25 @@ class XrayController extends ChangeNotifier {
     if (settings.smartCallSafe && idle && !_userChoseSelection) {
       final pick = callSafePick(
         data: data,
-        candidateIds: profiles.map((p) => p.id),
+        // Build 2261 (A-M5): SS candidates are out while a
+        // chain entry is armed (never disarm in background).
+        candidateIds: profiles.where((p) => !_smartSkipsSs(p)).map((p) => p.id),
         quarantinedIds: {
           for (final p in profiles)
             if (p.quarantined) p.id,
         },
       );
       if (pick != null) {
-        data.callSafeId = pick.id;
-        data.callSafeJitterMs = pick.jitterMs;
-        data.callSafeAtMs = nowMs;
+        // Build 2261 (A-M4): stamp only on a real change —
+        // re-stamping callSafeAtMs every tick dirtied the
+        // document (and rewrote the file) every 20 s.
+        if (data.callSafeId != pick.id ||
+            data.callSafeJitterMs != pick.jitterMs) {
+          data.callSafeId = pick.id;
+          data.callSafeJitterMs = pick.jitterMs;
+          data.callSafeAtMs = nowMs;
+          changed = true;
+        }
         if (pick.id != selectedProfileId &&
             pick.id != _smartCallSafeAppliedId) {
           _smartCallSafeAppliedId = pick.id;
@@ -3996,12 +4123,16 @@ class XrayController extends ChangeNotifier {
           lastRotationKey: data.stealthLastRotationKey,
         )) {
       data.stealthLastRotationKey = stealthRotationKey(DateTime.now());
+      changed = true;
       final current = selected;
       if (idle && !_userChoseSelection && current != null) {
         final nextId = stealthNextId(
           data: data,
           candidates: [
-            for (final p in profiles) (id: p.id, protocol: p.protocol.name),
+            // Build 2261 (A-M5): no SS rotation target while
+            // a chain entry is armed.
+            for (final p in profiles)
+              if (!_smartSkipsSs(p)) (id: p.id, protocol: p.protocol.name),
           ],
           currentId: current.id,
           currentProtocol: current.protocol.name,
@@ -4038,13 +4169,22 @@ class XrayController extends ChangeNotifier {
         final dna = data.dna[p.id];
         if (dna == null || !p.quarantined) continue;
         if (!graveyardRecheckDue(dna, nowMs: nowMs)) continue;
-        dna.lastRecheckMs = nowMs;
-        unawaited(testDelay(p));
+        if (!_smartGraveyardRecheckInFlight.add(p.id)) continue;
+        // Build 2261 (A-L1): lastRecheckMs is stamped in
+        // _smartOnPingOutcome, only when the outcome is
+        // conclusive — stamping here pushed the next
+        // recheck 6 hours out even when this test never
+        // measured anything (sidecar busy, no network).
+        unawaited(
+          testDelay(p).whenComplete(
+            () => _smartGraveyardRecheckInFlight.remove(p.id),
+          ),
+        );
         break;
       }
     }
 
-    if (jsonEncode(data.toJson()) != before) store.markDirty();
+    if (changed) store.markDirty();
   }
 
   /// Build 2159 (B5): [p]'s recorded history on [networkKey]
@@ -9152,7 +9292,14 @@ class XrayController extends ChangeNotifier {
               ? [
                   if (!settings.strictFetchPolicy)
                     directSubTransport(fetcher: subscriptionFetcher),
-                  mirrorSubTransport(fetcher: subscriptionFetcher),
+                  // Build 2261 (A-M1): the mirror leg dials the
+                  // fallback address DIRECT — under the strict
+                  // fetch policy it is omitted exactly like the
+                  // direct leg, never a silent bypass. The
+                  // via-tunnel leg still carries the fallback
+                  // address through the tunnel.
+                  if (!settings.strictFetchPolicy)
+                    mirrorSubTransport(fetcher: subscriptionFetcher),
                   viaTunnelSubTransport(
                     tunnelSocksPort: () =>
                         state.running ? settings.socksPort : null,
@@ -9219,6 +9366,10 @@ class XrayController extends ChangeNotifier {
                 for (final a in resilient.attempts)
                   if (!a.succeeded) a.transport,
               ],
+              // Build 2261 (A-M1): honest report when strict
+              // policy kept the mirror leg out.
+              mirrorSkippedStrict:
+                  settings.strictFetchPolicy && sub.fallbackUrl.isNotEmpty,
             );
             store.data.subHealAtMs = DateTime.now().millisecondsSinceEpoch;
             store.markDirty();
@@ -11246,6 +11397,9 @@ class XrayController extends ChangeNotifier {
     // memory yields to it for the rest of this session (see
     // [_userChoseSelection]).
     _userChoseSelection = true;
+    // Build 2261 (A-L4): the call-safe latch follows the
+    // real selection — a hand pick elsewhere clears it.
+    if (p.id != _smartCallSafeAppliedId) _smartCallSafeAppliedId = '';
     selectedProfileId = p.id;
     // Build 2258/2259: picking SS while a chain entry is
     // armed neutralizes it with journal + notice — never

@@ -93,7 +93,7 @@ class ZurvanPage extends StatelessWidget {
                         const SizedBox(height: 6),
                         Text(
                           'Zurvan core ${state.coreVersion} · '
-                          'ZethRise / Zurvan-Core · AGPL-3.0',
+                          'Zurvan-Core · AGPL-3.0',
                           style: Ember.caption,
                         ),
                       ],

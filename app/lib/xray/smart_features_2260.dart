@@ -550,7 +550,14 @@ bool graveyardRecheckDue(
   ProfileDna dna, {
   required int nowMs,
   int intervalMs = 6 * 3600 * 1000,
-}) => dna.quarantinedAtMs > 0 && nowMs - dna.lastRecheckMs >= intervalMs;
+}) {
+  if (dna.quarantinedAtMs <= 0) return false;
+  // Build 2261 (A-L1): due is measured from the LATER of
+  // quarantine and the last conclusive recheck — a fresh
+  // burial (lastRecheckMs still 0) is not instantly due.
+  final since = math.max(dna.quarantinedAtMs, dna.lastRecheckMs);
+  return nowMs - since >= intervalMs;
+}
 
 /// Feature 3/9/10 shared pick: the best fallback candidate
 /// by DNA score among [candidateIds] (excluding [excludeId]
@@ -737,6 +744,10 @@ String subHealReportText({
   required String subName,
   required String transportUsed,
   required List<String> failedTransports,
+  // Build 2261 (A-M1): true when a mirror address exists
+  // but the strict fetch policy kept the mirror leg out —
+  // the report says so instead of implying it was tried.
+  bool mirrorSkippedStrict = false,
 }) {
   final via = switch (transportUsed) {
     'direct' => 'direct connection',
@@ -747,7 +758,21 @@ String subHealReportText({
   final failed = failedTransports.isEmpty
       ? ''
       : ' Failed first: ${failedTransports.join(', ')}.';
-  return '$subName refreshed via $via.$failed';
+  final skipped = mirrorSkippedStrict
+      ? ' The mirror address was not tried: the strict '
+            'fetch policy allows tunnel-only downloads.'
+      : '';
+  return '$subName refreshed via $via.$failed$skipped';
+}
+
+/// Build 2261 (B-M2): vault export password rules, pure so
+/// the page and tests share them. Returns a problem code
+/// ('too-short' / 'mismatch') or null when acceptable.
+/// Import is unchanged (any password may be tried there).
+String? vaultExportPasswordProblem(String password, String confirm) {
+  if (password.length < 8) return 'too-short';
+  if (password != confirm) return 'mismatch';
+  return null;
 }
 
 // ------------------------------------------------------------------
@@ -769,14 +794,25 @@ class SmartStore {
   Timer? _flushTimer;
   AtomicJsonStore? _atomic;
 
+  /// Build 2261 (A-M2): the in-flight load, memoized — every
+  /// concurrent caller awaits the SAME load instead of a
+  /// second read racing in and overwriting mutations the
+  /// first caller already made on the loaded document.
+  Future<void>? _loadFuture;
+
   /// Write count, for tests/measurements.
   int writeCount = 0;
 
+  /// Build 2261 (A-M4): document encodes performed by
+  /// [flush], for tests/measurements — a flush with
+  /// nothing dirty must not encode at all.
+  int encodeCount = 0;
+
   bool get loaded => _loaded;
 
-  Future<void> ensureLoaded() async {
-    if (_loaded) return;
-    _loaded = true;
+  Future<void> ensureLoaded() => _loadFuture ??= _load();
+
+  Future<void> _load() async {
     _atomic = AtomicJsonStore(file);
     try {
       final doc = await _atomic!.read();
@@ -786,6 +822,11 @@ class SmartStore {
       // AtomicJsonStore already quarantined the bytes.
       data = SmartData();
     }
+    _loaded = true;
+    // Anything dirtied while the load was in flight is
+    // flushed now that the real document is in place —
+    // never written over the file before the load landed.
+    if (_dirty) markDirty();
   }
 
   /// Marks the document dirty and arms the debounce.
@@ -800,10 +841,17 @@ class SmartStore {
   Future<void> flush() async {
     _flushTimer?.cancel();
     _flushTimer = null;
+    // Build 2261 (A-M2): a flush racing the load waits for
+    // it — the pre-load empty document must never overwrite
+    // the file. With no load ever started, flush is a no-op
+    // and the dirty flag stands for after the load.
+    final loading = _loadFuture;
+    if (loading != null && !_loaded) await loading;
     if (!_dirty || !_loaded) return;
     _dirty = false;
     _atomic ??= AtomicJsonStore(file);
     writeCount++;
+    encodeCount++;
     await _atomic!.write(data.toJson().cast<String, dynamic>());
   }
 

@@ -1168,24 +1168,25 @@ class _SmartFeatures2260PanelState extends State<SmartFeatures2260Panel> {
           s.smartRescueQr,
           (v) => s.smartRescueQr = v,
         ),
-        _toggle(
-          l.ember2260Isp,
-          l.ember2260IspSub,
-          s.smartIspMode,
-          (v) => s.smartIspMode = v,
-        ),
+        _toggle(l.ember2260Isp, l.ember2260IspSub, s.smartIspMode, (v) {
+          s.smartIspMode = v;
+          // Build 2261 (A-M3): enabling re-arms auto-select.
+          if (v) widget.xray.smartAutoSelectGateEnabled('ISP mode');
+        }),
         _toggle(
           l.ember2260Graveyard,
           l.ember2260GraveyardSub,
           s.smartGraveyard,
           (v) => s.smartGraveyard = v,
         ),
-        _toggle(
-          l.ember2260CallSafe,
-          l.ember2260CallSafeSub,
-          s.smartCallSafe,
-          (v) => s.smartCallSafe = v,
-        ),
+        _toggle(l.ember2260CallSafe, l.ember2260CallSafeSub, s.smartCallSafe, (
+          v,
+        ) {
+          s.smartCallSafe = v;
+          if (v) {
+            widget.xray.smartAutoSelectGateEnabled('Call-safe mode');
+          }
+        }),
         _toggle(
           l.ember2260GameLock,
           l.ember2260GameLockSub,
@@ -1202,7 +1203,12 @@ class _SmartFeatures2260PanelState extends State<SmartFeatures2260Panel> {
           l.ember2260Stealth,
           l.ember2260StealthSub,
           s.smartStealthSchedule,
-          (v) => s.smartStealthSchedule = v,
+          (v) {
+            s.smartStealthSchedule = v;
+            if (v) {
+              widget.xray.smartAutoSelectGateEnabled('Stealth schedule');
+            }
+          },
         ),
         _toggle(
           l.ember2260Passport,
