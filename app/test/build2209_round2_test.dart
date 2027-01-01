@@ -188,8 +188,11 @@ void main() {
       expect(c, contains('ini: scrubQeliIni(p.ini)'));
       expect(c, contains('nothing was '));
       expect(c, contains('applyQeliSecrets('));
-      // Delete removes the vault entry.
-      expect(c, contains('SecretStore.delete(qeliSecretsVaultKey(id))'));
+      // Delete removes the vault entry — build 2262
+      // (scan 14): via deleteChecked, so a failed vault
+      // delete is reported, never folded into success.
+      expect(c, contains('SecretStore.deleteChecked('));
+      expect(c, contains('qeliSecretsVaultKey(id)'));
     });
 
     test('share uses copySensitive, never raw clipboard', () {

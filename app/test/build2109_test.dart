@@ -222,7 +222,13 @@ void main() {
     testWidgets('row renders with its honest subtitle', (tester) async {
       final xray = await pumpSettings(tester);
       expect(xray.settings.delayTestTimeoutSec, 8);
-      await tester.ensureVisible(find.text('Delay test timeout'));
+      // Build 2262 (B-M1): lazy ListView item — scroll
+      // to the row like a user.
+      await tester.scrollUntilVisible(
+        find.text('Delay test timeout'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
       expect(find.text('Delay test timeout'), findsOneWidget);
       expect(
@@ -248,6 +254,12 @@ void main() {
       tester,
     ) async {
       final xray = await pumpSettings(tester);
+      await tester.scrollUntilVisible(
+        find.text('Delay test timeout'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
       await tester.ensureVisible(find.text('15s'));
       await tester.pump();
       await tester.tap(find.text('15s'));

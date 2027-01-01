@@ -281,7 +281,11 @@ void main() {
       expect(fresh, contains('builder.establish()'));
       expect(fresh, contains('closeHeldTun()'));
       expect(fresh, contains('sessionTunShape = newShape'));
-      expect(fresh, contains('mobile.Mobile.startTun(tun.detachFd())'));
+      // Build 2262 (scan 32): the detach is a named step
+      // (establishedRawFd) so the catch can close exactly
+      // what this attempt still owns — same handoff.
+      expect(fresh, contains('establishedRawFd = tun.detachFd()'));
+      expect(fresh, contains('mobile.Mobile.startTun(establishedRawFd)'));
     });
   });
 

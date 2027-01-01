@@ -317,6 +317,9 @@ class QeliController extends ChangeNotifier {
     // M-2209-2: a kill-switch-held profile is live too.
     if (_state.heldOrRunning && _state.profileId == id) return false;
     if (_connectingId == id) return false;
+    final previousProfiles = profiles;
+    final previousSelectedId = selectedId;
+    final previousPing = pings[id];
     profiles = [
       for (final p in profiles)
         if (p.id != id) p,
@@ -331,6 +334,13 @@ class QeliController extends ChangeNotifier {
     // ONLY after a confirmed document write, and the
     // delete's own verdict is the return value.
     if (!await _saveStore()) {
+      // Build 2262 CI fix: the write did not land, so the
+      // profile still exists on disk — restore it in
+      // memory too instead of showing a deletion that
+      // resurrects on the next load.
+      profiles = previousProfiles;
+      selectedId = previousSelectedId;
+      if (previousPing != null) pings[id] = previousPing;
       notifyListeners();
       return false;
     }

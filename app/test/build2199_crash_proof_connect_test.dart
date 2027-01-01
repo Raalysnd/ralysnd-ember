@@ -249,7 +249,7 @@ void main() {
 
     test('XrayVpnService: watch loop net + split wait', () {
       final src = _read('$_kt/XrayVpnService.kt');
-      expect(src, contains('watchProcessesLoop()'));
+      expect(src, contains('watchProcessesLoop(gen)'));
       expect(
         src,
         contains('catch (e: Throwable) {\n                watchFailed(e)'),

@@ -429,9 +429,23 @@ void main() {
     ) async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      // Build 2262 (scan 14): delete now requires a
+      // confirmed store write before the vault entry is
+      // destroyed, so the harness runs a LOADED
+      // controller (the production state) backed by a
+      // temp store directory.
+      final storeDir = Directory.systemTemp.createTempSync('qeli2214');
+      addTearDown(() => storeDir.deleteSync(recursive: true));
       messenger.setMockMethodCallHandler(
         const MethodChannel('app/android'),
-        (call) async => true,
+        (call) async => switch (call.method) {
+          'noBackupDir' || 'dataDir' => storeDir.path,
+          // Void channel calls must answer null, or the
+          // checked delete reads a cast failure as a
+          // vault failure (build 2262 scan 14).
+          'secretDelete' => null,
+          _ => true,
+        },
       );
       addTearDown(
         () => messenger.setMockMethodCallHandler(
@@ -440,6 +454,7 @@ void main() {
         ),
       );
       final qeli = QeliController();
+      await tester.runAsync(() => qeli.load());
       qeli.profiles = [
         QeliProfile(
           id: 'q2214',
@@ -470,8 +485,24 @@ void main() {
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       // Confirm button in the dialog.
+      // The confirmed store write is real file I/O, so
+      // the confirm tap runs in real async (a fake-zone
+      // I/O chain never completes); pumpAndSettle would
+      // also advance the fake clock past the feedback
+      // SnackBar's lifetime.
       await tester.tap(find.text('Delete').last);
-      await tester.pumpAndSettle();
+      // The confirmed store write is real file I/O:
+      // alternate real-async waits with fake-zone pumps
+      // until the feedback lands (pumpAndSettle would
+      // advance the fake clock past the SnackBar).
+      for (var i = 0; i < 60; i++) {
+        await tester.pump();
+        if (find.text('Profile deleted').evaluate().isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 300));
       expect(qeli.profiles, isEmpty);
       expect(find.text('Profile deleted'), findsOneWidget);
       qeli.dispose();

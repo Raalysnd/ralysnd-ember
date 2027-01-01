@@ -404,7 +404,7 @@ void main() {
       expect(fn, contains('sessionSocksPass = socksPass'));
       final stop = _ktFun(kt, 'private fun stopTunnel()');
       expect(stop, contains('paused = false'));
-      final watch = _ktFun(kt, 'private fun watchProcessesLoop()');
+      final watch = _ktFun(kt, 'private fun watchProcessesLoop(gen: Long)');
       expect(watch, contains('lastSpeedSample = sessionTraffic()'));
       expect(watch, contains('refreshSpeedLine()'));
     });

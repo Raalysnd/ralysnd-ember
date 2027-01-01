@@ -319,6 +319,14 @@ void main() {
     testWidgets('row renders, off hides the scope caption', (tester) async {
       final xray = await pumpSettings(tester);
       expect(xray.settings.killSwitch, isFalse);
+      // Build 2262 (B-M1): lazy ListView item — scroll
+      // to the row like a user.
+      await tester.scrollUntilVisible(
+        find.text('Kill switch'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
       expect(find.text('Kill switch'), findsOneWidget);
       expect(
         find.text(
@@ -336,7 +344,15 @@ void main() {
       final xray = await pumpSettings(tester);
       xray.settings.killSwitch = true;
       xray.notifySettingsChanged();
+      // Build 2262 (B-M1): lazy ListView item — scroll
+      // to the row like a user.
+      await tester.scrollUntilVisible(
+        find.text('Kill switch'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
+
       // Build 2125 re-point (A25-04): the caption is the
       // corrected coverage — Psiphon, Lantern and OpenVPN
       // covered; Mozilla and AmneziaWG not.

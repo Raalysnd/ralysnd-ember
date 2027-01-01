@@ -178,7 +178,12 @@ class AtomicJsonStore {
     // Build 2248 (lag/battery): no chmod spawn on Android —
     // the store lives in the app-private directory, and a
     // process spawn per atomic write was pure overhead.
-    if (!Platform.isAndroid) {
+    // FLUTTER_TEST: Process.run never completes inside a
+    // widget test's fake-async zone, so a store write
+    // triggered from the UI would hang the test (and
+    // only the test — Android never spawns chmod).
+    if (!Platform.isAndroid &&
+        Platform.environment['FLUTTER_TEST'] != 'true') {
       try {
         await Process.run('chmod', ['600', tmp.path]);
       } catch (_) {}

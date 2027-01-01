@@ -86,7 +86,12 @@ void main() {
 
     test('the snapshot file, publisher and readers exist', () {
       expect(service.contains('STATE_FILE = "psiphon_state.json"'), isTrue);
-      expect(service.contains('private fun publishState()'), isTrue);
+      expect(
+        service.contains(
+          'private fun publishState(trafficOnly: Boolean = false)',
+        ),
+        isTrue,
+      );
       expect(service.contains('AtomicFile.writeText('), isTrue,
           reason: 'the snapshot lands atomically, never torn');
       expect(service.contains('fun publishedState('), isTrue);
@@ -113,13 +118,21 @@ void main() {
       // killSwitchHeld (the Psiphon kill-switch hold) joins
       // the published set, and its setter republishes like
       // every other.
-      expect(occurrences(service, 'publishState()'), 15,
+      // Build 2262 (scan 28): totalUp/totalDown publish
+      // trafficOnly (throttled), the definition carries
+      // the parameter, and the trailing-publish runnable
+      // adds one plain call: 11 plain setters + the 2116
+      // republish loop + the trailing runnable = 13 plain
+      // calls, plus exactly the 2 trafficOnly setters.
+      expect(occurrences(service, 'publishState()'), 13,
           reason: 'running, connected, isVpnMode, startedAtMs, '
-              'totalUp, totalDown, egressRegion, clientAddress, '
+              'egressRegion, clientAddress, '
               'availableRegions, activeMethod, wedged, '
               'startReturned, killSwitchHeld — each setter '
-              'calls publishState(), plus its definition, plus '
-              'the 2116 republish loop');
+              'calls publishState(), plus the 2116 republish '
+              'loop, plus the 2262 trailing-publish runnable');
+      expect(occurrences(service, 'publishState(trafficOnly = true)'), 2,
+          reason: 'totalUp and totalDown, throttled');
     });
 
     test('the snapshot carries all twelve fields under the channel keys',

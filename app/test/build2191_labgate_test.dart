@@ -3566,8 +3566,8 @@ void main() {
       expect(_treeCount(dartTree, "'app/android'"), 30); // +1 Qeli; +1 Zurvan; +1 smartBatteryLevel (2260)
       expect(
         _treeRegexCount(dartTree, r'\binvokeMethod\b'),
-        130,
-      ); // PIN UPDATED 2233: +ownApkPath; +setBatteryReportEnabled (2205); +2 Qeli (2209); +3 Zurvan (2228);
+        132,
+      ); // PIN UPDATED 2262: +2 vault checked load/delete; 2233: +ownApkPath; +setBatteryReportEnabled (2205); +2 Qeli (2209); +3 Zurvan (2228);
       // +copySensitive (2215, sensitive clipboard)
     });
   });
@@ -3814,8 +3814,8 @@ void main() {
       // +_stateStrict invokeMapMethod(method) helper.
       // 2209: +5 Qeli platform invokes (2 invokeMethod
       // + 3 invokeMapMethod, plain literal names).
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 193); // +copySensitive (2215), +secretList (2216), +5 Zurvan platform invokes (2228), +ownApkPath (2233 batch-1), +smartBatteryLevel 'batteryStatus' (2260)
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 130); // +copySensitive (2215); +3 Zurvan (2228); +ownApkPath (2233)
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 195); // +2 vault checked load/delete (2262), +copySensitive (2215), +secretList (2216), +5 Zurvan platform invokes (2228), +ownApkPath (2233 batch-1), +smartBatteryLevel 'batteryStatus' (2260)
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 132); // +2 vault checked load/delete (2262), +copySensitive (2215); +3 Zurvan (2228); +ownApkPath (2233)
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 4); // +secretList (2216)
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -4442,13 +4442,13 @@ void main() {
       // 2215: +1 copySensitive plain-literal invoke.
       // 2216: +1 secretList plain-literal invoke.
       // 2228: +5 Zurvan plain-literal invokes.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 193); // PIN UPDATED 2233: +ownApkPath invoke; 2260: +smartBatteryLevel 'batteryStatus' invokeMapMethod
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 195); // PIN UPDATED 2262: +2 vault checked load/delete; 2233: +ownApkPath invoke; 2260: +smartBatteryLevel 'batteryStatus' invokeMapMethod
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        192, // +copySensitive (2215), +secretList (2216), +5 Zurvan (2228), +ownApkPath (2233), +smartBatteryLevel 'batteryStatus' plain literal (2260)
+        194, // +2 vault checked load/delete plain literals (2262), +copySensitive (2215), +secretList (2216), +5 Zurvan (2228), +ownApkPath (2233), +smartBatteryLevel 'batteryStatus' plain literal (2260)
       );
       expect(
         _treeRegexCount(
@@ -4984,7 +4984,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        192, // 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; 2260: +smartBatteryLevel 'batteryStatus'; _stateStrict(method) is the one non-literal
+        194, // 2262: +2 vault checked load/delete; 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; 2260: +smartBatteryLevel 'batteryStatus'; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5351,7 +5351,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        192, // 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; 2260: +smartBatteryLevel 'batteryStatus'; _stateStrict(method) is the one non-literal
+        194, // 2262: +2 vault checked load/delete; 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; 2260: +smartBatteryLevel 'batteryStatus'; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(

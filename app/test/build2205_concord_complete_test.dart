@@ -247,11 +247,23 @@ void main() {
       expect(proxy['quic'], isTrue);
       expect(proxy['insecure-concurrency'], 4);
       expect(proxy['udp-over-tcp'], isTrue);
-      final padding = _p(Protocol.naive)..naiveExtraParams = '{"padding":"x"}';
+      // Build 2262 (scan 20): Naive now refuses empty
+      // credentials first, so the extras fixtures carry
+      // valid credentials to isolate the extras refusal.
+      final padding = _p(Protocol.naive)
+        ..username = 'user'
+        ..uuidOrPassword = 'pass'
+        ..naiveExtraParams = '{"padding":"x"}';
       expect(concordConfigError(padding), contains('padding'));
-      final alpn = _p(Protocol.naive)..alpn = 'h2';
+      final alpn = _p(Protocol.naive)
+        ..username = 'user'
+        ..uuidOrPassword = 'pass'
+        ..alpn = 'h2';
       expect(concordConfigError(alpn), contains('ALPN'));
-      final fp = _p(Protocol.naive)..fingerprint = 'chrome';
+      final fp = _p(Protocol.naive)
+        ..username = 'user'
+        ..uuidOrPassword = 'pass'
+        ..fingerprint = 'chrome';
       expect(concordConfigError(fp), contains('fingerprint'));
     });
 

@@ -378,10 +378,7 @@ void main() {
           'fun exitInfo(port: Int, user: String = "", pass: String = "")',
         ),
       );
-      expect(
-        kt,
-        contains('private fun timeRequest('),
-      );
+      expect(kt, contains('private fun timeRequest('));
       // Build 2101 (S5): the request timeout became a parameter
       // (the bulk pass caps it by its remaining budget); the
       // default keeps the single-test behavior.
@@ -411,6 +408,14 @@ void main() {
     ) async {
       final xray = await pumpSettings(tester);
       expect(xray.settings.lanShareEnabled, isFalse);
+      // Build 2262 (B-M1): the LAN panel is a lazy
+      // ListView item now — scroll to it like a user.
+      await tester.scrollUntilVisible(
+        find.text('LAN SHARING'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
       expect(find.text('LAN SHARING'), findsOneWidget);
       expect(find.text('Share on local network'), findsOneWidget);
       expect(find.text('Require username and password'), findsNothing);
@@ -431,7 +436,15 @@ void main() {
       final xray = await pumpSettings(tester);
       xray.settings.lanShareEnabled = true;
       xray.notifySettingsChanged(); // 2250: settings rebuild via settingsVersion
-      await tester.pump(); // mounts the address row, starts lanAddress()
+      // Build 2262 (B-M1): the LAN panel is a lazy
+      // ListView item now — scroll to it like a user.
+      await tester.scrollUntilVisible(
+        find.text('LAN SHARING'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      // Mounts the address row, starts lanAddress().
       // lanAddress() is real host I/O, not a fake-async timer,
       // so give it real time, then pump the resolved state in.
       await tester.runAsync(() async {
@@ -469,6 +482,13 @@ void main() {
         ..lanShareEnabled = true
         ..lanShareAuth = true;
       xray.notifySettingsChanged(); // 2250: settings rebuild via settingsVersion
+      // Build 2262 (B-M1): the LAN panel is a lazy
+      // ListView item now — scroll to it like a user.
+      await tester.scrollUntilVisible(
+        find.text('LAN SHARING'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
       // LAN pair + local-proxy pair (scan 47 default-on).
       expect(find.text('Username'), findsNWidgets(2));
@@ -495,7 +515,15 @@ void main() {
         ..lanShareUser = 'rayan'
         ..lanSharePass = 's3cret';
       xray.notifySettingsChanged(); // 2250: settings rebuild via settingsVersion
+      // Build 2262 (B-M1): the LAN panel is a lazy
+      // ListView item now — scroll to it like a user.
+      await tester.scrollUntilVisible(
+        find.text('LAN SHARING'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
+
       expect(
         find.text(
           'Enter a username and password — until then sharing stays on this device only.',

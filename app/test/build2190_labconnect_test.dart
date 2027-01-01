@@ -4102,14 +4102,25 @@ void main() {
       // the shared state file under the publish lock.
       final publish = _region(
         bridgeKt,
-        'private fun publishState()',
+        'private fun publishState(trafficOnly: Boolean = false)',
         'private fun createNotificationChannel()',
       );
       expect(
         publish,
         contains(
-          'private fun publishState() { try { '
-          'synchronized(statePublishLock) { '
+          // Build 2262 (scan 28): traffic-only publishes
+          // throttle to 1/s with a trailing publish; state
+          // changes still publish immediately, whole.
+          'private fun publishState(trafficOnly: Boolean = false) '
+          '{ try { synchronized(statePublishLock) { '
+          'val nowMs = System.currentTimeMillis() '
+          'if (trafficOnly && nowMs - lastPublishMs < 1_000L) { '
+          'if (!trafficPublishScheduled) { '
+          'trafficPublishScheduled = true '
+          'republishHandler.postDelayed( '
+          'trafficPublishRunnable, '
+          '1_000L - (nowMs - lastPublishMs), ) } return } '
+          'lastPublishMs = nowMs '
           'if (ready != lastPublishedReady) { '
           'connectGen++ lastPublishedReady = ready } '
           'val json = JSONObject() '
