@@ -401,11 +401,16 @@ class _DpiLabPageState extends State<DpiLabPage> {
               content: Text(
                 localizeEngineMessage(
                   AppLocalizations.of(context),
-                  (_stop
+                  // Build 2263: the controller names the
+                  // real refusal; the old guessed line is
+                  // only the fallback when it did not.
+                  _stop
                       ? AppLocalizations.of(context)
                             .emberDpiLabPageTheRunWasStopped
-                      : AppLocalizations.of(context)
-                            .emberDpiLabPageTheRunDidNot),
+                      : (xray.dpiLabLastRefusal.isNotEmpty
+                            ? xray.dpiLabLastRefusal
+                            : AppLocalizations.of(context)
+                                  .emberDpiLabPageTheRunDidNot),
                 ),
               ),
             ),

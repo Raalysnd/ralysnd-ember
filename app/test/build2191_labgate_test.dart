@@ -1247,6 +1247,7 @@ void main() {
         run,
         contains(
           '_dpiLabRunning = true; '
+          '_dpiLabRunStartedAtMs = DateTime.now().millisecondsSinceEpoch; '
           "_labProgressCandidateId = ''; "
           "_labProgressPhase = ''; "
           '_labHeldCandidateIds.clear(); '
@@ -1316,6 +1317,8 @@ void main() {
           '_labEngineBaseline.clear(); '
           '_labExternalStatesAtRunStart = const {}; '
           '_dpiLabRunning = false; '
+          '_dpiLabRunStartedAtMs = 0; '
+          "_labConcordSuppressedProfileId = ''; "
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false; '
           "_labProgressCandidateId = ''; "
@@ -1536,7 +1539,7 @@ void main() {
       // Round 9: + the foreign-baseline computation.
       // Round 10: + the pre-marker comparator
       // compare (externalActiveBefore != ...).
-      expect(_count(run, 'externalBefore'), 5);
+      expect(_count(run, 'externalBefore'), 7); // 2263: + abort-leg naming
       // Round 2: exactly the two fresh reads in the
       // run (before capture, after settle), each
       // judged once in the abort condition. Round 3:
@@ -1550,18 +1553,18 @@ void main() {
       expect(_count(run, 'labFreshExternalStatus'), 3);
       expect(_count(run, 'labExternalOnState'), 3);
       expect(_count(run, 'labExternalOnIdentity'), 4);
-      expect(_count(run, 'freshPre'), 5);
-      expect(_count(run, 'freshBefore'), 5);
-      expect(_count(run, 'freshAfter'), 5);
-      expect(_count(run, 'onPreRead'), 4);
-      expect(_count(run, 'onBeforeRead'), 4);
+      expect(_count(run, 'freshPre'), 6); // 2263 leg naming
+      expect(_count(run, 'freshBefore'), 6); // 2263 leg naming
+      expect(_count(run, 'freshAfter'), 6); // 2263 leg naming
+      expect(_count(run, 'onPreRead'), 7); // 2263 leg naming
+      expect(_count(run, 'onBeforeRead'), 7); // 2263 leg naming
       // Round 13: + mozillaBorrowedAtStart's read.
-      expect(_count(run, 'onAfterRead'), 8);
-      expect(_count(run, 'identityPreRead'), 4);
-      expect(_count(run, 'identityAfterRead'), 5);
+      expect(_count(run, 'onAfterRead'), 12); // 2263 leg naming
+      expect(_count(run, 'identityPreRead'), 7); // 2263 leg naming
+      expect(_count(run, 'identityAfterRead'), 8); // 2263 leg naming
       expect(_count(run, 'final externalActiveBefore ='), 1);
-      expect(_count(run, 'externalActiveBefore != externalBefore'), 1);
-      expect(_count(run, 'firstRead'), 6);
+      expect(_count(run, 'externalActiveBefore != externalBefore'), 2); // 2263 leg naming
+      expect(_count(run, 'firstRead'), 9); // 2263 leg naming
       expect(_count(run, '_labBoundedRead'), 13);
       expect(_count(run, 'freshDeadline'), 14);
       // Abort honestly: journal, empty return, and
@@ -1569,7 +1572,9 @@ void main() {
       expect(
         run,
         contains(
-          "'run was starting. Run the Lab again.', "
+          // Build 2263: the journal names the failed
+          // leg(s) via $legText.
+          "'starting. Run the Lab again.', "
           'ok: false, ); } return const []; } '
           '_labXrayStopSeqAtRunStart = '
           'atStart.xrayUserStopSeq; '
@@ -1679,7 +1684,7 @@ void main() {
       );
       // Definition + the two run-start call sites
       // (round 9: pre-marker comparator + settle).
-      expect(_count(flat, '_labRunStartChanged('), 3);
+      expect(_count(flat, '_labRunStartChanged('), 5); // 2263 leg naming
     });
   });
 
@@ -5162,7 +5167,7 @@ void main() {
           '(e) => after[e.key] != e.value);',
         ),
       );
-      expect(_count(flat, '_labExternalStatesChanged('), 3);
+      expect(_count(flat, '_labExternalStatesChanged('), 4); // 2263 leg naming
       // Callback: declaration + pre-marker capture +
       // post-settle capture + per-probe read.
       expect(_count(flat, 'labExternalEngineStates'), 4);
@@ -5327,13 +5332,13 @@ void main() {
         expect(run, contains(leg), reason: leg);
         _before(run, leg, 'return await _runDpiLabGuarded(');
       }
-      expect(_count(run, 'preMarker'), 6);
+      expect(_count(run, 'preMarker'), 9); // 2263 leg naming
       // Round 13: + the mozillaStateAtStart capture
       // for the widened caveat gate; round 14 added
       // the warpMasqueTunAtStart read, round 15
       // dropped that suppression leg again.
-      expect(_count(run, 'externalStatesBefore'), 4);
-      expect(_count(run, 'externalStatesAfter'), 2);
+      expect(_count(run, 'externalStatesBefore'), 5); // 2263 leg naming
+      expect(_count(run, 'externalStatesAfter'), 3); // 2263 leg naming
     });
 
     test('census: Dart literal-transform invoke names', () {
@@ -7924,7 +7929,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2262',
+        'top/version: 2.2.0+2263',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',
@@ -8165,7 +8170,7 @@ void main() {
       // refusal + check post-fetch refusal +
       // run-start abort x3 (preMarker/firstRead/
       // atStart) + restore-wait disconnect = 10.
-      expect(_count(flat, '_labSampleFailed('), 10);
+      expect(_count(flat, '_labSampleFailed('), 13); // 2263 leg naming
       // Begin's unreadable leg, fail-closed and
       // before the phase opens:
       final begin = _region(

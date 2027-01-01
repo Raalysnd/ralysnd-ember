@@ -17,8 +17,8 @@ String src(String p) => File(p).readAsStringSync();
 
 void main() {
   test('version pin 2248', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2262'));
-    expect(src('lib/app_info.dart'), contains("defaultValue: '2262'"));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2263'));
+    expect(src('lib/app_info.dart'), contains("defaultValue: '2263'"));
   });
 
   test('settings page rebuilds on settingsVersion only', () {

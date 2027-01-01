@@ -905,6 +905,41 @@ String dpiLabClassKey(Profile p) {
 bool dpiLabWinAppliesTo(DpiLabWin win, Profile p) =>
     win.classKey.isNotEmpty && win.classKey == dpiLabClassKey(p);
 
+/// Build 2263 (owner device report 2027-01-01): whether a
+/// sidecar-served profile blocks a Lab run. Concord is the
+/// default-ON carrier for ordinary Xray profiles, so the
+/// 2198 blanket sidecar refusal made Run discovery a dead
+/// button for exactly the configs the Lab lists: the page
+/// opened (Lab toggle on), strategies ticked, and every run
+/// returned empty before the first probe. Concord-only
+/// service does NOT block: the run suppresses Concord for
+/// that profile for its duration and grades the Xray dial
+/// the strategies actually shape (the real-check phase
+/// dials Xray too). A profile another sidecar dials
+/// (sing-box/ShadowTLS/Sudoku/SSH/TrustTunnel) still
+/// blocks — no run-scoped suppression can make its dial an
+/// Xray dial. Pure, so the truth table is unit-locked.
+bool dpiLabSidecarBlocksRun({
+  required bool concordOnly,
+  required bool otherSidecar,
+}) => otherSidecar;
+
+/// Build 2263: a Lab run flag older than any real run can
+/// be is stale (its finally never ran — a hang in a native
+/// await the bounded reads do not cover) and must not
+/// refuse every later run forever. 60 minutes is past the
+/// native marker's own 30-minute expiry and far past a
+/// 31-strategy sweep; a younger flag is a live run and
+/// still refuses overlap. Pure, unit-locked.
+bool dpiLabRunFlagStale({
+  required bool running,
+  required int startedAtMs,
+  required int nowMs,
+}) =>
+    running &&
+    startedAtMs > 0 &&
+    nowMs - startedAtMs > 60 * 60 * 1000;
+
 /// One network's remembered Lab win: the candidate that was
 /// CONFIRMED (endurance-held) there, and the evidence it won
 /// with. Stored in the controller's store document beside the

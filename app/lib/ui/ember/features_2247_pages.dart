@@ -266,10 +266,13 @@ class _EvasionAgentPageState extends State<EvasionAgentPage> {
           isCancelled: () => _stop,
         );
         if (results.isEmpty) {
+          // Build 2263: Concord no longer blocks the Lab
+          // (suppressed for the run); name the real
+          // refusal the controller recorded.
           _say(
-            'The Lab run did not start (a connect may be '
-            'in flight, or Concord serves this config — '
-            'Lab strategies cannot shape a sidecar dial).',
+            xray.dpiLabLastRefusal.isNotEmpty
+                ? xray.dpiLabLastRefusal
+                : 'The Lab run did not start.',
           );
           return;
         }

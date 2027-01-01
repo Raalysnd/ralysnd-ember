@@ -127,11 +127,11 @@ void main() {
   test('2243: version pin', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2262'),
+      contains('version: 2.2.0+2263'),
     );
     expect(
       File('lib/app_info.dart').readAsStringSync(),
-      contains("defaultValue: '2262'"),
+      contains("defaultValue: '2263'"),
     );
   });
 }

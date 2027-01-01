@@ -535,6 +535,7 @@ void main() {
         run,
         contains(
           '_dpiLabRunning = true; '
+          '_dpiLabRunStartedAtMs = DateTime.now().millisecondsSinceEpoch; '
           "_labProgressCandidateId = ''; "
           "_labProgressPhase = ''; "
           '_labHeldCandidateIds.clear(); '
@@ -878,7 +879,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2262'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2263'));
     });
   });
 
@@ -1471,6 +1472,8 @@ void main() {
           '_labEngineBaseline.clear(); '
           '_labExternalStatesAtRunStart = const {}; '
           '_dpiLabRunning = false; '
+          '_dpiLabRunStartedAtMs = 0; '
+          "_labConcordSuppressedProfileId = ''; "
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false; '
           "_labProgressCandidateId = ''; "
@@ -1540,9 +1543,11 @@ void main() {
       expect(
         run,
         contains(
-          'if (connecting || _switchBusy || '
-          '_reconnectAttemptInFlight || '
-          '(labExternalConnectInFlight?.call() ?? false)) {',
+          // Build 2263: the in-flight judge is a closure
+          // waited out briefly, then refused by name.
+          'bool connectInFlight() => connecting || '
+          '_switchBusy || _reconnectAttemptInFlight || '
+          '(labExternalConnectInFlight?.call() ?? false);',
         ),
       );
       _before(run, 'labExternalConnectInFlight', '_dpiLabRunning = true;');
@@ -3367,7 +3372,7 @@ void main() {
       // tear-off). The raw count pin in round 7
       // catches a NEW acting point on a raw sample
       // (LC6-3).
-      expect(_count(flat, '_labSampleFailed('), 10);
+      expect(_count(flat, '_labSampleFailed('), 13); // 2263 leg naming
       expect(_count(flat, '_labStateSample('), 6);
       final begin = _region(
         controller,

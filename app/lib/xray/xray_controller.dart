@@ -2479,6 +2479,26 @@ class XrayController extends ChangeNotifier {
   /// [_cancelDpiLabRunForConnect]).
   bool _dpiLabRunning = false;
 
+  /// Build 2263: when the current Lab run started (epoch
+  /// ms, 0 = none) — the stale-flag self-heal judge
+  /// ([dpiLabRunFlagStale]) reads it at the next run start.
+  int _dpiLabRunStartedAtMs = 0;
+
+  /// Build 2263: why the last Lab run refused to start, in
+  /// plain words for the page's toast — '' when the last
+  /// run started. Up to 2262 every refusal returned the
+  /// same empty list and the page guessed ("the Lab may be
+  /// off, or another run may still be finishing"), which
+  /// named neither the Concord refusal that actually bit
+  /// the owner nor any other real cause.
+  String dpiLabLastRefusal = '';
+
+  /// Build 2263: the profile Concord is suppressed for
+  /// while a Lab run grades its Xray dial (see
+  /// [dpiLabSidecarBlocksRun]); cleared in the run's
+  /// finally on every exit. '' = no suppression.
+  String _labConcordSuppressedProfileId = '';
+
   /// Build 2190: the current Lab run was cancelled by an
   /// explicit user connect (see
   /// [_cancelDpiLabRunForConnect]). Read by the run's
@@ -18974,28 +18994,76 @@ class XrayController extends ChangeNotifier {
     // not also be on. Every other Lab guard is unchanged.
     bool viaEvasionAgent = false,
   }) async {
+    // Build 2263: every refusal below names itself in
+    // [dpiLabLastRefusal] for the page's toast and the
+    // journal — an empty result with a guessed reason is
+    // how the Concord dead-end hid for builds.
+    dpiLabLastRefusal = '';
     // Defence in depth (build 2107, verification iteration
     // 1): the page is only reachable with the Lab on, but the
     // run itself re-checks the gate — and refuses to overlap
     // a run already in flight.
     if (!settings.dpiLabEnabled &&
         !(viaEvasionAgent && settings.evasionAgentEnabled)) {
+      dpiLabLastRefusal =
+          'The run did not start: the DPI Strategy Lab is '
+          'off. Turn it on in Settings, then run again.';
       return const [];
     }
-    if (_dpiLabRunning) return const [];
+    // Build 2263: a run flag no real run can still own
+    // (its finally never ran) self-heals instead of
+    // refusing every later run forever.
+    if (dpiLabRunFlagStale(
+      running: _dpiLabRunning,
+      startedAtMs: _dpiLabRunStartedAtMs,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    )) {
+      diagnostics.add(
+        'dpilab',
+        'DPI Lab: a previous run never finished and its '
+            'flag went stale; clearing it so this run can '
+            'start.',
+        ok: false,
+      );
+      _dpiLabRunning = false;
+      _dpiLabRunStartedAtMs = 0;
+      _labConcordSuppressedProfileId = '';
+    }
+    if (_dpiLabRunning) {
+      dpiLabLastRefusal =
+          'The run did not start: another Lab run is still '
+          'finishing. Wait for it, then run again.';
+      return const [];
+    }
     // Build 2190 (LC2-1): a connect already in flight
     // when the run starts would land mid-run uncancelled
     // (chain attempt, Mozilla bootstrap donor, warp
     // backup, emergency walk, adaptive/priority fallback,
     // auto-reconnect / WG walk) and the restore dial
-    // could then stop the session it landed. Refuse the
-    // run start honestly instead — the page's did-not-
-    // start line and this journal entry say why, and the
-    // user retries once the connect settles.
-    if (connecting ||
+    // could then stop the session it landed. Build 2263:
+    // wait briefly for that connect to settle instead of
+    // refusing on the first busy sample — an auto-
+    // reconnect churn at the tap used to read as a dead
+    // Run button. Still busy after the wait: refuse
+    // honestly, naming the cause.
+    bool connectInFlight() =>
+        connecting ||
         _switchBusy ||
         _reconnectAttemptInFlight ||
-        (labExternalConnectInFlight?.call() ?? false)) {
+        (labExternalConnectInFlight?.call() ?? false);
+    final settleDeadline = DateTime.now().add(
+      const Duration(seconds: 20),
+    );
+    while (connectInFlight() &&
+        !(isCancelled?.call() ?? false) &&
+        DateTime.now().isBefore(settleDeadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    if (connectInFlight()) {
+      dpiLabLastRefusal =
+          'The run did not start: a connection attempt is '
+          'still in flight. Wait for it to finish, then '
+          'run the Lab again.';
       diagnostics.add(
         'dpilab',
         'DPI Lab run did not start: a connection attempt '
@@ -19007,12 +19075,37 @@ class XrayController extends ChangeNotifier {
     }
     // An ineligible profile is refused here, not journaled
     // as a run that tested nothing (iteration 4).
-    if (!dpiLabEligible(p)) return const [];
+    if (!dpiLabEligible(p)) {
+      dpiLabLastRefusal =
+          'The run did not start: this config cannot be '
+          'graded by the Lab (sidecar/UDP/gateway profile). '
+          'Pick a TCP Xray-core config.';
+      return const [];
+    }
     // Build 2198 (audit High 14): the Lab grades the
-    // Xray dial; a profile a sidecar will dial (Concord
-    // setting on, ShadowTLS fronting, …) would be graded
-    // on a path its connect never takes.
-    if (servedViaSidecar(p)) {
+    // Xray dial; a profile a sidecar will dial would be
+    // graded on a path its connect never takes. Build
+    // 2263 (owner device report): Concord is the
+    // default-ON carrier for ordinary profiles, so that
+    // blanket refusal dead-ended Run discovery for the
+    // exact configs the Lab lists. Concord-only service
+    // now suppresses Concord for this profile for the
+    // run's duration (real-check dials Xray, strategies
+    // apply); another sidecar still refuses, by name.
+    final otherSidecar =
+        p.servedBySidecar ||
+        shadowTlsServed(p) ||
+        sudokuServed(p) ||
+        sshServed(p) ||
+        trustTunnelServed(p);
+    if (dpiLabSidecarBlocksRun(
+      concordOnly: concordServed(p) && !otherSidecar,
+      otherSidecar: otherSidecar,
+    )) {
+      dpiLabLastRefusal =
+          'The run did not start: a sidecar engine dials '
+          'this config, so Lab strategies cannot shape its '
+          'handshake.';
       diagnostics.add(
         'dpilab',
         'DPI Lab did not run: ${p.name} is served by a '
@@ -19022,15 +19115,30 @@ class XrayController extends ChangeNotifier {
       );
       return const [];
     }
+    if (concordServed(p)) {
+      _labConcordSuppressedProfileId = p.id;
+      diagnostics.add(
+        'dpilab',
+        'DPI Lab: Concord normally dials ${p.name}; for '
+            'this run the Lab grades the Xray dial the '
+            'strategies shape. The Concord setting stays '
+            'on.',
+      );
+    }
     // Build 2168: a solo candidate the profile does not
     // offer is refused the same way — the page only offers
     // solo for listed candidates, so this is defence in
     // depth, never a run that tests nothing.
     if (soloCandidateId != null &&
         !dpiLabCandidatesFor(p).any((c) => c.id == soloCandidateId)) {
+      _labConcordSuppressedProfileId = '';
+      dpiLabLastRefusal =
+          'The run did not start: that strategy is not '
+          'offered for this config.';
       return const [];
     }
     _dpiLabRunning = true;
+    _dpiLabRunStartedAtMs = DateTime.now().millisecondsSinceEpoch;
     _labProgressCandidateId = '';
     _labProgressPhase = '';
     _labHeldCandidateIds.clear();
@@ -19383,11 +19491,64 @@ class XrayController extends ChangeNotifier {
           _reconnectAttemptInFlight ||
           (labExternalConnectInFlight?.call() ?? false)) {
         if (!_dpiLabCancelRequested && !(isCancelled?.call() ?? false)) {
+          // Build 2263: name the failed leg(s) — fixed
+          // strings only, no identity data (privacy law) —
+          // so the toast and journal say what actually
+          // blocked the start instead of a guess.
+          final legs = <String>[
+            if (!freshPre || !freshBefore || !freshAfter)
+              'Mozilla status read',
+            if (!onPreRead.ok ||
+                !onBeforeRead.ok ||
+                !onAfterRead.ok ||
+                onPreRead.value == null ||
+                onBeforeRead.value == null ||
+                onAfterRead.value == null ||
+                onPreRead.value != onAfterRead.value ||
+                onBeforeRead.value != onAfterRead.value)
+              'Mozilla on-state',
+            if (!identityPreRead.ok ||
+                !identityAfterRead.ok ||
+                identityPreRead.value == null ||
+                identityAfterRead.value == null ||
+                identityPreRead.value != identityAfterRead.value)
+              'Mozilla identity',
+            if (engineSnapshotUnproven) 'engine snapshots',
+            if (!preMarkerRead.ok ||
+                !firstReadRead.ok ||
+                !atStartRead.ok ||
+                _labSampleFailed(preMarker) ||
+                _labSampleFailed(firstRead) ||
+                _labSampleFailed(atStart) ||
+                _labRunStartChanged(preMarker, atStart) ||
+                _labRunStartChanged(firstRead, atStart))
+              'session state',
+            if (externalActiveBefore != externalBefore ||
+                (labExternalEngineActive?.call() ?? false) !=
+                    externalBefore ||
+                _labExternalStatesChanged(
+                  externalStatesBefore,
+                  externalStatesAfter,
+                ))
+              'external engine change',
+            if (connecting ||
+                _switchBusy ||
+                _reconnectAttemptInFlight ||
+                (labExternalConnectInFlight?.call() ?? false))
+              'connection attempt in flight',
+          ];
+          final legText = legs.isEmpty
+              ? 'session state'
+              : legs.join(', ');
+          dpiLabLastRefusal =
+              'The run did not start: $legText changed or '
+              'could not be read while the run was '
+              'starting. Run the Lab again.';
           diagnostics.add(
             'dpilab',
-            'DPI Lab run did not start: the session state '
-                'changed or could not be read while the '
-                'run was starting. Run the Lab again.',
+            'DPI Lab run did not start: $legText changed '
+                'or could not be read while the run was '
+                'starting. Run the Lab again.',
             ok: false,
           );
         }
@@ -19609,6 +19770,8 @@ class XrayController extends ChangeNotifier {
       _labEngineBaseline.clear();
       _labExternalStatesAtRunStart = const {};
       _dpiLabRunning = false;
+      _dpiLabRunStartedAtMs = 0;
+      _labConcordSuppressedProfileId = '';
       // Adversarial M6: phase flags never stick past the
       // run, whatever threw.
       _labRealPhaseOpen = false;
@@ -20916,6 +21079,11 @@ class XrayController extends ChangeNotifier {
     // this profile on its normal engine. Transient and
     // per-attempt only — the setting stays ON.
     if (p.id == _concordSuppressedProfileId) return false;
+    // Build 2263: a Lab run grading this profile dials
+    // Xray, not Concord — the strategies shape the Xray
+    // handshake and are dead on the Concord dial. Run-
+    // scoped only; the setting stays ON.
+    if (p.id == _labConcordSuppressedProfileId) return false;
     if (concordConfigError(p) != null) return false;
     // Build 2198 (audit High 18): Concord must not
     // pre-empt another engine's gate or toggle —
@@ -20982,6 +21150,20 @@ class XrayController extends ChangeNotifier {
       return false;
     }
     if (_wgPeersFor(p).length > 1) return false;
+    // Build 2263: a remembered non-Stock Lab strategy for
+    // this network dials on Xray, where the strategy
+    // applies — on Concord it would be silently dead and
+    // the Lab's confirmed win would never reach a connect.
+    // Stock (s0) is the stored profile itself and stays on
+    // Concord. Lab off: this leg never fires.
+    if (settings.dpiLabEnabled) {
+      final win = dpiLabMemory.lookup(networkFp);
+      if (win != null &&
+          win.candidateId != shapeStock &&
+          dpiLabWinAppliesTo(win, p)) {
+        return false;
+      }
+    }
     return true;
   }
 

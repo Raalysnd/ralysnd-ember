@@ -927,7 +927,10 @@ void main() {
         'Future<List<DpiLabResult>> _runDpiLabGuarded(',
       );
       expect(run, contains('if (!settings.dpiLabEnabled &&'));
-      expect(run, contains('if (_dpiLabRunning) return const [];'));
+      // Build 2263: overlap refusal names itself; a stale
+      // flag self-heals before it.
+      expect(run, contains('dpiLabRunFlagStale('));
+      expect(run, contains('another Lab run is still '));
     });
 
     test('connect and switch consult the Lab only on a shape-cache miss', () {
