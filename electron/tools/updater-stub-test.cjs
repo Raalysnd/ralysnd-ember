@@ -38,6 +38,13 @@ const { parseSemver, isNewerVersion } = sandbox;
 check('checkUpdates uses isNewerVersion (no string-inequality compare left)',
   mainSrc.includes('isNewerVersion(rel.tag_name, app.getVersion())') &&
   !mainSrc.includes('latest !== app.getVersion()'));
+/* BUILD 2107 L1: read 100 releases per repo (Windows ships
+ * non-latest amid Android releases; 30 could hide the newest
+ * Windows Setup). Pinned guard unchanged. */
+check('2107 releases page size 100, never /releases/latest',
+  mainSrc.includes("/releases?per_page=100'") &&
+  !mainSrc.includes('per_page=30') &&
+  !mainSrc.includes('/releases/latest'));
 
 const cases = [
   // [tag, current, expected]

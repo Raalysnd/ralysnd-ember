@@ -455,10 +455,14 @@
   }
   var persistTimer = null;
   function persistProfilesSoon() {
+    /* BUILD 2107 (M1): coalesce quarantine-flag writes for 1 s,
+     * then persist ONCE via the app.js hook. The old body called
+     * itself recursively, so the flag never reached
+     * disk and a 1 Hz timer re-armed forever. */
     if (persistTimer) return;
     persistTimer = setTimeout(function () {
       persistTimer = null;
-      persistProfilesSoon();
+      if (H && H.persistProfiles) H.persistProfiles().catch(function () {});
     }, 1000);
   }
   function enabled(id) {

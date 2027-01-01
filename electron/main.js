@@ -2300,7 +2300,7 @@ function updateAssetDigest(asset) {
 const UPDATE_REPOS = ['Raalysnd/ralysnd-ember', 'Mojdee12/ralysnd-ember'];
 function fetchReleases2095(repo) {
   return new Promise((resolve) => {
-    const req = https.get('https://api.github.com/repos/' + repo + '/releases?per_page=30',
+    const req = https.get('https://api.github.com/repos/' + repo + '/releases?per_page=100',
       { headers: { 'User-Agent': 'RalysndEmber/' + app.getVersion() + ' (build ' + CURRENT_BUILD + ')',
                    Accept: 'application/vnd.github+json' } }, res => {
         let body = '';

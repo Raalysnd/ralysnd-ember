@@ -5,7 +5,7 @@ const css = R('renderer/app.css'), app = R('renderer/app.js'), main = R('main.js
 const idx = R('renderer/index.html');
 const t = JSON.parse(R('renderer/templates.json'));
 const pkg = JSON.parse(R('package.json'));
-assert.strictEqual(pkg.emberBuild, 2106, 'emberBuild 2104');
+assert.strictEqual(pkg.emberBuild, 2107, 'emberBuild 2104');
 // Real Poster DOM, not a CSS layer
 assert(t.home.includes('poster-city') && t.home.includes('poster-ring') && t.home.includes('poster-bottombar'), 'home giant city + ring + bottom bar');
 assert(t.v2ray.includes('XRAY FEATURES') && t.v2ray.includes('poster-features'), 'v2ray third column');

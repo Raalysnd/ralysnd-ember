@@ -10,7 +10,7 @@ const smartSrc = R('renderer/smart-features.js');
 const idx = R('renderer/index.html');
 const templates = R('renderer/templates.json');
 const pkg = JSON.parse(R('package.json'));
-assert.strictEqual(pkg.emberBuild, 2106, 'emberBuild 2105');
+assert.strictEqual(pkg.emberBuild, 2107, 'emberBuild 2105');
 const S = require('../renderer/smart-features.js');
 assert.strictEqual(S.FEATURES.length, 15, 'exactly 15 features');
 assert(idx.includes('smart-features.js'), 'smart module loaded');
@@ -42,6 +42,60 @@ assert((smartSrc.match(/syncSmartTimer2106\(\);/g) || []).length >= 3,
   '2106 timer synced at init + toggle + paint');
 assert.strictEqual((smartSrc.match(/setInterval\(/g) || []).length, 1,
   '2106 exactly one interval site (inside sync)');
+/* BUILD 2107 M1: persistProfilesSoon must persist ONCE via the
+ * app.js hook and never re-arm. Behavioural: load the renderer
+ * module in a vm with fake timers, drive a graveyard revive
+ * through the engineState handler, fire the 1 s timer. */
+assert(smartSrc.includes('H.persistProfiles().catch(function () {})'),
+  '2107 persist rides the persistProfiles hook');
+assert.strictEqual((smartSrc.match(/persistProfilesSoon\(\)/g) || []).length, 5,
+  '2107 no recursive persistProfilesSoon call (def + 4 callers)');
+assert(app.includes('pingProfileInto, persistProfiles,'),
+  '2107 smartHooks2105 exposes persistProfiles');
+{
+  const vm = require('vm');
+  const timers = [];
+  const sandbox = {
+    console, TextEncoder, TextDecoder, atob, btoa, URL,
+    crypto: require('crypto').webcrypto,
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout: () => {},
+    setInterval: () => 99, clearInterval: () => {},
+    document: { hidden: false, querySelector: () => null,
+      getElementById: () => null,
+      createElement: () => ({ style: {}, classList: { toggle() {}, add() {} },
+        appendChild() {} }) },
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(smartSrc, sandbox);
+  const api2107 = sandbox.EmberSmart;
+  assert(api2107 && typeof api2107.init === 'function', '2107 vm module init');
+  const sel = { id: 'a', name: 'A', ping: 80, quarantined: true, failStreak: 3 };
+  const store = { profiles: [sel] };
+  let persistCalls = 0, handler = null;
+  api2107.init({
+    getStore: () => store,
+    settingGet: k => k === 'smartGraveyard',
+    storeSet: async () => {},
+    persistProfiles: async () => { persistCalls++; },
+    selectedProfile: () => sel,
+    countryCodeOf: () => 'DE',
+    engineState: { on: fn => { handler = fn; } },
+    showSvcNote: () => {}, showSvcError: () => {},
+  });
+  assert(handler, '2107 engineState handler registered');
+  handler('v2ray', 'connected');
+  assert.strictEqual(sel.quarantined, false, '2107 revive clears quarantine');
+  const persistTimers = () => timers.filter(t => t.ms === 1000);
+  assert.strictEqual(persistTimers().length, 1, '2107 one persist timer armed');
+  sel.quarantined = true;
+  handler('v2ray', 'connected');
+  assert.strictEqual(persistTimers().length, 1, '2107 persist coalesced, not stacked');
+  persistTimers()[0].fn();
+  assert.strictEqual(persistCalls, 1, '2107 persistProfiles called exactly once');
+  assert.strictEqual(persistTimers().length, 1, '2107 persist timer does not re-arm');
+}
 
 const now = Date.now();
 let st = S.emptyState();
