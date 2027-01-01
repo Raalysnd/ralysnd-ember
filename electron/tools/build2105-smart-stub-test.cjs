@@ -10,7 +10,7 @@ const smartSrc = R('renderer/smart-features.js');
 const idx = R('renderer/index.html');
 const templates = R('renderer/templates.json');
 const pkg = JSON.parse(R('package.json'));
-assert.strictEqual(pkg.emberBuild, 2107, 'emberBuild 2105');
+assert.strictEqual(pkg.emberBuild, 2108, 'emberBuild 2105');
 const S = require('../renderer/smart-features.js');
 assert.strictEqual(S.FEATURES.length, 15, 'exactly 15 features');
 assert(idx.includes('smart-features.js'), 'smart module loaded');

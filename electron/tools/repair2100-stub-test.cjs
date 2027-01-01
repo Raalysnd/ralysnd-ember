@@ -16,7 +16,7 @@ const app = src('renderer/app.js');
 const html = src('renderer/index.html');
 const pkg = JSON.parse(src('package.json'));
 
-ok(pkg.emberBuild === 2107, 'version: emberBuild 2101');
+ok(pkg.emberBuild === 2108, 'version: emberBuild 2101');
 ok(html.includes('Content-Security-Policy') &&
    html.includes("script-src 'self'") &&
    html.includes("object-src 'none'"),

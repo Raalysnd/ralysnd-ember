@@ -2219,14 +2219,14 @@ function railHTML(active) {
   return '<div class="rail"><div class="brand" title="Home">' +
     '<img class="brandshield" src="assets/logo.png" alt="">' +
     '<div class="brandwords"><div class="name">EMBER</div>' +
-    '<div class="sub">Windows &middot; Poster &middot; v2107</div></div></div>' +
+    '<div class="sub">Windows &middot; Poster</div></div></div>' +
     '<nav class="nav" aria-label="Main">' +
     item('home', '01', 'Home', null) + item('v2ray', '02', 'V2Ray', 'v2ray') +
     item('mozilla', '03', 'Mozilla', 'mozilla') + item('lantern', '04', 'Lantern', 'lantern') +
     item('settings', '05', 'Settings', null) + item('account', '06', 'Account', null) +
     '</nav><div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2107</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2108</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2297,15 +2297,15 @@ function accountHTML() {
    * name "Ralysnd" only — never the owner's full name. */
   return shellHTML('account', `<div class="poster-scroll">
 <div class="eyebrow poster-eyebrow">EMBER &mdash; IDENTITY</div>
-<div class="poster-title-row"><h1 class="poster-h1">ACCOUNT</h1>
-<div class="hact"><span class="btn btn-ghost" data-action="account-edit-profile">Firefox account settings</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div></div>
+<div class="poster-title-row"><h1 class="poster-h1">ACCOUNT</h1></div>
 <section class="panel poster-account">
  <div class="poster-acctrow" data-action="account-open-mozilla"><div><div class="t">Mozilla account</div><div class="d" id="acct-moz-title">Account state unknown</div></div><span class="pill" id="acct-moz-pill"><span class="dot"></span><span id="acct-moz-pill-txt">Unknown</span></span><span class="poster-chev">&rsaquo;</span></div>
- <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2107</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2108</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-credits"><div><div class="t">Credits</div><div class="d">patterniha</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-privacy"><div><div class="t">Privacy</div><div class="d">No telemetry &middot; no activity logging</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-licences"><div><div class="t">Licences</div><div class="d">Open-source components</div></div><span class="poster-chev">&rsaquo;</span></div>
 </section>
+<div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><span class="btn btn-ghost" data-action="account-edit-profile">Firefox account settings</span><span class="btn btn-ghost" data-action="update">Check for updates</span></div>
 <div class="poster-secondary"><div class="grid" style="grid-template-columns:1fr 1fr;min-height:0">
  <div style="display:flex;flex-direction:column;gap:16px;min-height:0">
   <div class="panel" style="padding:24px">
@@ -2334,7 +2334,7 @@ function accountHTML() {
   </div>
   <div class="panel">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2107</span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2108</span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2451,8 +2451,9 @@ function render() {
     if (!/map_backdrop_home\.webp$/.test(img.src || '')) img.src = 'assets/map_backdrop_home.webp';
   });
   wireRail(); wireTopbar(); wireWindowControls(); wireControls(); refreshRailStates(); refreshConnectBar(); refreshServiceBar();
+  let cardJump2108 = false;
   if (pendingCardScroll && currentScreen === 'settings') {
-    const t = pendingCardScroll; pendingCardScroll = null; scrollToCard(t);
+    const t = pendingCardScroll; pendingCardScroll = null; cardJump2108 = true; scrollToCard(t);
   } else {
     // BUILD 2047 (item 3): a same-screen re-render keeps the
     // user's scroll offset (and focus, when the focused element
@@ -2464,7 +2465,7 @@ function render() {
       if (f && f.focus) f.focus();
     }
   }
-  if (prevScreen !== currentScreen) {
+  if (prevScreen !== currentScreen && !cardJump2108) {
     const ps2102 = document.querySelector('.poster-scroll');
     if (ps2102) ps2102.scrollTop = 0;
     if (window.scrollTo) window.scrollTo(0, 0);
@@ -2613,64 +2614,23 @@ if (typeof document.addEventListener === 'function') document.addEventListener('
 let fitStageQueued2092 = false;
 let fitStageLast2092 = '';
 function fitStage() {
-  /* REPAIR 2092 (lane C, low 6): resize-drag fired fitStage
-   * unthrottled from BOTH window and visualViewport — a
-   * transform repaint of the 1440x900 stage per event.
-   * Coalesce resize to one rAF (below) and skip unchanged
-   * sizes; render() calls still apply when size changed or
-   * the stage element is fresh. */
+  /* BUILD 2108 (owner framing verdict): the stage IS the window.
+   * No fixed 1440x900 composition, no scale, no letterbox frame:
+   * CSS sizes .stage to 100vw/100vh and every Poster measure is
+   * fluid. This only clears any stale transform/sizer a previous
+   * build's DOM could carry, then records the size. */
   const key = window.innerWidth + 'x' + window.innerHeight;
   const stage = document.querySelector('.stage');
   if (!stage) return;
-  if (key === fitStageLast2092 && stage.style.transform) return;
+  if (key === fitStageLast2092 && !stage.style.transform) return;
   fitStageLast2092 = key;
-  // FIX-ADV L5: clamp the upscale to 1.5 — beyond that the fixed
-  // 1440x900 stage (including the raster map backdrop) just goes
-  // soft and compositing gets heavy; the letterbox centring
-  // below absorbs the slack on very large displays.
-  /* BUILD 2095 (scan M-6): readability FLOOR. Below scale 0.75
-   * the 12-13px UI text fell to ~6-7px on scaled displays.
-   * The stage now never shrinks past 0.75; when the floored
-   * stage exceeds the window, #app scrolls (a sizer gives the
-   * scroll area the scaled size) instead of shrinking text
-   * further or clipping controls. */
-  const raw = Math.min(window.innerWidth / 1440, window.innerHeight / 900, 1.5);
-  /* BUILD 2098 (scan Medium): scale the scene to FIT. The 2095
-   * 0.75 readability floor made the fixed scene overflow small
-   * effective displays (1080p at 150%) into two-way scroll —
-   * controls off-screen both axes. The whole composition is
-   * now always visible; text is smaller there, never clipped
-   * or scrolled away. */
-  /* BUILD 2104 (owner framing verdict): the 2102 0.8 floor
-   * forced the stage larger than the window at 150% scaling —
-   * scrollbars and a clipped toolbar read as added framing.
-   * Fit always; whole composition visible, never clipped. */
-  const s = raw;
+  stage.style.transform = '';
+  stage.style.left = '';
+  stage.style.top = '';
   const appEl = typeof document.getElementById === 'function' ? document.getElementById('app') : null;
-  const scaledW = 1440 * s, scaledH = 900 * s;
-  const scrolls = scaledW > window.innerWidth + 1 || scaledH > window.innerHeight + 1;
-  if (appEl) {
-    appEl.style.overflow = scrolls ? 'auto' : 'hidden';
-    appEl.style.display = scrolls ? 'block' : '';
-    let sizer = document.getElementById('stage-sizer-2095');
-    if (scrolls) {
-      if (!sizer) {
-        sizer = document.createElement('div');
-        sizer.id = 'stage-sizer-2095';
-        sizer.style.position = 'relative';
-        appEl.appendChild(sizer);
-      }
-      if (stage.parentNode !== sizer) sizer.appendChild(stage);
-      sizer.style.width = scaledW + 'px';
-      sizer.style.height = scaledH + 'px';
-    } else if (sizer && stage.parentNode === sizer) {
-      appEl.appendChild(stage);
-      sizer.remove();
-    }
-  }
-  stage.style.left = (scrolls ? 0 : (window.innerWidth - scaledW) / 2) + 'px';
-  stage.style.top = (scrolls ? 0 : (window.innerHeight - scaledH) / 2) + 'px';
-  stage.style.transform = `scale(${s})`;
+  if (appEl) { appEl.style.overflow = ''; appEl.style.display = ''; }
+  const sizer = typeof document.getElementById === 'function' ? document.getElementById('stage-sizer-2095') : null; /* BUILD 2108 port: stub-safe guard */
+  if (sizer && stage.parentNode === sizer && appEl) { appEl.appendChild(stage); sizer.remove(); }
 }
 function fitStageOnResize2092() {
   if (fitStageQueued2092) return;
@@ -6165,7 +6125,18 @@ let pendingCardScroll = null;
 function scrollToCard(title) {
   const card = [...document.querySelectorAll('#app .setcard')]
     .find(c => cardTitleOf(c).toLowerCase() === String(title).toLowerCase());
-  if (card) card.scrollIntoView({ block: 'start' });
+  if (!card) return;
+  card.scrollIntoView({ block: 'start' });
+  /* BUILD 2108: nested scrollers + async paints overshoot the
+   * jump (card landed above the viewport); settle it under the
+   * nav on the next frame. Navigation only. */
+  setTimeout(() => {
+    const live = [...document.querySelectorAll('#app .setcard')]
+      .find(c => cardTitleOf(c).toLowerCase() === String(title).toLowerCase());
+    if (!live) return;
+    const top = live.getBoundingClientRect().top;
+    if (top < 130 || top > window.innerHeight - 160) live.scrollIntoView({ block: 'center' });
+  }, 400);
 }
 function gotoSettingsCard(title) {
   pendingCardScroll = title;
@@ -8707,7 +8678,25 @@ function wireDpiLabCard(card) {
   const cancelBtn = wrap.querySelector('[data-action="dpi-scan-cancel"]');
   let dpiScanning = false;
   const paintScanResults = list => {
-    scanResultsEl.innerHTML = list.map(e => '<div>' + esc(dpiScanResultText(e.label, e)) + '</div>').join('');
+    scanResultsEl.innerHTML = list.map(e => {
+      if (e && e.ok && typeof e.ms === 'number') {
+        const cls = e.ms <= 120 ? 'ping-good' : (e.ms <= 399 ? 'ping-mid' : 'ping-bad');
+        return '<div class="dpi-result"><span class="lbl">' + esc(e.label) + ' — works</span>' +
+          '<span class="pingplain ' + cls + '">' + e.ms + ' <small>ms</small></span>' +
+          '<button class="chipbtn o" data-dpi-use="' + esc(e.id) + '">Use</button></div>';
+      }
+      return '<div class="dpi-result"><span class="lbl">' + esc(dpiScanResultText(e.label, e)) + '</span></div>';
+    }).join('');
+    scanResultsEl.querySelectorAll('[data-dpi-use]').forEach(b => {
+      b.onclick = () => {
+        selected = b.getAttribute('data-dpi-use');
+        const strat = ZAPRET_STRATEGIES.find(x => x.id === selected);
+        wrap.querySelectorAll('#dpi-strats .pchip').forEach(c =>
+          c.classList.toggle('sel', !!strat && c.textContent === strat.label));
+        stateEl.textContent = 'Selected strategy: ' + (strat ? strat.label : selected) +
+          ' — press Start to run it (ciadpi SOCKS on 127.0.0.1:20864).';
+      };
+    });
   };
   const startScan = async () => {
     if (dpiScanning) return;
@@ -10904,7 +10893,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2107');
+  lines.push('Build: 2108');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -12084,7 +12073,7 @@ function wireAccountPage() {
    * report + save-dialog path as the problem report. */
   bind('account-export-diag', async () => { await exportDiagnostics(); });
   /* BUILD 2102 Poster Account rows: real dialogs, real text. */
-  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build ' + (meta.build || 2107) + '. Engines: V2Ray (Xray by patterniha), Mozilla, Lantern. Full orange means traffic is proven; amber means unproven.', false); });
+  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build ' + (meta.build || 2108) + '. Engines: V2Ray (Xray by patterniha), Mozilla, Lantern. Full orange means traffic is proven; amber means unproven.', false); });
   bind('account-credits', async () => { await emberDialog('Source: patterniha. Ember shell and service are original work.', false); });
   bind('account-privacy', async () => { await emberDialog('Privacy: no telemetry, no analytics, no activity logging. Logs stay on this device unless you export a problem report yourself. Secrets live in the Windows DPAPI vault. After quit: no live tunnel, no resident service, no persistent firewall rule, no auto-connect.', false); });
   bind('account-licences', async () => { await emberDialog('Licences: Xray-core (MPL-2.0, patterniha fork), sing-box (GPL-3.0), Lantern Radiance (Apache-2.0), Mozilla Firefox VPN client components by armanlife, Electron (MIT), Chromium (BSD). Full notices ship in the licences folder beside the app; components whose upstream licence could not be verified are named there as unverified, never guessed.', false); });
@@ -12217,6 +12206,7 @@ function wireControls() {
   if (currentScreen === 'settings') wireSettingsPage();
   try { const sm = smart2105(); if (sm) { if (currentScreen === 'settings') sm.paintSettings(); sm.paintBanner(); } } catch {}
   /* BUILD 2102 XRAY FEATURES rows (V2Ray page, third column). */
+  document.querySelectorAll('[data-action="open-dpi-lab"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => gotoSettingsCard('DPI Lab'); });
   document.querySelectorAll('[data-action="xray-logs"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { location.hash = '#/logs'; }; });
   document.querySelectorAll('[data-action="xray-settings"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { location.hash = '#/settings'; }; });
   document.querySelectorAll('[data-action="xray-speed-test"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = async () => {

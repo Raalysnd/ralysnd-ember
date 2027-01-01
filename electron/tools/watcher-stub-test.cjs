@@ -62,40 +62,28 @@ ok(D(false, true, 3) === false, 'due: no verdict (live) -> no alert');
 ok(D(false, false, 3) === false, 'due: no verdict (fallback) -> no alert');
 ok(blockedAlertDue(null) === false, 'due: null input -> no alert');
 
-// ---- fitStage math (incl. the FIX-ADV L5 1.5 clamp) ----
+// ---- fitStage fluid (BUILD 2108: stage IS the window) ----
 const fitSrc = appSrc.match(/function fitStage\(\) \{[\s\S]*?\n\}/)[0];
 /* REPAIR 2092 (lane C): fitStage memoises on fitStageLast2092. */
 const fitDecl = appSrc.match(/let fitStageLast2092 = '';/);
 ok(!!fitDecl, 'fitStage memo declaration present (REPAIR 2092)');
 /* one eval below: let + function share scope */
-const stage = { style: {} };
+const stage = { style: { transform: 'scale(1.2)', left: '96px', top: '0px' } };
 global.document = { querySelector: () => stage };
 global.window = { innerWidth: 0, innerHeight: 0 };
 eval(fitDecl[0] + '\n' + fitSrc);
 const run = (w, h) => {
   window.innerWidth = w; window.innerHeight = h;
-  stage.style = {};
+  stage.style = { transform: 'scale(1.2)', left: '96px', top: '0px' };
   fitStage();
-  const s = parseFloat(stage.style.transform.match(/scale\(([\d.]+)\)/)[1]);
-  const left = parseFloat(stage.style.left), top = parseFloat(stage.style.top);
-  return { s, left, top, right: left + 1440 * s, bottom: top + 900 * s };
+  return stage.style;
 };
-let r = run(1440, 900);
-ok(r.s === 1 && r.left === 0 && r.top === 0, 'fitStage 1440x900: scale 1, zero offset (pixel-identical)');
-r = run(1280, 720);
-ok(Math.abs(r.s - 0.8) < 1e-9 && r.left === 64 && r.top === 0 && r.bottom === 720 && r.right === 1216,
-  'fitStage 1280x720: scale .8, centred, bottom exactly at window bottom (no clip)');
-r = run(1920, 1080);
-ok(Math.abs(r.s - 1.2) < 1e-9 && r.left === 96 && r.top === 0 && r.bottom === 1080,
-  'fitStage 1920x1080: scale 1.2, centred both axes');
-r = run(1000, 1000);
-/* BUILD 2098 (scan 2097 Medium, supersedes 2095 M-6 floor):
- * scale-to-fit — whole scene visible, no two-way scroll. */
-ok(Math.abs(r.s - 1000/1440) < 1e-9,
-  'fitStage 1000x1000: BUILD 2104 floor removed, fits whole scene no scroll');
-r = run(3840, 2160);
-ok(r.s === 1.5 && r.left === 840 && r.top === 405,
-  'fitStage 3840x2160 (4K): scale clamped to 1.5, letterboxed centred (L5)');
+for (const [w, h] of [[1440, 900], [1280, 720], [1920, 1080], [1000, 1000], [3840, 2160]]) {
+  const st = run(w, h);
+  ok(st.transform === '' && st.left === '' && st.top === '',
+    'fitStage ' + w + 'x' + h + ': BUILD 2108 fluid, no scale/letterbox offset');
+}
+ok(!/1440 \* s|scaledW/.test(fitSrc), 'fitStage carries no letterbox math (BUILD 2108)');
 
 /* ---------- part 2: the real controllers.js ---------- */
 (async () => {

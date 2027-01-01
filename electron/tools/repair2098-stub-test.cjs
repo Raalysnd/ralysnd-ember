@@ -32,7 +32,7 @@ ok(main.includes('signInBounds2098') && main.includes('getDisplayMatching') &&
   'signin: 520x720 clamped to the display work area');
 
 /* Medium: scene scales to fit, no two-way scroll floor. */
-ok(app.includes('const s = raw;') /* BUILD 2104: floor removed, fit always */,
+ok(app.includes('the stage IS the window') /* BUILD 2108: fluid stage, letterbox retired */,
   'fitStage: scale-to-fit, 0.75 floor gone');
 
 /* Medium: a11y covers rows/chips/Mozilla + async paints. */
@@ -67,7 +67,7 @@ ok(rsrc('licenses/THIRD-PARTY-NOTICES.txt').includes('olcrtc'),
 ok(src('package.json').includes('!assets/map_backdrop_home.webp'),
   'low: map backdrop not duplicated in bundle');
 const pkg = JSON.parse(src('package.json'));
-ok(pkg.emberBuild === 2107, 'stamp: emberBuild 2101 (superseded stamp pin)');
+ok(pkg.emberBuild === 2108, 'stamp: emberBuild 2101 (superseded stamp pin)');
 
 /* Behavioural: converge release is single-flight even when
  * runConverge starts while the release is still running. */

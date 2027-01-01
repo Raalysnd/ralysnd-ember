@@ -14,7 +14,7 @@ const app = R('renderer/app.js'), main = R('main.js');
 const httpApiSrc = R('host/http-api.js'), css = R('renderer/app.css');
 const t = JSON.parse(R('renderer/templates.json'));
 const pkg = JSON.parse(R('package.json'));
-assert.strictEqual(pkg.emberBuild, 2107, 'emberBuild 2104');
+assert.strictEqual(pkg.emberBuild, 2108, 'emberBuild 2104');
 
 /* ---------- H1: dead detail block gone, inventory exact ---------- */
 for (const k of ['home', 'home-connected']) {
@@ -115,7 +115,7 @@ assert(t.mozilla.includes('Mozilla VPN engine &middot; complete client'),
   assert(aboutCredits.length > 0 && !aboutCredits.includes('armanlife'),
     '2106 armanlife absent from About/Credits');
   assert(!JSON.stringify(t).includes('armanlife'), '2106 armanlife absent from templates');
-  assert(app.includes("bind('account-about'") && app.includes("(meta.build || 2107)"),
+  assert(app.includes("bind('account-about'") && app.includes("(meta.build || 2108)"),
     '2106 About build dynamic from meta.build');
   assert(!app.includes('Windows build 2104'), '2106 stale build 2104 gone');
   assert(app.includes("emberDialog('Source: patterniha. Ember shell and service are original work.'"),

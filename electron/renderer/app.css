@@ -631,3 +631,117 @@ body,#app{background:#050506 url("assets/map_backdrop_home.webp") center/cover n
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:4px}
 ::-webkit-scrollbar-track{background:transparent}
+
+/* ===== BUILD 2108 Poster fluid (owner verdict 2027-01-01) =====
+   Appearance ONLY. The fixed 1440x900 stage + fitStage letterbox
+   is retired: the stage IS the window (100vw/100vh), the map
+   covers it edge to edge with no seam/frame, and every Poster
+   measure is fluid (clamp/vw/vh) so 1920x1080, 1366x768 and
+   1280x720 (150% scaling) all keep the Poster6 proportions.
+   ui-ux-pro-max: no fixed-px container, no horizontal scroll,
+   contrast kept, targets >=34px, tabular numbers. Paint: one
+   background layer (body map removed), no backdrop-filter, no
+   big shadows on scrolling panels, content-visibility kept. */
+:root{--pad:clamp(26px,3.4vw,66px);--h1:clamp(42px,4.7vw,82px)}
+html,body{width:100vw;height:100vh}
+body,#app{background:#050506}
+#app{position:fixed;inset:0;display:block;overflow:hidden}
+.stage{position:absolute;inset:0;width:100vw;height:100vh;transform:none!important;
+ left:0!important;top:0!important;overflow:hidden;
+ background:#050506 url("assets/map_backdrop_home.webp") center/cover no-repeat}
+.stage::before{background:linear-gradient(90deg,rgba(5,5,6,.86),rgba(5,5,6,.48) 55%,rgba(5,5,6,.70))}
+.app{width:100%;height:100%;display:flex;flex-direction:column;position:relative;z-index:1}
+/* brand + numbered nav spread like Poster6 (01 at pad, step ~13.4vw) */
+.rail{width:100%;height:auto;flex:none;padding:0 var(--pad);background:transparent;
+ border-bottom:1px solid rgba(255,255,255,.16)}
+.brand{top:12px;left:var(--pad)}
+.brandshield{width:30px;height:30px}
+.brand .name{font-size:20px;letter-spacing:8px}
+.brand .sub{font-size:14px;letter-spacing:.4px}
+.nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:min(80.5vw,1560px);
+ gap:0;margin-top:54px;align-items:end}
+.nitem{min-height:58px;min-width:0;padding:6px 10px 10px 0}
+.nitem .pnum{font-size:13px}
+.nitem .lb{font-size:clamp(17px,1.35vw,22px);white-space:nowrap}
+.nitem .tag{display:none}
+.nitem.on{border-bottom:4px solid var(--orange)}
+.main{flex:1;min-height:0;height:auto;padding:20px var(--pad) 22px}
+.poster-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;
+ scrollbar-gutter:auto;padding-right:2px}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:3px}
+::-webkit-scrollbar-track{background:transparent}
+h1,.poster-h1{font-size:var(--h1)}
+.poster-eyebrow,.eyebrow{font-size:clamp(12px,.95vw,16px);letter-spacing:5px}
+.poster-subtitle{font-size:clamp(16px,1.25vw,21px)}
+.panel,.gcard,.setcard{background:rgba(10,10,12,.72);box-shadow:none}
+/* Home */
+.poster-home{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
+ grid-template-rows:minmax(0,1fr) auto auto;column-gap:3vw;
+ min-height:calc(100vh - 212px)}
+.poster-home-left{padding-top:2.2vh;align-self:start}
+.poster-city{font-size:clamp(48px,6.1vw,112px)}
+.poster-country{font-size:clamp(18px,1.5vw,26px)}
+.poster-bigping{font-size:clamp(44px,4.2vw,74px);margin-top:2.4vh;font-variant-numeric:tabular-nums}
+.poster-bigping .ping-none{font-size:.42em;color:var(--dim)}
+.poster-herosub{max-width:34vw}
+.poster-ringwrap{align-self:center;gap:20px}
+.poster-ring{width:min(24vw,40vh,380px);height:min(24vw,40vh,380px);min-width:220px;min-height:220px}
+.poster-shield{width:52%;height:52%}
+.poster-stats{padding:2vh 5vw 0;gap:2vw}
+.poster-statnum{font-size:clamp(22px,1.9vw,33px);font-variant-numeric:tabular-nums}
+.poster-bottombar{margin:16px clamp(0px,11vw,230px) 2px;padding:14px 24px}
+.poster-bottom-name{font-size:clamp(17px,1.25vw,21px)}
+.poster-bottom-ping{font-size:clamp(20px,1.6vw,28px);font-variant-numeric:tabular-nums}
+.poster-secondary{margin-top:26px}
+/* V2Ray */
+.poster-v2ray{grid-template-columns:minmax(0,1fr) clamp(292px,20.5vw,360px);gap:16px;margin-top:16px}
+.poster-feat,.poster-setrow{justify-content:space-between}
+.poster-feat>div:first-child,.poster-setrow>div:first-child{flex:1;min-width:0}
+.poster-feat{min-height:54px}
+.poster-feat .t{font-size:clamp(16px,1.1vw,19px)}
+/* Mozilla / Lantern: list column + ring, sample shape */
+.poster-engine{grid-template-columns:minmax(0,1fr) clamp(300px,25vw,430px);gap:2.4vw;margin-top:16px}
+.poster-engine .poster-maincol>.grid{grid-template-columns:1fr!important}
+.poster-engine .poster-ringwrap{position:sticky;top:0}
+.poster-auto-row{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid rgba(255,255,255,.22);
+ border-radius:14px;background:rgba(255,255,255,.04);margin-bottom:14px}
+.poster-auto-row .t{font-size:19px;font-weight:800}
+.poster-auto-row .d{font-size:14px;color:var(--dim)}
+/* Settings / Account poster rows: toggles + chevrons far right */
+.poster-setcard{padding:8px clamp(20px,2.4vw,42px);margin-top:20px}
+.poster-setrow{min-height:clamp(54px,7.2vh,74px)}
+.poster-setrow .t{font-size:clamp(17px,1.3vw,22px)}
+.poster-dpi-row{display:flex;align-items:center;gap:18px;margin-top:16px;
+ padding:18px clamp(20px,2.4vw,42px);cursor:pointer;border-color:rgba(255,122,41,.45)}
+.poster-dpi-row .t{font-size:clamp(18px,1.4vw,23px);font-weight:800}
+.poster-dpi-row .d{font-size:14.5px;color:var(--dim);margin-top:3px}
+.poster-dpi-row .poster-chev{margin-left:auto}
+.poster-account{padding:8px clamp(20px,2.4vw,42px);margin-top:20px}
+.poster-acctrow{min-height:clamp(62px,8.4vh,86px)}
+.poster-acctrow .t{font-size:clamp(19px,1.5vw,25px)}
+/* DPI scan results: plain coloured ms like every ping */
+.dpi-result{display:flex;align-items:center;gap:12px;padding:7px 0;border-top:1px solid rgba(255,255,255,.08)}
+.dpi-result .lbl{flex:1;min-width:0}
+.dpi-result .pingplain{font-size:17px;font-variant-numeric:tabular-nums}
+@media (max-height:760px){
+ .poster-home{min-height:calc(100vh - 196px)}
+ .poster-city{font-size:clamp(42px,5.4vw,84px)}
+ .poster-bigping{font-size:clamp(36px,3.6vw,56px);margin-top:14px}
+ .poster-herosub{display:none}
+ .nav{margin-top:50px}.nitem{min-height:52px}
+ .main{padding-top:14px}
+}
+/* BUILD 2108 round 2 (screenshot review vs Poster6) */
+.nitem{position:relative;border-bottom:none}
+.nitem.on{border-bottom:none}
+.nitem.on::after{content:"";position:absolute;left:0;bottom:0;width:72px;height:4px;background:var(--orange)}
+.poster-stats{margin:0 3vw 0 14.5vw;padding:2vh 0 0}
+.poster-bottombar{margin:16px clamp(0px,16.5vw,330px) 2px}
+.poster-engine .poster-ringwrap{align-self:start;margin-top:10vh}
+.poster-title-row .hact{margin-left:auto;padding-bottom:8px}
+.moz-grid>div:nth-child(2){order:-1}
+@media (max-width:1400px){.poster-bottombar{margin-inline:8vw}.poster-stats{margin-left:9vw}}
+/* BUILD 2108: scrollbar invisible until hover (Poster6 has none) */
+.poster-scroll::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{background:transparent}
+.poster-scroll:hover::-webkit-scrollbar-thumb,.scroll:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.20)}

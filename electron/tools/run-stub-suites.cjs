@@ -186,6 +186,7 @@ const SUITES = [
   'repair2103-stub-test.cjs', // BUILD 2103 scan Low locks
   'repair2104-stub-test.cjs', // BUILD 2104 scan H/M/L locks
   'build2105-smart-stub-test.cjs', // BUILD 2105 smart features
+  'build2108-poster-fluid-stub-test.cjs', // BUILD 2108 Poster fluid appearance
 
   // HTTP contract suites (the ps1 runs http-api-contract
   // separately, deliberately outside the stub count; the matrix
