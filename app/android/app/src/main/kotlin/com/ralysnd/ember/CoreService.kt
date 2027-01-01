@@ -451,13 +451,16 @@ class CoreService : VpnService() {
             )
             return START_STICKY
         }
-        // Build 2116 (B7-1, AB-08): every start of this
-        // service — Dart, the QS tile, a system restart of
-        // the sticky service — claims the VPN slot through
-        // the native single-writer claim, displacing any
-        // other engine that held it.
-        EngineClaim.claim(this, EngineClaim.MOZILLA)
         if (intent?.action == ACTION_RECONNECT) {
+            // Build 2262 (scan 22): a reconnect claims ONLY
+            // when a session is actually on — claiming first
+            // displaced a healthy engine for a no-op, and
+            // the sticky return left a zombie service.
+            if (!on) {
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            EngineClaim.claim(this, EngineClaim.MOZILLA)
             // New settings: the apps left out of the VPN, or the mode.
             if (on) {
                 // Round 10: an executed re-apply churns
@@ -473,6 +476,12 @@ class CoreService : VpnService() {
             }
             return START_STICKY
         }
+        // Build 2116 (B7-1, AB-08): every start of this
+        // service — Dart, the QS tile, a system restart of
+        // the sticky service — claims the VPN slot through
+        // the native single-writer claim, displacing any
+        // other engine that held it.
+        EngineClaim.claim(this, EngineClaim.MOZILLA)
         startInForeground()
         // Started by turnOn, or again by the system after it ended the
         // process: either way the VPN is on.
@@ -678,11 +687,16 @@ class CoreService : VpnService() {
             // the gomobile call throws before Go entry (-1 =
             // never detached — the dup still owns it then).
             var rawFd = -1
+            // Build 2262 (scan 32): the dup itself is tracked
+            // too — a setTunMTU throw before detachFd leaked
+            // it (rawFd still -1, nobody owned the dup).
+            var dupFd: ParcelFileDescriptor? = null
             return try {
                 CrashLog.breadcrumb(this, "mozilla:tun-reused-on-reconnect")
                 Log.i(TAG, "reconnect with an unchanged TUN shape; " +
                     "keeping the TUN and restarting the core stack only")
                 val fd = ParcelFileDescriptor.dup(held.fileDescriptor)
+                dupFd = fd
                 mobile.Mobile.setTunMTU(mtu)
                 rawFd = fd.detachFd()
                 mobile.Mobile.startTun(rawFd)
@@ -708,6 +722,9 @@ class CoreService : VpnService() {
                 // a reused fd number.
                 if (e is LinkageError && rawFd >= 0) {
                     runCatching { ParcelFileDescriptor.adoptFd(rawFd).close() }
+                } else if (rawFd < 0) {
+                    // Never detached: the dup is still ours.
+                    runCatching { dupFd?.close() }
                 }
                 // Same net as the establish path below
                 // (build 2070): record it, the start fails,
@@ -720,6 +737,11 @@ class CoreService : VpnService() {
                 false
             }
         }
+        // Build 2262 (scan 32): the established TUN is
+        // tracked outside the try so a dup/MTU/startTun
+        // throw closes it instead of leaking the fd.
+        var establishedTun: ParcelFileDescriptor? = null
+        var establishedRawFd = -1
         return try {
             val builder = Builder()
                 .setSession(getString(R.string.app_name))
@@ -751,6 +773,7 @@ class CoreService : VpnService() {
             applyApps(builder)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
             val tun = builder.establish() ?: return false
+            establishedTun = tun
             // Build 2127 (H4): keep a dup of the TUN fd
             // (closing any previous session's) before the
             // fd is handed to the core — the kill-switch
@@ -763,7 +786,8 @@ class CoreService : VpnService() {
             // — the reuse branch above compares against it.
             sessionTunShape = newShape
             mobile.Mobile.setTunMTU(mtu)
-            mobile.Mobile.startTun(tun.detachFd())
+            establishedRawFd = tun.detachFd()
+            mobile.Mobile.startTun(establishedRawFd)
             tunnelUpAt = System.currentTimeMillis()
             true
         } catch (e: Throwable) {
@@ -776,6 +800,21 @@ class CoreService : VpnService() {
             // the raw exception Toast that used to fire here is
             // gone: technical detail belongs in the log, not on
             // the user's screen.
+            // Build 2262 (scan 32): close what this attempt
+            // still owns. Not detached yet: the TUN itself.
+            // Detached + LinkageError: Go never took the fd
+            // (the reuse branch's rule). Detached + ordinary
+            // failure: Go's own defer closed it — closing
+            // again could close a reused fd number. The
+            // held dup is NOT touched: turnOff / the
+            // kill-switch hold owns it.
+            if (establishedRawFd < 0) {
+                runCatching { establishedTun?.close() }
+            } else if (e is LinkageError) {
+                runCatching {
+                    ParcelFileDescriptor.adoptFd(establishedRawFd).close()
+                }
+            }
             CrashLog.append(this, "CoreService.startTunnel", e)
             Log.e(TAG, "the VPN did not start", e)
             false

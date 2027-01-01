@@ -908,6 +908,18 @@ class LanternVpnService : VpnService() {
                                     "LanternVpnService.reapply",
                                     e,
                                 )
+                                // Build 2262 (scan 2): a failed
+                                // start-over-live reapply is
+                                // never silent — publish it
+                                // like a failed switch does,
+                                // unless a stop/newer start
+                                // already superseded it.
+                                if (reapplyGen == startGen.get() &&
+                                    !stopping.get()
+                                ) {
+                                    LanternStateStore.serviceError =
+                                        e.message ?: e.toString()
+                                }
                             } finally {
                                 LanternStateStore.republish()
                             }
@@ -970,7 +982,7 @@ class LanternVpnService : VpnService() {
                         }
                         LanternStateStore.republish()
                     } finally {
-                        if (!LanternStateStore.running) stopSelf()
+                        if (!LanternStateStore.running) stopSelf(startId)
                     }
                 }
                 return START_NOT_STICKY
@@ -986,7 +998,7 @@ class LanternVpnService : VpnService() {
                         CrashLog.append(this, "LanternVpnService.setSmart", e)
                     } finally {
                         LanternStateStore.republish()
-                        if (!LanternStateStore.running) stopSelf()
+                        if (!LanternStateStore.running) stopSelf(startId)
                     }
                 }
                 return START_NOT_STICKY
@@ -1061,7 +1073,7 @@ class LanternVpnService : VpnService() {
                             (e.message ?: e.toString())
                     } finally {
                         LanternStateStore.republish()
-                        if (!LanternStateStore.running) stopSelf()
+                        if (!LanternStateStore.running) stopSelf(startId)
                     }
                 }
                 return START_NOT_STICKY
@@ -1076,7 +1088,7 @@ class LanternVpnService : VpnService() {
                         CrashLog.append(this, "LanternVpnService.removePrivate", e)
                     } finally {
                         LanternStateStore.republish()
-                        if (!LanternStateStore.running) stopSelf()
+                        if (!LanternStateStore.running) stopSelf(startId)
                     }
                 }
                 return START_NOT_STICKY
@@ -1468,8 +1480,20 @@ class LanternVpnService : VpnService() {
                 } else if (wasConnected) {
                     missedPolls++
                     if (missedPolls >= 2) {
-                        onSessionDied("the Lantern core stopped reporting a connection")
-                        return@execute
+                        // Build 2262 (scan 8): one immediate
+                        // re-verify before declaring death —
+                        // two missed polls alone must not
+                        // tear down (or hold) a session the
+                        // core still reports connected.
+                        val stillConnected = runCatching {
+                            bridge.connected()
+                        }.getOrDefault(false)
+                        if (stillConnected) {
+                            missedPolls = 0
+                        } else {
+                            onSessionDied("the Lantern core stopped reporting a connection")
+                            return@execute
+                        }
                     }
                 }
                 // Build 2196 (battery): no unconditional
@@ -1666,6 +1690,12 @@ class LanternVpnService : VpnService() {
         CrashLog.breadcrumb(this, "lantern:session-died ($reason)")
         if (inKillSwitch && tunDup != null) {
             stopping.set(true)
+            // Build 2262 (scan 8): close the bridge in the
+            // hold — death was inferred from missed polls,
+            // so a still-live core must not keep reading
+            // the TUN behind a "holding" claim. The held
+            // dup keeps the interface as a blackhole.
+            runCatching { bridge.close() }
             CrashLog.breadcrumb(this, "lantern:kill-switch-hold ($reason)")
             LanternStateStore.killSwitchHeld = true
             LanternStateStore.running = false

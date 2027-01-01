@@ -186,10 +186,39 @@ class SecretStore {
     }
   }
 
+  /// Build 2262 (scan H2): tri-state load — [load] folds a
+  /// vault READ FAILURE into the same null as "no entry",
+  /// and a caller that then re-saves blanked secrets (and
+  /// deletes the "stale" vault entry) destroys real
+  /// credentials on a transient failure. `ok: false` means
+  /// the read itself failed; the value is unknown, never
+  /// "absent".
+  static Future<({bool ok, String? value})> loadChecked(String key) async {
+    try {
+      final value = await _channel.invokeMethod<String>('secretLoad', {
+        'key': key,
+      });
+      return (ok: true, value: value);
+    } catch (_) {
+      return (ok: false, value: null);
+    }
+  }
+
   static Future<void> delete(String key) async {
     try {
       await _channel.invokeMethod<void>('secretDelete', {'key': key});
     } catch (_) {}
+  }
+
+  /// Build 2262 (scan 14): delete with its verdict — true
+  /// only when the vault confirmed the removal.
+  static Future<bool> deleteChecked(String key) async {
+    try {
+      await _channel.invokeMethod<void>('secretDelete', {'key': key});
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Build 2216 (rescan 2215 Medium C2): every vault

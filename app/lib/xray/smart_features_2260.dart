@@ -829,16 +829,44 @@ class SmartStore {
     if (_dirty) markDirty();
   }
 
+  /// Build 2262 (scan 12): bumped by every [markDirty], so
+  /// a flush only clears the dirty flag for the snapshot
+  /// it actually wrote — a mutation landing during the
+  /// write stays dirty for the next flush.
+  int _dirtyGen = 0;
+
+  /// Build 2262 (scan 12): the in-flight flush, coalesced —
+  /// concurrent flush calls share one write instead of
+  /// racing two encodes/writes of the same document.
+  Future<void>? _flushFuture;
+
   /// Marks the document dirty and arms the debounce.
   void markDirty() {
     _dirty = true;
+    _dirtyGen++;
     _flushTimer ??= Timer(const Duration(seconds: 2), () {
       _flushTimer = null;
       unawaited(flush());
     });
   }
 
-  Future<void> flush() async {
+  Future<void> flush() {
+    final inFlight = _flushFuture;
+    if (inFlight != null) return inFlight;
+    final future = _flushOnce();
+    _flushFuture = future;
+    future.then(
+      (_) {
+        if (identical(_flushFuture, future)) _flushFuture = null;
+      },
+      onError: (_) {
+        if (identical(_flushFuture, future)) _flushFuture = null;
+      },
+    );
+    return future;
+  }
+
+  Future<void> _flushOnce() async {
     _flushTimer?.cancel();
     _flushTimer = null;
     // Build 2261 (A-M2): a flush racing the load waits for
@@ -848,11 +876,26 @@ class SmartStore {
     final loading = _loadFuture;
     if (loading != null && !_loaded) await loading;
     if (!_dirty || !_loaded) return;
-    _dirty = false;
+    final gen = _dirtyGen;
     _atomic ??= AtomicJsonStore(file);
     writeCount++;
     encodeCount++;
-    await _atomic!.write(data.toJson().cast<String, dynamic>());
+    try {
+      await _atomic!.write(data.toJson().cast<String, dynamic>());
+    } catch (_) {
+      // Build 2262 (scan 12): a failed write keeps the
+      // dirty flag (the next markDirty/flush retries) and
+      // never escapes as an unhandled error from the
+      // debounce timer's unawaited flush.
+      return;
+    }
+    // Clear dirty ONLY after a confirmed write of this
+    // snapshot: AtomicJsonStore reports failure via
+    // lastWriteError instead of throwing, and a mutation
+    // during the write (gen moved) is not yet persisted.
+    if (_atomic!.lastWriteError == null && gen == _dirtyGen) {
+      _dirty = false;
+    }
   }
 
   void dispose() {

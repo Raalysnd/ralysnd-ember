@@ -3175,15 +3175,19 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
         @Volatile
         var totalUp = 0L
             private set(value) {
+                if (field == value) return
                 field = value
-                publishState()
+                // Build 2262 (scan 28): traffic-only publish,
+                // throttled in publishState.
+                publishState(trafficOnly = true)
             }
 
         @Volatile
         var totalDown = 0L
             private set(value) {
+                if (field == value) return
                 field = value
-                publishState()
+                publishState(trafficOnly = true)
             }
 
         @Volatile
@@ -3268,10 +3272,36 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
         private var connectGen = 0L
         private var lastPublishedConnected = false
 
-        private fun publishState() {
+        // Build 2262 (scan 28): traffic-delta publishes are
+        // throttled to 1/s — onBytesTransferred fired two
+        // fsync'd atomic writes per delta. State changes
+        // publish immediately; a trailing publish lands the
+        // final counters within a second.
+        private var lastPublishMs = 0L
+        private var trafficPublishScheduled = false
+        private val trafficPublishRunnable = Runnable {
+            synchronized(statePublishLock) {
+                trafficPublishScheduled = false
+            }
+            publishState()
+        }
+
+        private fun publishState(trafficOnly: Boolean = false) {
             try {
                 val context = appContext ?: return
                 synchronized(statePublishLock) {
+                    val nowMs = System.currentTimeMillis()
+                    if (trafficOnly && nowMs - lastPublishMs < 1_000L) {
+                        if (!trafficPublishScheduled) {
+                            trafficPublishScheduled = true
+                            republishHandler.postDelayed(
+                                trafficPublishRunnable,
+                                1_000L - (nowMs - lastPublishMs),
+                            )
+                        }
+                        return
+                    }
+                    lastPublishMs = nowMs
                     if (connected != lastPublishedConnected) {
                         connectGen++
                         lastPublishedConnected = connected

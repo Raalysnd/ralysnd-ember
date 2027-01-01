@@ -68,6 +68,29 @@ class XrayVpnService : VpnService() {
     // captures the new generation and runs normally.
     private val startGen = AtomicLong(0)
 
+    // Build 2262 (scan 31): watch-loop generation. A pause
+    // stops the session while the watch loop sleeps (up to
+    // 120 s screen-off); a resume then set stopping=false /
+    // running=true again, so the OLD loop woke into the NEW
+    // session and supervised it alongside the new loop —
+    // double restart/fail. Each watchProcesses() claims a
+    // generation at queue time; pause/stop/fail advance it
+    // and interrupt the sleeping loop.
+    private val watchGen = AtomicLong(0)
+
+    @Volatile
+    private var watchThread: Thread? = null
+
+    /** Advance the watch generation + wake a sleeping loop
+     *  so it exits instead of supervising a successor.
+     *  Never interrupts the calling thread itself (fail /
+     *  stopTunnel also run ON the worker/watch thread). */
+    private fun retireWatchLoop() {
+        watchGen.incrementAndGet()
+        val t = watchThread
+        if (t != null && t !== Thread.currentThread()) t.interrupt()
+    }
+
     /**
      * Build 2125 (audit A25-02 / P-08): the serial executor
      * for the session actions — Pause, Resume, Stop and
@@ -1588,6 +1611,18 @@ class XrayVpnService : VpnService() {
             Log.w(TAG, "startWarpTunnel on a destroyed service; refusing")
             return
         }
+        // Build 2262 (scan 23): a previous session on this
+        // instance (two starts queued back-to-back, the
+        // first's watch loop still behind this start) must
+        // be torn down BEFORE its references are dropped —
+        // nulling xrayProcess / overwriting tunProcess and
+        // tunPfd leaked a live core holding its port and a
+        // TUN nobody owned. keepTun follows the hold, as
+        // in startTunnel. The EmberWarp core itself is NOT
+        // stopped: this session rides it.
+        stopProcesses(keepTun = blackholeHeld)
+        running = false
+        paused = false
         stopping.set(false)
         xrayProcess = null // No Xray in this mode; watch loop keys off it.
         sessionConfig = ""
@@ -1796,6 +1831,13 @@ class XrayVpnService : VpnService() {
             Log.w(TAG, "startSocksTunnel on a destroyed service; refusing")
             return
         }
+        // Build 2262 (scan 23): as in startWarpTunnel —
+        // tear a previous session down before dropping its
+        // references. The Aether slot is NOT stopped: this
+        // session rides it.
+        stopProcesses(keepTun = blackholeHeld)
+        running = false
+        paused = false
         stopping.set(false)
         xrayProcess = null // No Xray in this mode; watch loop keys off it.
         sessionConfig = ""
@@ -2190,6 +2232,10 @@ class XrayVpnService : VpnService() {
      * those timeouts while the UI showed connected).
      */
     private fun watchProcesses() {
+        // Build 2262 (scan 31): claim the generation at
+        // QUEUE time — a loop queued behind a newer start
+        // is already superseded when it dequeues.
+        val gen = watchGen.incrementAndGet()
         worker.execute {
             // Build 2199 (crash-proof connect): the watch
             // loop gets the same Throwable net the start
@@ -2203,14 +2249,18 @@ class XrayVpnService : VpnService() {
             // escape does. The loop's own logic is
             // unchanged in watchProcessesLoop.
             try {
-                watchProcessesLoop()
+                watchProcessesLoop(gen)
             } catch (e: Throwable) {
                 watchFailed(e)
             }
         }
     }
 
-    private fun watchProcessesLoop() {
+    private fun watchProcessesLoop(gen: Long) {
+        watchThread = Thread.currentThread()
+        // Clear any interrupt a retire aimed at a previous
+        // loop on this reused worker thread.
+        Thread.interrupted()
         var probeFails = 0
         var tick = 0
         // Build 2209 (battery): the traffic sample the
@@ -2225,7 +2275,7 @@ class XrayVpnService : VpnService() {
         lastSpeedSample = sessionTraffic()
         lastSpeedAtMs = System.currentTimeMillis()
         shownSpeed = ""
-        while (!stopping.get() && running) {
+        while (!stopping.get() && running && gen == watchGen.get()) {
             // Build 2055 (audit B-H5): the loop ticks at 5 s,
             // not 1 s — every probe below is already a
             // modulo-5 check, so each now runs once per
@@ -3236,6 +3286,7 @@ class XrayVpnService : VpnService() {
     }
 
     private fun fail(reason: String = "") {
+        retireWatchLoop()
         if (reason.isNotEmpty()) coreProblem = reason
         // Kill switch (build 2063): a failed start, or a dead
         // session, with a TUN already up holds the blackhole
@@ -3255,6 +3306,7 @@ class XrayVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        retireWatchLoop()
         stopping.set(true)
         stopUnderlay()
         stopProcesses()
@@ -3315,6 +3367,7 @@ class XrayVpnService : VpnService() {
         // has no second line of defence, so it checks.
         if (actionWorker.isDestroyed) return
         if (!running || paused || !canPauseSession()) return
+        retireWatchLoop()
         stopping.set(true)
         stopUnderlay()
         stopProcesses()

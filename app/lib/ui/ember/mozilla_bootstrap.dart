@@ -354,6 +354,10 @@ class MozillaBootstrap extends ChangeNotifier {
           );
         }
         donorStopped = true;
+        // Build 2262 (scan H3): the donor stop is an await —
+        // a cancel/supersede landing during it must not
+        // proceed into Mozilla over the newer operation.
+        if (gen != _generation) return const BootstrapVerdict.cancelled();
         return const BootstrapVerdict.proceed();
       } finally {
         if (!donorStopped) await _stopDonor();

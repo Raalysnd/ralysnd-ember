@@ -200,6 +200,15 @@ ZurvanConfigResult zurvanConfigForProfile(Profile p) {
       if (p.allowInsecure || p.tuicAllowInsecure) 'insecure': true,
       if (p.echConfigList.trim().isNotEmpty) 'ech': true,
     };
+    if (p.echConfigList.trim().isNotEmpty) {
+      // Build 2262 (scan 17): only the ech flag is
+      // carried; the profile's ECH config list itself
+      // has no Zurvan field — named, never silent.
+      notes.add(
+        'The ECH config list (echConfigList) is not carried; '
+        'Zurvan enables ECH without the pinned list.',
+      );
+    }
     if (security == 'reality') {
       if (p.publicKey.trim().isEmpty) {
         return null; // caller refuses via _realityRefusal
@@ -486,8 +495,19 @@ ZurvanConfigResult zurvanConfigForProfile(Profile p) {
         );
       }
       if (p.plugin.trim().isNotEmpty) {
+        // Build 2262 (scan 18): name the plugin TYPE only —
+        // the full plugin string carries its options,
+        // including the shadow-tls password, and refusals
+        // reach logs/reports.
+        final pluginType = p.plugin
+            .trim()
+            .split(';')
+            .first
+            .trim()
+            .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '');
         return _refuse(
-          'This Shadowsocks profile needs the "${p.plugin.trim()}" '
+          'This Shadowsocks profile needs the '
+          '"${pluginType.isEmpty ? 'unknown' : pluginType}" '
           'plugin; Ember does not chain plugins for Zurvan yet, '
           'so Zurvan refuses it instead of connecting without '
           'the plugin.',
@@ -617,7 +637,40 @@ ZurvanConfigResult zurvanConfigForProfile(Profile p) {
           'the profile endpoint is dialed.',
         );
       }
+      // Build 2262 (scan 17): wgAllowedIPs was dropped
+      // silently — a split-tunnel profile routed
+      // everything through Zurvan with no word. The
+      // full-tunnel default pair is the one shape that
+      // needs no note.
+      final allowed = p.wgAllowedIPs
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+      if (allowed.isNotEmpty &&
+          !(allowed.length == 2 &&
+              allowed.contains('0.0.0.0/0') &&
+              allowed.contains('::/0'))) {
+        notes.add(
+          'The WireGuard allowed IPs (wgAllowedIPs) are not '
+          'carried; Zurvan routes all traffic through the '
+          'profile instead of the split-tunnel ranges.',
+        );
+      }
     case Protocol.socks:
+      // Build 2262 (scan 17): a SOCKS profile asking for
+      // TLS had the security dropped silently, sending
+      // its credentials in clear. Zurvan's socks outbound
+      // has no TLS block in this schema — refuse by name.
+      if (p.security.trim().isNotEmpty &&
+          p.security.trim().toLowerCase() != 'none') {
+        return _refuse(
+          'This SOCKS profile asks for ${p.security.trim()} '
+          'security; the Zurvan SOCKS outbound has no TLS '
+          'shape Ember can emit, so Zurvan refuses it '
+          'instead of dialing in clear.',
+        );
+      }
       outbound['type'] = 'socks';
       if (p.username.isNotEmpty) outbound['username'] = p.username;
       if (p.uuidOrPassword.isNotEmpty) {

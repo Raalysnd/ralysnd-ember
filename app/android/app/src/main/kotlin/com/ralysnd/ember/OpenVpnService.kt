@@ -420,7 +420,7 @@ class OpenVpnService : VpnService() {
                     ConnectWidget.noteLabNotificationStop(this)
                 }
                 startGen.incrementAndGet()
-                stopTunnel()
+                stopTunnel(startId)
                 // Build 2116 (B7-1): the claim is released.
                 EngineClaim.release(this, EngineClaim.OPENVPN)
                 return START_NOT_STICKY
@@ -443,6 +443,15 @@ class OpenVpnService : VpnService() {
                     OpenVpnCore.error =
                         "START_FAILED: the OpenVPN profile has no configuration"
                     OpenVpnCore.phase = "error"
+                    // Build 2262 (scan 30): a blank start on an
+                    // idle service must not zombie / miss the
+                    // foreground deadline — foreground, then
+                    // stop. A live/held session is kept.
+                    if (!running && !killSwitchHeld) {
+                        startInForeground()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf(startId)
+                    }
                     return START_NOT_STICKY
                 }
                 // Build 2116 (B7-1, AB-08): claim the VPN
@@ -642,7 +651,7 @@ class OpenVpnService : VpnService() {
         stopSelf()
     }
 
-    private fun stopTunnel() {
+    private fun stopTunnel(startId: Int = -1) {
         startGen.incrementAndGet()
         OpenVpnTrace.mark(this, "clean_stop")
         stopping.set(true)
@@ -663,7 +672,15 @@ class OpenVpnService : VpnService() {
         // mid-body — stopping+gen above refuse it at its
         // rechecks; publish not-running now.
         val s = session ?: run {
+            // Build 2262 (scan 30): stop before any session
+            // exists (start still queued/mid-body, refused
+            // by the generation above) — the service must
+            // not linger foreground as a zombie.
+            // stopSelf(startId): a start queued after this
+            // stop is not killed by it.
             running = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            if (startId >= 0) stopSelf(startId) else stopSelf()
             return
         }
         s.stop()

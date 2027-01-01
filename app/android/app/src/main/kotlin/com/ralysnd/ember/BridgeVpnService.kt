@@ -343,9 +343,13 @@ class BridgeVpnService : VpnService() {
     }
 
     private fun onBridgeTrafficTotals(up: Long, down: Long) {
+        if (up == upBytes && down == downBytes) return
         upBytes = up
         downBytes = down
-        publishState()
+        // Build 2262 (scan 28): traffic-only publishes are
+        // throttled to 1/s (each is an fsync'd atomic write);
+        // a trailing publish lands the final counters.
+        publishState(trafficOnly = true)
     }
 
     private fun onBridgeServiceStopRequested() {
@@ -423,7 +427,18 @@ class BridgeVpnService : VpnService() {
             ACTION_START -> {
                 val config = intent.getStringExtra(EXTRA_CONFIG_JSON).orEmpty()
                 if (config.isBlank()) {
-                    Log.w(TAG, "start with no config; ignoring")
+                    // Build 2262 (scan 27): a blank start on an
+                    // idle service must not zombie — it arrived
+                    // via startForegroundService, so go
+                    // foreground to satisfy the deadline, then
+                    // stop. A live/held session is kept.
+                    Log.w(TAG, "start with no config; refusing")
+                    CrashLog.breadcrumb(this, "bridge:start-blank-config")
+                    if (!running && !starting.get() && !killSwitchHeld) {
+                        startForeground(NOTIFICATION_ID, notification())
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf(startId)
+                    }
                     return START_NOT_STICKY
                 }
                 // 2205r2 (N10): session identity is assigned
@@ -447,7 +462,16 @@ class BridgeVpnService : VpnService() {
                 if (intent.getStringExtra(EXTRA_STOP_ORIGIN) == null) {
                     ConnectWidget.noteLabNotificationStop(this)
                 }
-                stopBridge()
+                stopBridge(startId)
+            }
+            else -> {
+                // Build 2262 (scan 27): unknown/null action on
+                // an idle service stops instead of lingering
+                // as a sticky zombie; a live session is kept.
+                if (!running && !starting.get() && !killSwitchHeld) {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
             }
         }
         return START_STICKY
@@ -491,7 +515,16 @@ class BridgeVpnService : VpnService() {
         kind: String,
         killSwitch: Boolean,
     ) {
-        if (running || !starting.compareAndSet(false, true)) return
+        if (running || !starting.compareAndSet(false, true)) {
+            // Build 2262 (scan 27): a second start over a live
+            // session is refused LOUDLY (log + breadcrumb),
+            // never silently ignored while the caller claims
+            // the new parameters. The live session, its
+            // identity and its published error are untouched.
+            Log.w(TAG, "second start refused: a Bridge session is already running")
+            CrashLog.breadcrumb(this, "bridge:second-start-refused")
+            return
+        }
         sessionName = name
         sessionKind = kind
         sessionKillSwitch = killSwitch
@@ -632,9 +665,12 @@ class BridgeVpnService : VpnService() {
         }.apply { this.name = "bridge-start" }.start()
     }
 
-    private fun stopBridge() {
+    private fun stopBridge(startId: Int = -1) {
         if (!running && bridgeHandle == null && !killSwitchHeld) {
-            stopSelf()
+            // Build 2262 (scan 27): stopSelf(startId) — a
+            // start queued after this stop must not be
+            // killed by it.
+            if (startId >= 0) stopSelf(startId) else stopSelf()
             return
         }
         // Build 2183 (M3): the flag clear happens under
@@ -668,7 +704,11 @@ class BridgeVpnService : VpnService() {
             publishState()
             updateNotification()
             EngineClaim.release(this, EngineClaim.BRIDGE)
-            stopForeground(STOP_FOREGROUND_DETACH)
+            // Build 2262 (H4): the hold STAYS foreground,
+            // like Lantern/OpenVPN — detaching left a
+            // blackholing TUN owned by a background service
+            // the system could kill (dropping the hold to
+            // direct) with only a detached notification.
             return
         }
         try {
@@ -684,7 +724,7 @@ class BridgeVpnService : VpnService() {
         }
         EngineClaim.release(this, EngineClaim.BRIDGE)
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        if (startId >= 0) stopSelf(startId) else stopSelf()
     }
 
     // -- State publication (Psiphon pattern) -------------------------------------
@@ -734,9 +774,29 @@ class BridgeVpnService : VpnService() {
     private var connectGen = 0L
     private var lastPublishedReady = false
 
-    private fun publishState() {
+    // Build 2262 (scan 28): traffic-publish throttle state.
+    private var lastPublishMs = 0L
+    private var trafficPublishScheduled = false
+    private val trafficPublishRunnable = Runnable {
+        synchronized(statePublishLock) { trafficPublishScheduled = false }
+        publishState()
+    }
+
+    private fun publishState(trafficOnly: Boolean = false) {
         try {
             synchronized(statePublishLock) {
+                val nowMs = System.currentTimeMillis()
+                if (trafficOnly && nowMs - lastPublishMs < 1_000L) {
+                    if (!trafficPublishScheduled) {
+                        trafficPublishScheduled = true
+                        republishHandler.postDelayed(
+                            trafficPublishRunnable,
+                            1_000L - (nowMs - lastPublishMs),
+                        )
+                    }
+                    return
+                }
+                lastPublishMs = nowMs
                 if (ready != lastPublishedReady) {
                     connectGen++
                     lastPublishedReady = ready

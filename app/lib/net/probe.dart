@@ -65,7 +65,11 @@ Future<ProbeResult> tlsProbe(
       raw,
       host: sni.isEmpty ? address : sni,
     ).timeout(timeout);
-    await tls.first.timeout(timeout);
+    // Build 2262 (scan 10): SecureSocket.secure completing
+    // IS the handshake proof. The old `await tls.first`
+    // waited for application data a bare TLS endpoint
+    // never sends unprompted, so every probe timed out
+    // and reported failure.
     sw.stop();
     return ProbeResult(true, sw.elapsedMilliseconds, ip);
   } catch (_) {

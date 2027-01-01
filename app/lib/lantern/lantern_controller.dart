@@ -1081,7 +1081,19 @@ class LanternController extends ChangeNotifier {
         // 2205r2 (N12): a disconnect during the proof wait
         // owns the outcome — never stamp success after it.
         if (gen != _startGen) return;
-        if (_state.connected && !_state.proven) {
+        // Build 2262 (scan 3): the session died inside the
+        // proof wait (connected flipped false without a
+        // supersede) — that is a failed connect, never the
+        // plain success the fall-through used to stamp.
+        if (!_state.connected) {
+          await LanternPlatform.stop();
+          throw StateError(
+            _state.error ??
+                'Lantern disconnected before the session '
+                    'could be proven.',
+          );
+        }
+        if (!_state.proven) {
           // Build 2231: a notice, not an error — see
           // [unprovenNotice]. The session stays up.
           _unprovenNotice =

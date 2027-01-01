@@ -93,10 +93,10 @@ void main() {
     });
 
     test('version pin 2232', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2261'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2262'));
       expect(
         _src('lib/app_info.dart'),
-        contains("defaultValue: '2261'"),
+        contains("defaultValue: '2262'"),
       );
     });
   });

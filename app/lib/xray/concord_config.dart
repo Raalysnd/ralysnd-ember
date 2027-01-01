@@ -854,6 +854,12 @@ String? concordConfigError(Profile p) {
     case Protocol.mieru:
       if (p.username.isEmpty) return 'the profile has no username';
       if (p.uuidOrPassword.isEmpty) return 'the profile has no password';
+    case Protocol.naive:
+      // Build 2262 (scan 20): Naive fell through the
+      // default arm — empty credentials passed validation
+      // and only failed at the handshake.
+      if (p.username.isEmpty) return 'the profile has no username';
+      if (p.uuidOrPassword.isEmpty) return 'the profile has no password';
     default:
       break;
   }

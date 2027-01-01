@@ -22,6 +22,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_sync.dart' show sealBackup, unsealBackup;
 import 'ember_theme.dart' show Ember, EmberBackground;
+import 'map_widgets.dart' show OverlayGuard;
 import 'qr_pages.dart' show showProfileQr;
 
 /// Build 2261 (B-L1): top-level isolate entry points —
@@ -49,6 +50,16 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
   /// line (and every screenshot of it) by default.
   String _sealedText = '';
   bool _showSealed = false;
+
+  /// Build 2262 (cheap Low): a vault export/import is in
+  /// flight — both buttons disable and re-entry is refused,
+  /// so a double tap cannot seal/import twice.
+  bool _vaultBusy = false;
+
+  /// Build 2262 (cheap Low): the initial store load failed
+  /// — show an error with Retry instead of a spinner that
+  /// never ends (the throw used to escape _load uncaught).
+  bool _loadFailed = false;
   final _vaultPassword = TextEditingController();
   final _vaultConfirm = TextEditingController();
   final _vaultImport = TextEditingController();
@@ -71,14 +82,39 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
   }
 
   Future<void> _load() async {
-    final store = await widget.xray.ensureSmartStore();
-    // Show a pending passport alert once, then acknowledge it.
-    _passportAlert = store.data.passportAlert;
-    if (store.data.passportAlert.isNotEmpty) {
-      store.data.passportAlert = '';
-      store.markDirty();
+    try {
+      final store = await widget.xray.ensureSmartStore();
+      // Show a pending passport alert once, then acknowledge it.
+      _passportAlert = store.data.passportAlert;
+      if (store.data.passportAlert.isNotEmpty) {
+        store.data.passportAlert = '';
+        store.markDirty();
+      }
+      if (mounted) {
+        setState(() {
+          _store = store;
+          _loadFailed = false;
+        });
+      }
+    } catch (_) {
+      // Build 2262 (cheap Low): honest error + Retry (see
+      // build) instead of an endless spinner.
+      if (mounted) setState(() => _loadFailed = true);
     }
-    if (mounted) setState(() => _store = store);
+  }
+
+  /// Build 2262 (B-M2): action feedback where the tap
+  /// happened. The status line at the top of the page is
+  /// off-screen for most sections (vault, graveyard and
+  /// passport sit far down the list), so every action
+  /// result also shows as a SnackBar with the same
+  /// localized string; the top line stays as the record.
+  void _showStatus(String message) {
+    if (!mounted) return;
+    setState(() => _status = message);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _saveSettings() async {
@@ -127,7 +163,12 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
     // Build 2261 (B-M1): the Info page's themed shape —
     // transparent AppBar over EmberBackground — instead of
     // the plain off-theme scaffold 2260 shipped.
-    return Scaffold(
+    // Build 2262 (B-M3): OverlayGuard like the settings and
+    // logs pages — this page shows profile names, exit IPs
+    // and the sealed vault text, so screenshots/recents are
+    // blanked while it is visible.
+    return OverlayGuard(
+      child: Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Ember.bg,
       appBar: AppBar(
@@ -139,7 +180,27 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
       body: EmberBackground(
         banded: true,
         child: data == null
-            ? const Center(child: CircularProgressIndicator())
+            ? _loadFailed
+                  // Build 2262 (cheap Low): load error with
+                  // Retry, reusing the existing generic error
+                  // + retry strings (en+fa already present).
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(l.emberSyncSomethingWentWrongTry),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            onPressed: () {
+                              setState(() => _loadFailed = false);
+                              _load();
+                            },
+                            child: Text(l.retry),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const Center(child: CircularProgressIndicator())
             : ListView(
                 padding: EdgeInsets.fromLTRB(
                   16,
@@ -169,6 +230,7 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
                 ],
               ),
       ),
+      ),
     );
   }
 
@@ -194,9 +256,7 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
         FilledButton(
           onPressed: () {
             widget.xray.select(prepared);
-            setState(
-              () => _status = l.ember2260PageGuardianSwitched(prepared.name),
-            );
+            _showStatus(l.ember2260PageGuardianSwitched(prepared.name));
           },
           child: Text(l.ember2260PageGuardianSwitch(prepared.name)),
         ),
@@ -391,9 +451,7 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
                   data.dna[p.id]!.failStreak = 0;
                   _store?.markDirty();
                   await widget.xray.restoreFromQuarantine(p.id);
-                  if (mounted) {
-                    setState(() => _status = l.ember2260PageRevived(p.name));
-                  }
+                  _showStatus(l.ember2260PageRevived(p.name));
                 },
                 child: Text(l.ember2260PageRevive),
               ),
@@ -502,7 +560,7 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
           onPressed: () {
             data.passport.clear();
             _store?.markDirty();
-            setState(() => _status = l.ember2260PagePassportCleared);
+            _showStatus(l.ember2260PagePassportCleared);
           },
           child: Text(l.ember2260PageClearPassport),
         ),
@@ -577,12 +635,14 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
         spacing: 12,
         runSpacing: 8,
         children: [
+          // Build 2262 (cheap Low): disabled while a vault
+          // operation runs (see _vaultBusy).
           FilledButton(
-            onPressed: () => _vaultExport(l),
+            onPressed: _vaultBusy ? null : () => _vaultExport(l),
             child: Text(l.ember2260PageVaultExport),
           ),
           FilledButton(
-            onPressed: () => _vaultImportRun(l),
+            onPressed: _vaultBusy ? null : () => _vaultImportRun(l),
             child: Text(l.ember2260PageVaultImport),
           ),
           if (_sealedText.isNotEmpty)
@@ -610,12 +670,13 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
   }
 
   Future<void> _vaultExport(AppLocalizations l) async {
+    if (_vaultBusy) return;
     final password = _vaultPassword.text;
     // Build 2261 (B-M2): minimum length + confirm match.
     final problem = vaultExportPasswordProblem(password, _vaultConfirm.text);
     if (problem != null) {
-      setState(
-        () => _status = problem == 'too-short'
+      _showStatus(
+        problem == 'too-short'
             ? l.ember2260PageVaultTooShort
             : l.ember2260PageVaultMismatch,
       );
@@ -623,10 +684,13 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
     }
     // Build 2261 (B-L3): failures land in the status line,
     // never as an uncaught async error.
+    // Build 2262 (cheap Low): busy guard for the whole
+    // operation, released in finally on every path.
+    setState(() => _vaultBusy = true);
     try {
       final backup = await widget.xray.exportBackup();
       if (backup == null) {
-        if (mounted) setState(() => _status = l.ember2260PageVaultNothing);
+        _showStatus(l.ember2260PageVaultNothing);
         return;
       }
       final sealed = await compute(_sealVaultIsolate, (backup, password));
@@ -653,46 +717,47 @@ class _SmartFeaturesPageState extends State<SmartFeaturesPage> {
         setState(() {
           _sealedText = sealed;
           _showSealed = false;
-          _status = l.ember2260PageVaultWritten(file.path, '${sealed.length}');
         });
+        _showStatus(
+          l.ember2260PageVaultWritten(file.path, '${sealed.length}'),
+        );
       }
     } catch (e) {
-      if (mounted) {
-        setState(() => _status = l.ember2260PageVaultExportFailed('$e'));
-      }
+      _showStatus(l.ember2260PageVaultExportFailed('$e'));
+    } finally {
+      if (mounted) setState(() => _vaultBusy = false);
     }
   }
 
   Future<void> _vaultImportRun(AppLocalizations l) async {
+    if (_vaultBusy) return;
     final password = _vaultPassword.text;
     final text = _vaultImport.text.trim();
     if (password.isEmpty || text.isEmpty) {
-      setState(() => _status = l.ember2260PageVaultImportNeed);
+      _showStatus(l.ember2260PageVaultImportNeed);
       return;
     }
+    // Build 2262 (cheap Low): busy guard, as in export.
+    setState(() => _vaultBusy = true);
     try {
       final plain = await compute(_unsealVaultIsolate, (text, password));
       if (plain == null) {
-        if (mounted) {
-          setState(() => _status = l.ember2260PageVaultOpenFailed);
-        }
+        _showStatus(l.ember2260PageVaultOpenFailed);
         return;
       }
       final result = await widget.xray.importBackup(plain);
-      if (mounted) {
-        setState(
-          () => _status = result == null
-              ? l.ember2260PageVaultRefused
-              : l.ember2260PageVaultImported(
-                  '${result.profiles}',
-                  '${result.subscriptions}',
-                ),
-        );
-      }
+      _showStatus(
+        result == null
+            ? l.ember2260PageVaultRefused
+            : l.ember2260PageVaultImported(
+                '${result.profiles}',
+                '${result.subscriptions}',
+              ),
+      );
     } catch (e) {
-      if (mounted) {
-        setState(() => _status = l.ember2260PageVaultImportFailed('$e'));
-      }
+      _showStatus(l.ember2260PageVaultImportFailed('$e'));
+    } finally {
+      if (mounted) setState(() => _vaultBusy = false);
     }
   }
 

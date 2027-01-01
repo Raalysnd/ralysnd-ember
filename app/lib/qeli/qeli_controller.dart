@@ -68,11 +68,25 @@ class QeliController extends ChangeNotifier {
   bool _loaded = false;
   bool _migratePlaintextSecrets = false;
 
+  /// Build 2262 (scan H2): profile ids whose vault read
+  /// FAILED at load — their in-memory blank secrets are
+  /// unknown, not absent, so [_saveStore] must never
+  /// delete their vault entries as "stale". Cleared per
+  /// profile by a later successful vault write.
+  final Set<String> _vaultLoadFailed = {};
+
   /// One profile's vaulted INI secrets; a missing or
   /// damaged blob reads as none (validation then refuses
-  /// the credential-less profile honestly).
+  /// the credential-less profile honestly). A failed READ
+  /// is recorded in [_vaultLoadFailed] (scan H2).
   Future<Map<String, String>> _vaultSecretsOf(String id) async {
-    final raw = await SecretStore.load(qeliSecretsVaultKey(id));
+    final checked = await SecretStore.loadChecked(qeliSecretsVaultKey(id));
+    if (!checked.ok) {
+      _vaultLoadFailed.add(id);
+      return const {};
+    }
+    _vaultLoadFailed.remove(id);
+    final raw = checked.value;
     if (raw == null || raw.isEmpty) return const {};
     try {
       final decoded = jsonDecode(raw);
@@ -165,8 +179,12 @@ class QeliController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _saveStore() async {
-    if (!_loaded || _storeProtected) return;
+  /// Build 2262 (scan 14): true only when the document
+  /// (and every vault write it depends on) landed —
+  /// callers propagate the failure instead of reporting
+  /// a save that never happened.
+  Future<bool> _saveStore() async {
+    if (!_loaded || _storeProtected) return false;
     // Build 2209 round 2 (L-2209-1): vault every
     // profile's credentials FIRST; the document is
     // written scrubbed only when every vault write
@@ -176,9 +194,22 @@ class QeliController extends ChangeNotifier {
     for (final profile in profiles) {
       final secrets = extractQeliSecrets(profile.ini);
       if (secrets.isEmpty) {
+        // Build 2262 (scan H2): blank because the vault
+        // read FAILED is not "removed" — never delete the
+        // real entry on that evidence.
+        if (_vaultLoadFailed.contains(profile.id)) continue;
         // No credential in memory: clear any stale vault
         // entry so a removed password cannot resurrect.
-        await SecretStore.delete(qeliSecretsVaultKey(profile.id));
+        if (!await SecretStore.deleteChecked(
+          qeliSecretsVaultKey(profile.id),
+        )) {
+          storeError =
+              'Could not update the Qeli profile securely '
+              '(device vault unavailable) — nothing was '
+              'written unencrypted.';
+          notifyListeners();
+          return false;
+        }
         continue;
       }
       final ok = await SecretStore.store(
@@ -191,8 +222,10 @@ class QeliController extends ChangeNotifier {
             '(device vault unavailable) — nothing was '
             'written unencrypted.';
         notifyListeners();
-        return;
+        return false;
       }
+      // A landed vault write supersedes a failed read.
+      _vaultLoadFailed.remove(profile.id);
     }
     final store = await _atomicStore();
     await store.write({
@@ -208,6 +241,8 @@ class QeliController extends ChangeNotifier {
       ],
     });
     storeError = store.lastWriteError == null ? null : storeSaveFailedMessage;
+    if (storeError != null) notifyListeners();
+    return store.lastWriteError == null;
   }
 
   /// Imports a qeli:// link, an INI text, or throws
@@ -242,7 +277,12 @@ class QeliController extends ChangeNotifier {
     );
     profiles = [...profiles, profile];
     selectedId = profile.id;
-    await _saveStore();
+    if (!await _saveStore()) {
+      notifyListeners();
+      throw FormatException(
+        storeError ?? 'The Qeli profile could not be saved.',
+      );
+    }
     notifyListeners();
     return profile;
   }
@@ -257,7 +297,12 @@ class QeliController extends ChangeNotifier {
     if (err != null) throw FormatException(err);
     profiles = [...profiles, profile];
     selectedId = profile.id;
-    await _saveStore();
+    if (!await _saveStore()) {
+      notifyListeners();
+      throw FormatException(
+        storeError ?? 'The Qeli profile could not be saved.',
+      );
+    }
     notifyListeners();
   }
 
@@ -282,10 +327,19 @@ class QeliController extends ChangeNotifier {
     // if the document write fails, the profile
     // resurrects WITH its secrets, never without.
     // L-2209-1: the vault entry goes with the profile.
-    await _saveStore();
-    await SecretStore.delete(qeliSecretsVaultKey(id));
+    // Build 2262 (scan 14): the vault entry is destroyed
+    // ONLY after a confirmed document write, and the
+    // delete's own verdict is the return value.
+    if (!await _saveStore()) {
+      notifyListeners();
+      return false;
+    }
+    _vaultLoadFailed.remove(id);
+    final vaultGone = await SecretStore.deleteChecked(
+      qeliSecretsVaultKey(id),
+    );
     notifyListeners();
-    return true;
+    return vaultGone;
   }
 
   /// Build 2225 (Low B5): in-flight pings coalesce
@@ -335,9 +389,36 @@ class QeliController extends ChangeNotifier {
     );
   }
 
+  /// Build 2262 (scan 16): refresh coalescing, the Mozilla
+  /// _polling discipline — overlapping reads raced and the
+  /// slower (staler) verdict won. A poll tick joins the
+  /// in-flight read; an explicit refresh queues ONE
+  /// trailing read so its caller still gets post-call
+  /// state (e.g. right after connect).
+  Future<void>? _refreshInFlight;
+
+  Future<void> refresh({bool poll = false}) {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) {
+      if (poll) return inFlight;
+      return inFlight.then((_) => refresh(), onError: (_) => refresh());
+    }
+    final future = _refreshOnce(poll: poll);
+    _refreshInFlight = future;
+    future.then(
+      (_) {
+        if (identical(_refreshInFlight, future)) _refreshInFlight = null;
+      },
+      onError: (_) {
+        if (identical(_refreshInFlight, future)) _refreshInFlight = null;
+      },
+    );
+    return future;
+  }
+
   /// [poll] ticks notify only on change (2212 L7); an
   /// explicit refresh always republishes.
-  Future<void> refresh({bool poll = false}) async {
+  Future<void> _refreshOnce({bool poll = false}) async {
     final before = _state;
     final beforeUp = upRate;
     final beforeDown = downRate;

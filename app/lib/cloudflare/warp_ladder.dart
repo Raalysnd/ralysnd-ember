@@ -116,25 +116,45 @@ class FileWarpLadderStore implements WarpLadderStore {
     return File('$filesDir/warp/ladder.json');
   }
 
+  /// Build 2262 (scan 21): ONE AtomicJsonStore per file
+  /// path, shared by every FileWarpLadderStore instance.
+  /// A fresh store per operation shared the same `.tmp`
+  /// path with no serialization between instances, so
+  /// concurrent writes raced the tmp file. Operations
+  /// also serialize per path on [_chains].
+  static final Map<String, AtomicJsonStore> _stores = {};
+  static final Map<String, Future<void>> _chains = {};
+
+  static AtomicJsonStore _storeFor(File f) =>
+      _stores.putIfAbsent(f.path, () => AtomicJsonStore(f));
+
+  static Future<T> _serialized<T>(String path, Future<T> Function() op) {
+    final previous = _chains[path] ?? Future<void>.value();
+    final run = previous.then((_) => op());
+    _chains[path] = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
   @override
   Future<Map<String, int>> read() async {
     final f = _file != null ? await _file : await _defaultFile();
     if (f == null) return {};
-    final store = AtomicJsonStore(f);
-    final doc = await store.read();
-    if (doc == null) return {};
-    final out = <String, int>{};
-    doc.forEach((k, v) {
-      if (v is num) out[k] = v.toInt();
+    return _serialized(f.path, () async {
+      final doc = await _storeFor(f).read();
+      if (doc == null) return <String, int>{};
+      final out = <String, int>{};
+      doc.forEach((k, v) {
+        if (v is num) out[k] = v.toInt();
+      });
+      return out;
     });
-    return out;
   }
 
   @override
   Future<void> write(Map<String, int> marks) async {
     final f = _file != null ? await _file : await _defaultFile();
     if (f == null) return;
-    await AtomicJsonStore(f).write(marks);
+    await _serialized(f.path, () => _storeFor(f).write(marks));
   }
 }
 

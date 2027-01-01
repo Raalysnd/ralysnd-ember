@@ -1022,7 +1022,16 @@ Future<SubResult> _fetchOnce(
   client.userAgent = 'v2rayNG/1.9.5 RalysndEmber/2.0';
   client.badCertificateCallback = certDecision;
   final pinnedIp = hosts[uri.host];
-  if (pinnedIp != null && pinnedIp.isNotEmpty) {
+  // Build 2262 (scan H1): the pin factory dials the pinned
+  // address DIRECTLY and ignores the proxy host/port
+  // HttpClient hands it — with a fetch-via-tunnel / strict
+  // proxy directive set, installing it would silently dial
+  // direct around the tunnel. Skip the factory then: the
+  // fetch rides the proxy (which resolves the name), and
+  // the custom-DNS pin simply does not apply to that leg.
+  if (pinnedIp != null &&
+      pinnedIp.isNotEmpty &&
+      subFetchProxyDirective.isEmpty) {
     // Build 2041's custom hosts, honoured by the fetcher too
     // (audit F-H11): connect to the pinned address; the name
     // still rides the TLS handshake (SNI + verification), and

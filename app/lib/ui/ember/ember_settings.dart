@@ -227,12 +227,14 @@ class EmberSettings extends StatelessWidget {
         const SizedBox(height: 16),
           ],
         ),
-        () => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        // Build 2262 (B-M1): in V2Ray mode the section's 11
+        // panels are separate ListView items (see
+        // _XraySection.panelBuilders) instead of one mega
+        // item rebuilt whole on every toggle. Same widgets,
+        // order and spacing. Other modes keep their single
+        // entry below, verbatim.
         if (v2ray)
-          _XraySection(
+          ..._XraySection(
             xray: xray,
             settings: settings,
             openvpn: openvpn,
@@ -240,8 +242,13 @@ class EmberSettings extends StatelessWidget {
             warp: warp,
             masque: masque,
             zurvan: zurvan,
-          )
-        else if (psiphonMode)
+          ).panelBuilders(context)
+        else
+          () => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+        if (psiphonMode)
           _PsiphonSection(psiphon: psiphon)
         else if (lanternMode)
           _LanternSection(lantern: lantern)
@@ -274,8 +281,8 @@ class EmberSettings extends StatelessWidget {
         // Build 2249: V2Ray feature panels moved to the
         // V2Ray engine page (owner: Settings too crowded).
         const SizedBox(height: 14),
-          ],
-        ),
+            ],
+          ),
         () => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2702,8 +2709,20 @@ class _XraySection extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// Build 2262 (B-M1): the section's 11 panels as separate
+  /// builder closures for the settings ListView.builder.
+  /// This section used to be ONE ListView item — a single
+  /// Column of 11 MapSettingsPanels (~178 controls) — so
+  /// every settingsVersion toggle rebuilt all of it and
+  /// the builder's laziness never applied inside it. Each
+  /// closure below reproduces one former Column child
+  /// verbatim (same panel, same trailing SizedBox(14),
+  /// same order) inside the stretch Column the other
+  /// panels entries use; the last closure also carries
+  /// the SizedBox(14) the parent entry used to add after
+  /// the whole section, so spacing is unchanged. Only
+  /// the visible panels are built now.
+  List<Widget Function()> panelBuilders(BuildContext context) {
     final l = AppLocalizations.of(context);
     // Build 2250 (hang audit): no EmberPollBuilder on the
     // whole controller here — traffic notifies rebuilt
@@ -2711,8 +2730,10 @@ class _XraySection extends StatelessWidget {
     // was open (owner: app hangs, Settings lag). Settings
     // edits already rebuild via settingsVersion above;
     // no row in this section reads live session state.
-    return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return [
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MapSettingsPanel(
             title: l.connectionSection,
@@ -2825,6 +2846,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           // Build 2118 (appearance fix round): the Connection
           // panel carried ~19 rows and read as one monolithic
           // card next to the samples' compact grouped cards.
@@ -2938,6 +2965,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           // Build 2118: the third panel of the split (see the
           // Sniffing panel above) — everything the Connection
           // panel carried after the sniffing set.
@@ -4075,6 +4108,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           MapSettingsPanel(
             title: l.dnsSection,
             children: [
@@ -4529,6 +4568,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           // LAN sharing (build 2062, feature queue #2): share
           // the V2Ray tunnel as a SOCKS5/HTTP proxy on the local
           // network, with optional username/password auth. Off
@@ -4655,6 +4700,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           // Local proxy (build 2075, feature items 17 + 24):
           // a dedicated browser port, and an optional login on
           // the loopback proxy inbounds.
@@ -4759,6 +4810,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           MapSettingsPanel(
             title: l.customRules,
             children: [
@@ -4800,6 +4857,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           // Build 2159 (B6/B12/B4): the visual rules panel,
           // immediately after the Custom Rules panel. Both
           // features are DEFAULT OFF — with both gates off
@@ -4896,6 +4959,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           MapSettingsPanel(
             title: l.subscriptionsTitle,
             children: [
@@ -5056,6 +5125,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           // Build 2105: the build's three V2Ray features, each
           // behind its own default-OFF switch (the standing
           // rule). Off, none of them records, groups, or
@@ -5132,6 +5207,12 @@ class _XraySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+        ],
+      ),
+      () => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           // Build 2107: the DPI Strategy Lab, behind its own
           // default-OFF switch (the standing rule). Off, no
           // connect path consults the Lab's per-network memory
@@ -5196,9 +5277,19 @@ class _XraySection extends StatelessWidget {
                 ),
             ],
           ),
+          // Build 2262 (B-M1): the trailing gap the
+          // parent entry added after the section.
+          const SizedBox(height: 14),
         ],
-    );
+      ),
+    ];
   }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [for (final panel in panelBuilders(context)) panel()],
+  );
 
   Future<void> _showBackup(BuildContext context) async {
     final l = AppLocalizations.of(context);

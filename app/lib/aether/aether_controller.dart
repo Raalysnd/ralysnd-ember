@@ -1417,6 +1417,7 @@ class AetherController extends ChangeNotifier {
         killSwitch: killSwitchEnabled(),
       );
       final deadline = DateTime.now().add(const Duration(seconds: 15));
+      var sawTunUp = false;
       while (DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 400));
         if (gen != _connectGen) {
@@ -1424,7 +1425,12 @@ class AetherController extends ChangeNotifier {
           return;
         }
         await refresh();
-        if (tunRunning) {
+        if (tunRunning) sawTunUp = true;
+        // Build 2262 (scan 4): TUN-up alone is not success —
+        // the engine session must still report connected in
+        // the same sample, or a session that died while the
+        // TUN rose stamps a hollow Connected.
+        if (tunRunning && _engine.connected) {
           // Build 2116 (B5-7): persist the session's exit
           // stamp with the connect it belongs to, so a
           // restarted app re-stamps the adopted session.
@@ -1435,7 +1441,12 @@ class AetherController extends ChangeNotifier {
           return;
         }
       }
-      throw StateError('the VPN tunnel did not come up');
+      throw StateError(
+        sawTunUp
+            ? 'the VPN tunnel came up but the engine session '
+                  'did not stay connected'
+            : 'the VPN tunnel did not come up',
+      );
     } on _AetherSuperseded {
       // Build 2096 (audit M22): the user's disconnect won —
       // tear the engine down and return quietly; this is
@@ -2009,10 +2020,20 @@ class AetherController extends ChangeNotifier {
     await refresh();
   }
 
+  int _traceGen = 0;
+
   /// A fresh trace through the live tunnel (the exit card's
   /// refresh action).
   Future<void> refreshTrace() async {
+    // Build 2262 (scan 7): capture the connect generation
+    // (and this call's own sequence) — a trace landing
+    // after a disconnect/reconnect, or after a newer
+    // refresh, describes a dead session and is discarded,
+    // never stamped over the live one.
+    final gen = _connectGen;
+    final seq = ++_traceGen;
     final trace = await AetherPlatform.trace(slot);
+    if (gen != _connectGen || seq != _traceGen) return;
     // Build 2115: a trace that lands answers the exit
     // question the connect left open. Build 2259 (scan
     // H2): only a warp=on/plus trace does — a warp=off

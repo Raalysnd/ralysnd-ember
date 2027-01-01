@@ -119,6 +119,12 @@ bool detourEligible(Profile p) =>
 bool detourHopEligible(Profile p) =>
     detourEligible(p) ||
     (p.protocol == Protocol.wireguard &&
+        // Build 2262 (scan 13): WG only as the final stored
+        // hop (the entry dial, chain tail). A WG hop with
+        // its OWN detour cannot ride it — its UDP peer dial
+        // ignores dialerProxy and goes direct, silently
+        // skipping the rest of the chain.
+        p.detourProfileId.isEmpty &&
         p.awgJc.isEmpty &&
         p.awgJmin.isEmpty &&
         p.awgJmax.isEmpty &&
@@ -205,6 +211,22 @@ BulkDetourResult applyBulkDetour({
     if (!detourEligible(target) ||
         !detourHopEligible(detour) ||
         detourChain.chain.any((h) => !detourHopEligible(h))) {
+      skipped[id] = DetourSkip.sidecarServed;
+      continue;
+    }
+    // Build 2262 (scan 13): the target's EXISTING chain
+    // hops were never eligibility-checked — addToAll
+    // preserved (and appended under) a chain whose hops
+    // dial direct. Every existing hop must be eligible,
+    // and addToAll may not append under a WireGuard tail
+    // (that would give WG its own detour, which it
+    // cannot ride — see detourHopEligible).
+    final existingChain = resolveDetourChain(target, byId);
+    if (mode == BulkDetourMode.addToAll &&
+        (existingChain.chain.any((h) => !detourHopEligible(h)) ||
+            (existingChain.chain.isNotEmpty &&
+                existingChain.chain.last.protocol ==
+                    Protocol.wireguard))) {
       skipped[id] = DetourSkip.sidecarServed;
       continue;
     }

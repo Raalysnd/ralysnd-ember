@@ -310,10 +310,18 @@ class WarpCountryClient {
   /// while this future is pending — the fixed method contract has no
   /// progress stream. Throws PlatformException with code `no_ipv6`
   /// when the device has no IPv6 route (donor no_ipv6 path).
-  Future<Map<String, WarpCountryProbe>> startPing({String? country}) async {
-    final m = await channel.invokeMapMethod<dynamic, dynamic>('startPing', {
-      'country': country,
-    });
+  Future<Map<String, WarpCountryProbe>> startPing({
+    String? country,
+    // Build 2262 (scan 5, Dart half): a cancelled native
+    // run could leave this future pending forever. The
+    // bound is generous (a per-country run is minutes at
+    // most) and only ever fires on a wedged run; the
+    // native cancel completion is the other half.
+    Duration timeout = const Duration(minutes: 5),
+  }) async {
+    final m = await channel
+        .invokeMapMethod<dynamic, dynamic>('startPing', {'country': country})
+        .timeout(timeout);
     if (m == null) return const {};
     return m.map(
       (k, v) => MapEntry(

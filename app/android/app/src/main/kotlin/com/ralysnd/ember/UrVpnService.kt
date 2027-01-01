@@ -639,6 +639,29 @@ class UrVpnService : VpnService() {
                 val locationCode = intent.getStringExtra(EXTRA_LOCATION_CODE) ?: ""
                 val killSwitch =
                     intent.getBooleanExtra(EXTRA_KILL_SWITCH, false)
+                // Build 2262 (scan 26): validate BEFORE the
+                // claim — a start with no session claimed
+                // (displacing a healthy engine) and only then
+                // discovered it had nothing to run. A live
+                // session is kept; an idle service foregrounds
+                // (deadline) and fails on the record.
+                if (jwt.isEmpty()) {
+                    if (UrStateStore.running) {
+                        UrJournal.log(
+                            this,
+                            "start refused: no session; " +
+                                "live session kept",
+                        )
+                        return START_STICKY
+                    }
+                    inKillSwitch = killSwitch
+                    startInForeground()
+                    UrStateStore.serviceError =
+                        "No device session was handed to the engine."
+                    UrJournal.log(this, "start refused: no session")
+                    fail()
+                    return START_NOT_STICKY
+                }
                 EngineClaim.claim(this, EngineClaim.URNETWORK)
                 startInForeground()
                 // Build 2198 (2197 audit High 22): a second
@@ -675,23 +698,6 @@ class UrVpnService : VpnService() {
                 // only after the new one is up, and fail()
                 // re-holds the old TUN when the replacement
                 // never lands.
-                if (jwt.isEmpty()) {
-                    if (restart) {
-                        // A malformed START must not kill a
-                        // live session (build 2198).
-                        UrJournal.log(
-                            this,
-                            "start refused: no session; " +
-                                "live session kept",
-                        )
-                        return START_STICKY
-                    }
-                    UrStateStore.serviceError =
-                        "No device session was handed to the engine."
-                    UrJournal.log(this, "start refused: no session")
-                    fail()
-                    return START_NOT_STICKY
-                }
                 worker.execute {
                     try {
                         synchronized(sessionLock) {
@@ -950,7 +956,11 @@ class UrVpnService : VpnService() {
         val dup = pfd.dup()
         val ioFd = dup.detachFd()
         val generation = ++ioLoopGeneration
-        ioLoop = Sdk.newIoLoop(dev, ioFd, IoLoopDoneCallback {
+        // Build 2262 (scan 32): the detached fd has no owner
+        // until newIoLoop takes it — a throw there leaked
+        // it. Close it on failure and rethrow.
+        ioLoop = try {
+            Sdk.newIoLoop(dev, ioFd, IoLoopDoneCallback {
             // The packet pump ended. An end we did not ask
             // for, mid-session, is a death. (Our own closes
             // bump the generation first, so a stale callback
@@ -961,7 +971,11 @@ class UrVpnService : VpnService() {
             ) {
                 onSessionDied(generation, "the packet pump stopped")
             }
-        })
+            })
+        } catch (e: Throwable) {
+            runCatching { ParcelFileDescriptor.adoptFd(ioFd).close() }
+            throw e
+        }
         return true
     }
 

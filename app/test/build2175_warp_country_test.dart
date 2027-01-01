@@ -846,7 +846,10 @@ class _FakeClient extends WarpCountryClient {
   Future<Map<String, WarpCountryProbe>> getProbes() async => Map.of(_probes);
 
   @override
-  Future<Map<String, WarpCountryProbe>> startPing({String? country}) async {
+  Future<Map<String, WarpCountryProbe>> startPing({
+    String? country,
+    Duration timeout = const Duration(minutes: 5),
+  }) async {
     final de = gw(_dePrefix, 'DE', 'Nuremberg', verified: true);
     _probes[de.key] = probe(
       rttMs: 120,

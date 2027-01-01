@@ -330,6 +330,18 @@ Profile? _parseLinkRaw(String rawLink) {
   return null;
 }
 
+/// Build 2262 (scan 11): the import cap applies to EVERY
+/// subscription route. The link route capped in
+/// [parseLinksDetailed] and the SIP008/sing-box/Clash
+/// importers cap internally, but the Xray-JSON route
+/// returned unbounded — one document could grow the
+/// store without limit. Applied at every
+/// [parseSubscription] return so no route can bypass it.
+List<Profile> _cappedImported(List<Profile> profiles) =>
+    profiles.length <= kMaxImportedProfiles
+    ? profiles
+    : profiles.sublist(0, kMaxImportedProfiles);
+
 /// Parses a full subscription body (raw, base64 or a config-JSON array).
 /// [skipClash] (build 2098, post-2097 audit L9): the caller
 /// already ran the Clash importer over this exact text and
@@ -350,7 +362,7 @@ List<Profile> parseSubscription(String body, {bool skipClash = false}) {
       for (var i = 0; i < out.length; i++) {
         out[i].name = _fallbackName(out[i], i);
       }
-      return out;
+      return _cappedImported(out);
     }
     final asConfig = _parseConfigJson(variant);
     if (asConfig != null) {
@@ -365,23 +377,23 @@ List<Profile> parseSubscription(String body, {bool skipClash = false}) {
       for (var i = 0; i < out.length; i++) {
         out[i].name = _fallbackName(out[i], i);
       }
-      return out;
+      return _cappedImported(out);
     }
     // Clash YAML documents (build 2075, feature item 21):
     // a `proxies:` body is not a link list — route it to the
     // Clash importer before the link scan finds nothing.
     if (!skipClash && looksLikeClashYaml(variant)) {
       final clash = parseClashYaml(variant, newProfileId);
-      if (clash.profiles.isNotEmpty) return clash.profiles;
+      if (clash.profiles.isNotEmpty) return _cappedImported(clash.profiles);
     }
     final links = parseLinks(variant);
-    if (links.isNotEmpty) return links;
+    if (links.isNotEmpty) return _cappedImported(links);
     // A fully-encoded body that itself decoded to more base64: one
     // more level, no deeper.
     final inner = b64decode(variant);
     if (inner != null && inner != variant) {
       final links2 = parseLinks(inner);
-      if (links2.isNotEmpty) return links2;
+      if (links2.isNotEmpty) return _cappedImported(links2);
     }
   }
   return const [];

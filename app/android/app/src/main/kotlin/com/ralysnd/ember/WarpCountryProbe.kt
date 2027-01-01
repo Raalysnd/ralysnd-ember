@@ -173,6 +173,12 @@ class WarpCountryProbe(val context: Context) {
                 }
                 _state.value = _state.value.copy(running = false, testing = emptySet())
             } catch (e: kotlinx.coroutines.CancellationException) {
+                // Build 2262 (scan 5): a cancelled run still
+                // answers onDone (in the finally below) —
+                // rethrowing past it hung the startPing
+                // future forever.
+                // err stays null: a user cancel answers with
+                // the partial results, not an error.
                 _state.value = _state.value.copy(running = false, testing = emptySet())
                 throw e
             } catch (e: Exception) {
@@ -181,8 +187,11 @@ class WarpCountryProbe(val context: Context) {
                 _state.value = _state.value.copy(running = false, testing = emptySet(), error = e.message)
             } finally {
                 lanes.forEach { runCatching { it.stop() } }
+                // Exactly once: this finally is the single
+                // onDone site for success, failure and
+                // cancellation alike.
+                onDone(err)
             }
-            onDone(err)
         }
     }
 

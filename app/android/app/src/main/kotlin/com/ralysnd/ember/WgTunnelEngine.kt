@@ -110,6 +110,18 @@ object WgTunnelEngine {
     @Volatile
     private var backendRef: TunnelBackend? = null
 
+    /** Build 2262 (scan 6): the app context, kept so the
+     *  revoke callback (which carries none) can funnel
+     *  through the same unexpected-drop path as the
+     *  status collector. */
+    @Volatile
+    private var appContextRef: Context? = null
+
+    /** Serializes the unexpected-drop check-and-clear so
+     *  the collector and the revoke callback cannot both
+     *  run the hold/claim bookkeeping for one drop. */
+    private val dropLock = Any()
+
     @Volatile
     private var sessionName = ""
 
@@ -241,6 +253,7 @@ object WgTunnelEngine {
     private fun backend(context: Context): TunnelBackend {
         backendRef?.let { return it }
         val appContext = context.applicationContext ?: context
+        appContextRef = appContext
         installBackendLogFile(appContext)
         val provider = EmberWgApplicationProvider(appContext)
         val created = TunnelBackend(
@@ -293,75 +306,75 @@ object WgTunnelEngine {
                 ) {
                     // The tunnel vanished without our stop:
                     // a revoke, or the backend's own teardown.
-                    sessionActive = false
-                    if (!userStopped) {
-                        // Build 2127 (H4): the kill switch —
-                        // raise the library's lockdown (its
-                        // kill-switch VpnService blocks
-                        // everything outside the allowed set,
-                        // here empty) so the drop blackholes
-                        // instead of going direct, until the
-                        // user's own stop or a fresh start
-                        // disables it.
-                        var holdRaised = false
-                        if (sessionKillSwitch) {
-                            val held = runCatching {
-                                created.setKillSwitch(
-                                    KillSwitchConfig(
-                                        emptySet(),
-                                        metered = false,
-                                        dualStack = sessionDualStack,
-                                    ),
-                                )
-                            }.getOrNull()?.isSuccess == true
-                            if (held) {
-                                killSwitchHeld = true
-                                holdRaised = true
-                            } else {
-                                Log.w(
-                                    TAG,
-                                    "the kill-switch lockdown " +
-                                        "could not be raised",
-                                )
-                            }
-                        }
-                        // Build 2198 (Medium): a kill-switch
-                        // hold that could not be raised is
-                        // named in the problem the user sees,
-                        // not only in logcat — traffic is
-                        // going direct and they must know.
-                        recordProblem(
-                            "the AmneziaWG engine stopped; " +
-                                "the session was closed" +
-                                if (sessionKillSwitch &&
-                                    !holdRaised
-                                ) {
-                                    " — and the kill switch " +
-                                        "could not hold traffic, " +
-                                        "so it may go direct"
-                                } else {
-                                    ""
-                                },
-                        )
-                        // Build 2149 (audit A43-19): when no
-                        // lockdown holds the slot for this
-                        // dead session, the engine claim goes
-                        // back — every other post-claim exit
-                        // releases it (build 2126, A26-18);
-                        // this collector was the one path
-                        // that kept it forever. A raised hold
-                        // keeps the claim: the lockdown IS
-                        // WireGuard still owning the slot.
-                        if (!holdRaised) {
-                            EngineClaim.release(
-                                appContext, EngineClaim.WIREGUARD,
-                            )
-                        }
-                    }
+                    handleUnexpectedDrop(created, appContext)
                 }
             }
         }
         return created
+    }
+
+    /**
+     * Build 2262 (scan 6): ONE unexpected-drop funnel for
+     * the status collector AND the revoke callback. A
+     * revoke used to clear sessionActive itself, so the
+     * collector's condition never fired afterwards and
+     * the kill-switch hold / claim release were bypassed.
+     * Check-and-clear under dropLock: exactly one caller
+     * runs the bookkeeping per drop. Body is the
+     * collector's former inline logic, unchanged.
+     */
+    private suspend fun handleUnexpectedDrop(
+        created: TunnelBackend,
+        appContext: Context,
+    ) {
+        // Check-and-clear only under the lock (exactly one
+        // caller proceeds); the hold/claim work below runs
+        // outside it.
+        synchronized(dropLock) {
+            if (!sessionActive) return
+            sessionActive = false
+            if (userStopped) return
+        }
+        run {
+            var holdRaised = false
+            if (sessionKillSwitch) {
+                val held = runCatching {
+                    created.setKillSwitch(
+                        KillSwitchConfig(
+                            emptySet(),
+                            metered = false,
+                            dualStack = sessionDualStack,
+                        ),
+                    )
+                }.getOrNull()?.isSuccess == true
+                if (held) {
+                    killSwitchHeld = true
+                    holdRaised = true
+                } else {
+                    Log.w(
+                        TAG,
+                        "the kill-switch lockdown " +
+                            "could not be raised",
+                    )
+                }
+            }
+            recordProblem(
+                "the AmneziaWG engine stopped; " +
+                    "the session was closed" +
+                    if (sessionKillSwitch && !holdRaised) {
+                        " — and the kill switch " +
+                            "could not hold traffic, " +
+                            "so it may go direct"
+                    } else {
+                        ""
+                    },
+            )
+            if (!holdRaised) {
+                EngineClaim.release(
+                    appContext, EngineClaim.WIREGUARD,
+                )
+            }
+        }
     }
 
     /** The backend's system-session callback (iteration 2,
@@ -385,7 +398,15 @@ object WgTunnelEngine {
         override fun onStickyRestart() = onSystemSessionRequest()
 
         override fun onVpnRevoked() {
-            if (sessionActive && !userStopped) {
+            // Build 2262 (scan 6): funnel through the
+            // unexpected-drop path (kill-switch hold +
+            // claim release), never clear sessionActive
+            // here — that bypassed both.
+            val backend = backendRef
+            val context = appContextRef
+            if (backend != null && context != null) {
+                scope.launch { handleUnexpectedDrop(backend, context) }
+            } else if (sessionActive && !userStopped) {
                 sessionActive = false
                 recordProblem(
                     "the VPN permission was revoked; " +

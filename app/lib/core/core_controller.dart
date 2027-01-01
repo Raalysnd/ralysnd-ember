@@ -65,6 +65,12 @@ class CoreController extends ChangeNotifier {
   /// A quick retry while the core is starting, so the app shows it as soon
   /// as its API answers rather than at the next poll.
   Timer? _quick;
+
+  /// Build 2262 (29): consecutive quick retries — the
+  /// 250 ms retry backs off (250 ms doubling, 8 s cap)
+  /// instead of polling a dead/starting core at 4 Hz
+  /// forever; reset once the retry condition clears.
+  int _quickStreak = 0;
   bool _polling = false;
   int _tick = 0;
 
@@ -417,7 +423,14 @@ class CoreController extends ChangeNotifier {
         if ((unavailable?.problem == CoreProblem.starting || _failures > 0) &&
             _timer != null) {
           _quick?.cancel();
-          _quick = Timer(const Duration(milliseconds: 250), refresh);
+          final shift = _quickStreak > 5 ? 5 : _quickStreak;
+          _quickStreak++;
+          _quick = Timer(
+            Duration(milliseconds: 250 << shift),
+            refresh,
+          );
+        } else {
+          _quickStreak = 0;
         }
       }
     }
@@ -575,12 +588,23 @@ class CoreController extends ChangeNotifier {
   /// computer) and waits, briefly, until the core reports it.
   int _setOnGen = 0;
 
+  /// Build 2262 (scan 15): the latest caller's desired
+  /// power state. A superseded setOn whose own `on`
+  /// differs from this issues a corrective call toward
+  /// it before returning — otherwise its late-landing
+  /// turnOn(true) could leave Mozilla running after a
+  /// superseding setOn(false) had already completed.
+  /// (Serializing instead would delay an arbitration
+  /// stop behind a 90 s connect wait.)
+  bool _setOnDesired = false;
+
   Future<void> setOn(bool on) => _act(() async {
     // Build 2096 (post-2095 audit L25): a generation
     // token — overlapping setOn calls used to clear each
     // other's switching flag, so the UI read "not
     // switching" while a switch was still in flight.
     final gen = ++_setOnGen;
+    _setOnDesired = on;
     switchingProxy = true;
     notifyListeners();
     try {
@@ -601,7 +625,23 @@ class CoreController extends ChangeNotifier {
         // overwriting the newer call's state for up to ~3 s
         // after the user (or an arbitration stop) had
         // already reversed the toggle.
-        if (gen != _setOnGen) return;
+        if (gen != _setOnGen) {
+          // Build 2262 (scan 15): superseded — if the
+          // latest intent differs from what this call
+          // drove the core toward, correct toward the
+          // latest intent (a duplicate same-direction
+          // call is harmless) instead of leaving the
+          // core in this call's state.
+          if (on != _setOnDesired) {
+            try {
+              await (turnOn ?? _require().setPower)(_setOnDesired);
+            } catch (_) {
+              // Best effort: the superseding call owns the
+              // verdict and its own poll reports the truth.
+            }
+          }
+          return;
+        }
         status = next;
         final phase = next.state.phase;
         if (on && phase == Phase.running) break;

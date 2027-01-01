@@ -93,8 +93,34 @@ class QeliVpnService : VpnService() {
         config: String,
         killSwitch: Boolean,
     ) {
-        // A restart replaces the old session wholesale.
-        if (core != null || tun != null) stopTunnel(userInitiated = true)
+        // Build 2262 (scan 26): validate BEFORE claim and
+        // before tearing a live session down — a blank
+        // config displaced a healthy engine, then failed.
+        if (config.isBlank()) {
+            error = "Qeli could not start: the profile has no configuration"
+            log("Qeli: start refused — blank config")
+            if (core == null && tun == null && !running) {
+                phase = "error"
+                startInForeground()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+            return
+        }
+        // Build 2262 (scan 24): a restart replaces the old
+        // session wholesale, but the teardown joins the
+        // transport thread for up to 10 s — that ran on the
+        // MAIN thread here (ANR), and stopTunnel's stopSelf
+        // could destroy this same instance under the new
+        // session. Claim + foreground first (deadline),
+        // then teardown (internal, no stopSelf) and spawn
+        // on a background thread.
+        val replacing = core != null || tun != null || running
+        // This increment supersedes the old session's
+        // generation; the internal teardown below must
+        // NOT advance it again (it would supersede THIS
+        // start), so stopTunnel(stopService = false)
+        // leaves generation/userStop to the caller.
         val gen = generation.incrementAndGet()
         userStop.set(false)
         planApplied = false
@@ -118,6 +144,21 @@ class QeliVpnService : VpnService() {
         startInForeground()
         log("Qeli: starting \"$name\"")
         thread(name = "qeli-core") {
+            if (replacing) {
+                // Internal teardown of the previous session:
+                // join off-main, no stopSelf, no claim
+                // release (the new session just claimed).
+                stopTunnel(userInitiated = true, stopService = false)
+                if (gen != generation.get()) return@thread
+                // Teardown reset the shared state fields;
+                // this start is the live one again.
+                userStop.set(false)
+                instance = this
+                running = true
+                phase = "connecting"
+                killSwitchHeld = false
+                error = null
+            }
             try {
                 val caps = TransportCore.PLATFORM_ROUTES or
                     TransportCore.PLATFORM_DNS or
@@ -198,9 +239,14 @@ class QeliVpnService : VpnService() {
      * released by this same path.
      */
     @Synchronized
-    fun stopTunnel(userInitiated: Boolean): Boolean {
-        userStop.set(true)
-        generation.incrementAndGet()
+    fun stopTunnel(
+        userInitiated: Boolean,
+        stopService: Boolean = true,
+    ): Boolean {
+        if (stopService) {
+            userStop.set(true)
+            generation.incrementAndGet()
+        }
         val c = core
         core = null
         runCatching { c?.stop() }
@@ -216,10 +262,12 @@ class QeliVpnService : VpnService() {
         killSwitchHeld = false
         if (phase != "error" || userInitiated) phase = "idle"
         if (userInitiated) error = null
-        EngineClaim.release(this, EngineClaim.QELI)
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
-        if (instance === this) instance = null
+        if (stopService) {
+            EngineClaim.release(this, EngineClaim.QELI)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            if (instance === this) instance = null
+        }
         return confirmed
     }
 

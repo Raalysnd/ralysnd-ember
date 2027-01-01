@@ -93,8 +93,35 @@ class ZurvanController extends ChangeNotifier {
     );
   }
 
+  /// Build 2262 (scan 16): refresh coalescing, the Mozilla
+  /// _polling discipline — overlapping reads raced and the
+  /// slower (staler) verdict won. A poll tick joins the
+  /// in-flight read; an explicit refresh queues ONE
+  /// trailing read so its caller still gets post-call
+  /// state (e.g. right after connect).
+  Future<void>? _refreshInFlight;
+
+  Future<void> refresh({bool poll = false}) {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) {
+      if (poll) return inFlight;
+      return inFlight.then((_) => refresh(), onError: (_) => refresh());
+    }
+    final future = _refreshOnce(poll: poll);
+    _refreshInFlight = future;
+    future.then(
+      (_) {
+        if (identical(_refreshInFlight, future)) _refreshInFlight = null;
+      },
+      onError: (_) {
+        if (identical(_refreshInFlight, future)) _refreshInFlight = null;
+      },
+    );
+    return future;
+  }
+
   /// [poll] ticks notify only on change (2212 L7).
-  Future<void> refresh({bool poll = false}) async {
+  Future<void> _refreshOnce({bool poll = false}) async {
     final before = _state;
     final beforeUp = upRate;
     final beforeDown = downRate;

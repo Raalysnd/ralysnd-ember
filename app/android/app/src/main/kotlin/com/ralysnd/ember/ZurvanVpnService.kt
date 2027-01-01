@@ -93,8 +93,29 @@ class ZurvanVpnService : VpnService() {
         config: String,
         killSwitch: Boolean,
     ) {
-        // A restart replaces the old session wholesale.
-        if (tun != null || running) stopTunnel(userInitiated = true)
+        // Build 2262 (scan 24/26 shape): validate before
+        // claim/teardown — a blank config must not destroy
+        // a live session or displace a healthy engine.
+        if (config.isBlank()) {
+            error = "Zurvan could not start: the profile has no configuration"
+            log("Zurvan: start refused — blank config")
+            if (tun == null && !running) {
+                phase = "error"
+                startInForeground()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+            return
+        }
+        // Build 2262 (scan 24): replace-session teardown is
+        // internal (no stopSelf on the instance the new
+        // session then runs on) and off the main thread.
+        val replacing = tun != null || running
+        // This increment supersedes the old session's
+        // generation; the internal teardown below must
+        // NOT advance it again (it would supersede THIS
+        // start), so stopTunnel(stopService = false)
+        // leaves generation/userStop to the caller.
         val gen = generation.incrementAndGet()
         userStop.set(false)
         tunApplied = false
@@ -117,10 +138,21 @@ class ZurvanVpnService : VpnService() {
         startInForeground()
         log("Zurvan: starting \"$name\"")
         thread(name = "zurvan-core") {
+            if (replacing) {
+                stopTunnel(userInitiated = true, stopService = false)
+                if (gen != generation.get()) return@thread
+                userStop.set(false)
+                instance = this
+                running = true
+                phase = "connecting"
+                killSwitchHeld = false
+                error = null
+            }
             try {
                 if (!ZurvanCore.available(this)) {
                     failSession(
                         "the Zurvan core is missing from this build",
+                        gen,
                     )
                     return@thread
                 }
@@ -133,7 +165,7 @@ class ZurvanVpnService : VpnService() {
                 startProtectServer(path)
                 val protectRc = ZurvanCore.setProtectPath(path)
                 if (protectRc != 0) {
-                    failSession("Zurvan protect socket refused (rc=$protectRc)")
+                    failSession("Zurvan protect socket refused (rc=$protectRc)", gen)
                     return@thread
                 }
                 val pfd = buildTun()
@@ -141,6 +173,7 @@ class ZurvanVpnService : VpnService() {
                     failSession(
                         "VPN interface could not be established " +
                             "(permission not granted?)",
+                        gen,
                     )
                     return@thread
                 }
@@ -149,10 +182,15 @@ class ZurvanVpnService : VpnService() {
                 ipv6Captured = true
                 val attachRc = ZurvanCore.attachTunFd(pfd.fd)
                 if (attachRc != 0) {
-                    failSession("Zurvan TUN attach refused (rc=$attachRc)")
+                    failSession("Zurvan TUN attach refused (rc=$attachRc)", gen)
                     return@thread
                 }
                 if (gen != generation.get() || userStop.get()) {
+                    // Build 2262 (scan 25): close THIS start's
+                    // TUN on the stop race — it leaked. Only
+                    // if it is still the field's TUN (a
+                    // successor's must never be closed here).
+                    if (tun === pfd) closeTun()
                     return@thread
                 }
                 val rc = ZurvanCore.startLive(config)
@@ -160,11 +198,13 @@ class ZurvanVpnService : VpnService() {
                     failSession(
                         "the Zurvan core refused the config (rc=$rc: " +
                             "${startRcMeaning(rc)})",
+                        gen,
                     )
                     return@thread
                 }
                 if (gen != generation.get() || userStop.get()) {
                     runCatching { ZurvanCore.stop() }
+                    if (tun === pfd) closeTun()
                     return@thread
                 }
                 phase = "unproven"
@@ -177,7 +217,7 @@ class ZurvanVpnService : VpnService() {
                 verifyThroughCore(gen)
             } catch (e: Throwable) {
                 if (gen == generation.get() && !userStop.get()) {
-                    failSession("Zurvan could not start: ${e.message}")
+                    failSession("Zurvan could not start: ${e.message}", gen)
                 }
             }
         }
@@ -329,10 +369,19 @@ class ZurvanVpnService : VpnService() {
         }
     }
 
-    private fun failSession(reason: String) {
+    private fun failSession(reason: String, gen: Int = -1) {
+        // Build 2262 (scan 25): a superseded start's failure
+        // must not tear down its successor.
+        if (gen != -1 && gen != generation.get()) return
         error = reason
         log("Zurvan: $reason")
-        val hold = killSwitchArmed && tunApplied && tun != null
+        // Build 2262 (scan 25): hold ONLY a traffic-proven
+        // session (phase connected) — a never-connected
+        // start failure held a TUN that had never carried
+        // traffic, blackholing the device on a config that
+        // simply never worked.
+        val hold = killSwitchArmed && tunApplied && tun != null &&
+            phase == "connected"
         running = false
         phase = "error"
         runCatching { ZurvanCore.stop() }
@@ -360,9 +409,14 @@ class ZurvanVpnService : VpnService() {
      * by this same path.
      */
     @Synchronized
-    fun stopTunnel(userInitiated: Boolean): Boolean {
-        userStop.set(true)
-        generation.incrementAndGet()
+    fun stopTunnel(
+        userInitiated: Boolean,
+        stopService: Boolean = true,
+    ): Boolean {
+        if (stopService) {
+            userStop.set(true)
+            generation.incrementAndGet()
+        }
         runCatching { ZurvanCore.stop() }
         runCatching { ZurvanCore.setProtectPath(null) }
         statsThread?.interrupt()
@@ -374,10 +428,12 @@ class ZurvanVpnService : VpnService() {
         killSwitchHeld = false
         if (phase != "error" || userInitiated) phase = "idle"
         if (userInitiated) error = null
-        EngineClaim.release(this, EngineClaim.ZURVAN)
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
-        if (instance === this) instance = null
+        if (stopService) {
+            EngineClaim.release(this, EngineClaim.ZURVAN)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            if (instance === this) instance = null
+        }
         return confirmed
     }
 

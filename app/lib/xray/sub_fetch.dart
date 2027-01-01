@@ -557,6 +557,15 @@ class ResilientSubResult {
   final List<SubFetchAttempt> attempts;
 }
 
+/// Build 2262 (scan 9): resilient fetches serialize on
+/// this chain. The transports mutate the GLOBAL
+/// [subFetchProxyDirective] (clear for direct/mirror, set
+/// for via-tunnel) around their leg; two concurrent
+/// refreshes interleaved those mutations, so a leg could
+/// dial with the other refresh's directive — direct when
+/// it claimed tunnel, or tunnel when it claimed direct.
+Future<void> _resilientFetchChain = Future<void>.value();
+
 /// Build 2159 (B3): tries [transports] in order and
 /// returns the first success. A transport is only tried
 /// when every earlier one failed. When ALL fail, the LAST
@@ -568,8 +577,40 @@ class ResilientSubResult {
 /// not a fetch result, so it never masks a real failure:
 /// the last non-precondition error is thrown instead, and
 /// the precondition error surfaces only when it is the
-/// only kind on record.
+/// only kind on record. Build 2262 (scan 9): calls
+/// serialize on [_resilientFetchChain] (see there).
 Future<ResilientSubResult> fetchSubscriptionResilient(
+  String url, {
+  required List<SubFetchTransport> transports,
+  String certPin = '',
+  String hwid = '',
+  Map<String, String> headers = const {},
+  String fallbackUrl = '',
+  Map<String, String> hosts = const {},
+  bool allowCleartext = false,
+  bool allowCleartextFallback = false,
+  void Function(SubFetchAttempt attempt)? onAttempt,
+}) {
+  final run = _resilientFetchChain.then(
+    (_) => _fetchSubscriptionResilientOnce(
+      url,
+      transports: transports,
+      certPin: certPin,
+      hwid: hwid,
+      headers: headers,
+      fallbackUrl: fallbackUrl,
+      hosts: hosts,
+      allowCleartext: allowCleartext,
+      allowCleartextFallback: allowCleartextFallback,
+      onAttempt: onAttempt,
+    ),
+  );
+  // The chain itself never carries an error forward.
+  _resilientFetchChain = run.then((_) {}, onError: (_) {});
+  return run;
+}
+
+Future<ResilientSubResult> _fetchSubscriptionResilientOnce(
   String url, {
   required List<SubFetchTransport> transports,
   String certPin = '',
