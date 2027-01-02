@@ -517,6 +517,17 @@ class Converge {
     }
     const claimed = [];
     for (const s of survivors) {
+      /* BUILD 2109 M-ENG1: re-check ownership immediately
+       * before the kill — a core spawned/adopted between
+       * classification and here is live, never an orphan. */
+      try {
+        const ownedNow = d.ownedPids ? await d.ownedPids() : null;
+        if (ownedNow && ownedNow.has(s.pid)) {
+          this._log('ember-host: converge orphans: pid ' + s.pid +
+            ' became owned before the kill — skipped, live session preserved');
+          continue;
+        }
+      } catch {}
       let killed = false;
       try { killed = !!(await d.killProcess(s.pid, s.image)); } catch { killed = false; }
       if (killed) claimed.push(s);

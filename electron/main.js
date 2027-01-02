@@ -5441,6 +5441,10 @@ runMainEntry({
     };
     releaseHandles();
     const { runUninstallCleanup } = require('./host/uninstall-cleanup');
+    /* BUILD 2109 L-ENG4: uninstall leaves no autostart entry
+     * pointing at a deleted exe (best-effort, same HKCU). */
+    try { app.setLoginItemSettings({ openAtLogin: false }); }
+    catch (e) { try { hostLog.log('ember-host: uninstall cleanup: login item removal failed: ' + String((e && e.message) || e)); } catch {} }
     try {
       return await runUninstallCleanup({ deleteData, releaseHandles });
     } finally {

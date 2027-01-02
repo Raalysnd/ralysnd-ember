@@ -55,6 +55,8 @@ ok(pre.includes('ELECTRON_RUN_AS_NODE') && pre.includes('GetCurrentProcessId'), 
 }
 ok(read('host/proc-manager.js').includes('registryOwnedPids()'), 'M-ENG1 reap union');
 ok(read('host/integration.js').includes('registryOwnedPids'), 'M-ENG1 converge union');
+ok(read('host/converge.js').includes('became owned before the kill'), 'M-ENG1 re-check before kill');
+ok(main.includes('uninstall cleanup: login item removal failed'), 'L-ENG4 uninstall removes autostart');
 /* M-ENG2 killswitch seal */
 ok(main.includes('killswitchSealed2109') && main.includes('killswitchChain2109'), 'M-ENG2 seal+chain');
 ok(read('host/killswitch-helper.js').includes('terminateInFlightSync'), 'M-ENG2 terminate in-flight arm');
