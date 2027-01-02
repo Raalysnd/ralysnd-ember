@@ -51,8 +51,11 @@ import sys
 # Mozilla LAN-proxy fail-closed guard; CI rebuilds core.aar
 # from this pinned source (source-only gate), committed
 # AAR byte pin unchanged until next local gomobile rebuild.
+# Build 2264 (scan M16/M18): source pin re-pointed for the
+# Android DoH fallback default + upstream keepalive 30s;
+# CI rebuilds core.aar from this pinned source.
 RECORDED = {
-    "core_src_sha256": "833d2a8daeff32d95e1f5346efe6830fc5d636150e5d19a7b0ca5af8bbfaec5c",
+    "core_src_sha256": "75b21f9c6a31e05a8f99a2f2ad406c25bf96772cb4aaed0395aa64db96044cd0",
     "core_aar_sha256": "0d9e8a0d2e869751f7abd73057180a62138f5b78426b01ff19a1d5881f07e14f",
 }
 
