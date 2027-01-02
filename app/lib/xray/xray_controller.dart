@@ -671,6 +671,156 @@ bool wgLiveTestRefused({
     connectedProfileId.isNotEmpty &&
     profileId == connectedProfileId;
 
+/// Build 2264 (H1/H2): whether byte counters prove a
+/// session is CARRYING traffic — real bytes moved in
+/// BOTH directions. The downlink floor (1 KiB) sits far
+/// above a proof fetch's own trace body / handshake
+/// chatter and far below any real browsing, so a
+/// proof-target failure beside genuine user traffic
+/// reads as carrying, while a silent peer (uplink
+/// only, or a trickle of local error bytes) does not.
+/// Pure, so the truth table is unit-locked.
+bool sessionByteCarrying({required int upBytes, required int downBytes}) =>
+    upBytes > 0 && downBytes >= 1024;
+
+/// Build 2264 (H1): the same verdict on counter DELTAS
+/// across a proof window (the plain-WG leg baselines
+/// the TUN counters at leg start, so bytes from a
+/// previous session or the connect churn never count).
+bool proofWindowByteCarrying({required int upDelta, required int downDelta}) =>
+    sessionByteCarrying(upBytes: upDelta, downBytes: downDelta);
+
+/// Build 2264 (H3): whether a not-running state sample
+/// may be acted on as a DROP. One false sample never
+/// drops a session that was running: the lenient state
+/// read folds a channel error into running=false, and
+/// a single such sample used to tear down expectation,
+/// stop sidecars and arm reconnect over a healthy
+/// tunnel. Two CONSECUTIVE strict not-running samples
+/// confirm the drop (the sidecar-supervision debounce
+/// shape); a sample carrying positive evidence of its
+/// own end — the user's notification stop, a pause, or
+/// the kill-switch hold — is believed at once, as is a
+/// false sample when nothing was expected running.
+/// Pure, so the truth table is unit-locked.
+bool sessionDropConfirmed({
+  required int consecutiveFalseSamples,
+  required bool wasRunning,
+  required bool userStopped,
+  required bool paused,
+  required bool killSwitchHeld,
+}) {
+  if (userStopped || paused || killSwitchHeld) return true;
+  if (!wasRunning) return true;
+  return consecutiveFalseSamples >= 2;
+}
+
+/// Build 2264 (M7): whether two WireGuard profiles name
+/// the SAME server peer for the SAME client identity —
+/// same interface secret key, same peer public key,
+/// and a shared endpoint (primary or fallback). A
+/// throwaway-core test handshake from such a profile
+/// steals the live peer's roaming endpoint exactly
+/// like testing the live profile itself (the 2243
+/// mechanism), even under a different profile id (a
+/// duplicate import, a sibling copy). Empty keys never
+/// match: an unkeyed profile cannot handshake at all.
+/// Pure, so the truth table is unit-locked.
+bool wgSamePeerIdentity({
+  required String secretKeyA,
+  required String secretKeyB,
+  required String peerPublicKeyA,
+  required String peerPublicKeyB,
+  required Set<String> endpointsA,
+  required Set<String> endpointsB,
+}) =>
+    secretKeyA.isNotEmpty &&
+    secretKeyA == secretKeyB &&
+    peerPublicKeyA.isNotEmpty &&
+    peerPublicKeyA == peerPublicKeyB &&
+    endpointsA.intersection(endpointsB).isNotEmpty;
+
+/// Build 2264 (H4/H5): the DPI Lab run-claim verdict —
+/// a new run may claim the slot only when no run owns
+/// it, or the owning flag is stale (its finally never
+/// ran). The heal and the claim are ONE synchronous
+/// step in runDpiLab: the stale flag is never cleared
+/// into an unclaimed window another run (or a connect)
+/// can slip through. Pure.
+bool dpiLabClaimDue({required bool running, required bool stale}) =>
+    !running || stale;
+
+/// Build 2264 (H5): whether a Lab run's finally /
+/// heartbeat may still touch the shared run state —
+/// only the CURRENT generation may. A superseded run
+/// (healed as stale, then a newer run claimed) must
+/// never clear the newer run's flag, heartbeat or
+/// native marker when its own finally finally lands.
+/// Pure.
+bool dpiLabGenerationCurrent({
+  required int runGeneration,
+  required int activeGeneration,
+}) => runGeneration != 0 && runGeneration == activeGeneration;
+
+/// Build 2264 (M9): whether a remembered Lab win will
+/// ACTUALLY dial on Xray for this connect — the full
+/// can-fire table concordServed's suppression leg must
+/// mirror. Suppressing Concord for a win the Lab dial
+/// will not apply (candidate no longer applies to the
+/// profile, a shape-cache win outranks it, another
+/// sidecar owns the dial) silently downgraded the
+/// session to a plain Xray dial for no strategy.
+/// Every leg is a veto; Stock never suppresses (it is
+/// the stored profile itself). Pure.
+bool dpiLabWinCanFire({
+  required bool labEnabled,
+  required bool winPresent,
+  required bool winIsStock,
+  required bool winAppliesToProfile,
+  required bool candidateApplies,
+  required bool shapeCacheWinPresent,
+  required bool otherSidecarServes,
+}) =>
+    labEnabled &&
+    winPresent &&
+    !winIsStock &&
+    winAppliesToProfile &&
+    candidateApplies &&
+    !shapeCacheWinPresent &&
+    !otherSidecarServes;
+
+/// Build 2264 (M6): whether a conditional watcher
+/// (adaptive failover, stall watchdog/probe/failover,
+/// priority recovery) must stand down for this
+/// session kind. WireGuard sessions — AWG, ordinary
+/// plain-WG and exit-chain WG alike — are out of
+/// scope for every SOCKS-probe/shape watcher: an idle
+/// WG peer's stale handshake is not a death, the
+/// shapes do not apply to its dial, and a probe
+/// failure used to switch/rotate a healthy quiet
+/// tunnel. Pure.
+bool watcherStandsDownForWg({
+  required bool awgSession,
+  required bool wireguardProfile,
+  required bool wireguardDetour,
+  required bool wgWstunnelSession,
+}) => awgSession || wireguardProfile || wireguardDetour || wgWstunnelSession;
+
+/// Build 2264 (M6): the stall failover's move verdict.
+/// A flat downlink alone is an IDLE tunnel, not a
+/// stalled one: the session moves only when uplink
+/// demand advanced across the stall window (something
+/// is actually trying to use it), the downlink never
+/// answered, AND a live traffic probe through the
+/// tunnel failed. A probe that answers — or no demand
+/// at all — keeps the session exactly where it is.
+/// Pure.
+bool stallFailoverMoveDue({
+  required bool downlinkFlat,
+  required bool uplinkAdvanced,
+  required bool probeAnswered,
+}) => downlinkFlat && uplinkAdvanced && !probeAnswered;
+
 /// Build 2242: honest proof dialer label — a plain
 /// WireGuard session dials via the WG outbound, not
 /// generic 'xray' (owner report named dialer: xray for
@@ -745,7 +895,14 @@ bool concordProofFallbackDue({
   required bool generationCurrent,
   required bool sessionPaused,
   required bool sessionUserStopped,
+  // Build 2264 (H2): a session already carrying real
+  // bidirectional bytes is working even when the proof
+  // TARGET failed (blocked proof host, slow first byte) —
+  // the fallback must never reconnect it. Only a
+  // zero-traffic session with a failed proof falls back.
+  bool byteCarrying = false,
 }) {
+  if (byteCarrying) return false;
   if (!sessionRunning) return false;
   if (!expectRunning) return false;
   if (!generationCurrent) return false;
@@ -2484,6 +2641,25 @@ class XrayController extends ChangeNotifier {
   /// ([dpiLabRunFlagStale]) reads it at the next run start.
   int _dpiLabRunStartedAtMs = 0;
 
+  /// Build 2264 (H4/H5): the Lab run generation — every
+  /// claim takes the next number, and only the run
+  /// whose generation is still [_dpiLabActiveGen] may
+  /// clear the shared run state (flag, heartbeat,
+  /// native marker, Concord suppression) in its
+  /// finally. A run healed as stale and superseded by
+  /// a newer claim can no longer wipe the newer run's
+  /// state when its own finally lands.
+  int _dpiLabRunGen = 0;
+  int _dpiLabActiveGen = 0;
+
+  /// Build 2264 (H5): the current run's MONOTONIC
+  /// clock — the stale-flag judge reads elapsed time
+  /// from this stopwatch, never the wall clock, so a
+  /// device clock change (NTP step, manual set) can
+  /// neither stale a live run nor immortalise a dead
+  /// one. Null when no run owns the slot.
+  Stopwatch? _dpiLabRunClock;
+
   /// Build 2263: why the last Lab run refused to start, in
   /// plain words for the page's toast — '' when the last
   /// run started. Up to 2262 every refusal returned the
@@ -2937,6 +3113,15 @@ class XrayController extends ChangeNotifier {
       return;
     }
     _dpiLabCancelRequested = true;
+    // Build 2264 (M8): lift the run-scoped Concord
+    // suppression NOW, not in the run's finally — a
+    // user connect cancelling the run for the SAME
+    // profile used to dial Xray (suppression still
+    // armed while the run wound down) instead of the
+    // Concord dial every normal connect takes. The
+    // cancelled run grades nothing further, so no
+    // probe can be shaped by the lifted suppression.
+    _labConcordSuppressedProfileId = '';
     diagnostics.add(
       'dpilab',
       'DPI Lab run cancelled — a connect or stop was '
@@ -3572,7 +3757,6 @@ class XrayController extends ChangeNotifier {
   Future<void> cancelDpiLabRunForUserAction({bool stopOrigin = false}) async {
     if (!_dpiLabRunning) return;
     _cancelDpiLabRunForConnect(stopOrigin: stopOrigin);
-    if (stopOrigin && _labRestoreDial) {}
     _releaseLabPhaseConnecting();
     while (_labRestoreDial) {
       final done = _labRestoreCompleter;
@@ -5068,6 +5252,29 @@ class XrayController extends ChangeNotifier {
   /// Xray session that replaces it is never swapped
   /// back (no loop).
   int _concordProofFallbackForSinceMs = 0;
+
+  /// Build 2264 (H3): consecutive strict not-running
+  /// poll samples for a session that was running — the
+  /// drop debounce (see [sessionDropConfirmed]). Reset
+  /// by any running sample and when a drop is acted on.
+  int _dropFalseSamples = 0;
+
+  /// Build 2264 (H3): the failed-state-read journal
+  /// latch — one line per outage, reset by the next
+  /// successful read, so a wedged channel cannot spam
+  /// the journal at poll cadence.
+  bool _stateReadFailureJournaled = false;
+
+  /// Build 2264 (M5): the session start the one Concord
+  /// supervision degrade has been spent for — a dead
+  /// Concord degrades to the plain dial once per
+  /// session, never a degrade loop.
+  int _concordDegradeForSinceMs = 0;
+
+  /// Build 2264 (M6): the session start a watcher
+  /// stand-down for a WireGuard session was journaled
+  /// for — once per session, not per poll tick.
+  int _wgWatcherStandDownJournaledFor = 0;
   // Build 2233 (#8/#4): one 0-RTT retry / fingerprint cycle
   // per session start, latched like the Concord fallback.
   int _zeroRttRetryForSinceMs = 0;
@@ -12192,8 +12399,34 @@ class XrayController extends ChangeNotifier {
     if (_disposed) return;
     final bridgeUpBefore = state.upBytes;
     final bridgeDownBefore = state.downBytes;
-    state = _stampVerified(await XrayPlatform.state());
+    final sample = await XrayPlatform.state();
     if (_disposed) return;
+    // Build 2264 (H3): a FAILED state read (the lenient
+    // read folds a channel error into the stopped
+    // shape) proves nothing — over a running session it
+    // must not clear expectation/identity below as if
+    // the session dropped. Keep the last known state;
+    // the next successful read judges. Outside a Lab
+    // run only: the Lab's own judges read their own
+    // samples and keep their fail-closed shape.
+    if (sample.isFailedSample &&
+        state.running &&
+        !_dpiLabRunning &&
+        !_labRealCheckActive) {
+      if (!_stateReadFailureJournaled) {
+        _stateReadFailureJournaled = true;
+        diagnostics.add(
+          'connect',
+          'A session state read failed; keeping the last '
+              'known session state instead of treating it '
+              'as a drop.',
+          ok: false,
+        );
+      }
+      return;
+    }
+    _stateReadFailureJournaled = false;
+    state = _stampVerified(sample);
     // 2208r3 (G1): the Xray sample knows no Bridge
     // counters — a refresh over a live Bridge session
     // must not zero the folded counters (transfer row
@@ -12959,11 +13192,79 @@ class XrayController extends ChangeNotifier {
     // supervision; delegating here too read
     // BridgePlatform.stateStrict twice per period.
     if (bridgeSessionActive) return;
-    final sample = await XrayPlatform.state();
+    // Build 2264 (H3): STRICT sample — the lenient read
+    // folds a channel error into running=false, and
+    // one such false sample used to run the whole drop
+    // path (expectation cleared, sidecars stopped,
+    // reconnect armed) over a healthy tunnel. A failed
+    // read is unknown, never a drop: keep the last
+    // known state and let the next tick judge (the
+    // sidecar-supervision shape).
+    XrayState sample;
+    try {
+      sample = await XrayPlatform.stateStrict();
+    } catch (_) {
+      if (!_stateReadFailureJournaled) {
+        _stateReadFailureJournaled = true;
+        diagnostics.add(
+          'connect',
+          'A session state read failed; keeping the last '
+              'known session state instead of treating it '
+              'as a drop.',
+          ok: false,
+        );
+      }
+      return;
+    }
+    if (sample.isFailedSample) {
+      if (!_stateReadFailureJournaled) {
+        _stateReadFailureJournaled = true;
+        diagnostics.add(
+          'connect',
+          'A session state sample was unreadable; '
+              'keeping the last known session state '
+              'instead of treating it as a drop.',
+          ok: false,
+        );
+      }
+      return;
+    }
+    _stateReadFailureJournaled = false;
     // 2208r2 (A1): the Bridge connected inside this
     // tick's sample read — same exemption, judged on
     // the fresh flag before any state is stamped.
     if (bridgeSessionActive) return;
+    // Build 2264 (H3): drop debounce — one strict
+    // not-running sample never drops a session that
+    // was running; two consecutive confirm it (see
+    // [sessionDropConfirmed]). The first false sample
+    // is journaled and the last known state stands, so
+    // a transient native false cannot stop sidecars or
+    // arm a reconnect over a live tunnel.
+    if (sample.running) {
+      _dropFalseSamples = 0;
+    } else {
+      final confirmed = sessionDropConfirmed(
+        consecutiveFalseSamples: _dropFalseSamples + 1,
+        wasRunning:
+            (_lastSample?.running ?? false) || _expectRunning || state.running,
+        userStopped: sample.userStopped,
+        paused: sample.paused,
+        killSwitchHeld: sample.killSwitchHeld,
+      );
+      if (!confirmed) {
+        _dropFalseSamples++;
+        diagnostics.add(
+          'connect',
+          'One state sample read not-running for a live '
+              'session; waiting for a second sample '
+              'before treating it as a drop.',
+          ok: false,
+        );
+        return;
+      }
+      _dropFalseSamples = 0;
+    }
     final now = DateTime.now();
     final last = _lastSample;
     final lastAt = _lastSampleAt;
@@ -13158,22 +13459,11 @@ class XrayController extends ChangeNotifier {
               return;
             }
           } else {
-            diagnostics.add(
-              'connect',
-              'The $_sidecarLabel '
-                  'stopped mid-session; the session is being '
-                  'recovered.',
-              ok: false,
-            );
-            unawaited(
-              XrayPlatform.stop().catchError((Object e) {
-                diagnostics.add(
-                  'connect',
-                  'Session recovery stop failed: $e',
-                  ok: false,
-                );
-              }),
-            );
+            // Build 2264 (M5): recovery degrades a dead
+            // Concord to the plain dial instead of
+            // stopping the whole session (and never
+            // dual-stops an AWG session).
+            unawaited(_recoverDeadSidecarSession('stopped mid-session'));
           }
         } else if (!st.ready) {
           // Build 2125 (audit A25-27 / P-32): the listener
@@ -13205,21 +13495,11 @@ class XrayController extends ChangeNotifier {
                 return;
               }
             } else {
-              diagnostics.add(
-                'connect',
-                'The $_sidecarLabel '
-                    'is running but its listener stopped '
-                    'answering; the session is being recovered.',
-                ok: false,
-              );
+              // Build 2264 (M5): as the dead-process arm
+              // above — degrade Concord, never dual-stop
+              // AWG, recovery stop only as the fallback.
               unawaited(
-                XrayPlatform.stop().catchError((Object e) {
-                  diagnostics.add(
-                    'connect',
-                    'Session recovery stop failed: $e',
-                    ok: false,
-                  );
-                }),
+                _recoverDeadSidecarSession('listener stopped answering'),
               );
             }
           }
@@ -13505,10 +13785,17 @@ class XrayController extends ChangeNotifier {
     // Build 2190: no watcher moves a session during a Lab
     // run (see _dpiLabRunning) — defence in depth beside
     // the poll tick's stand-down, for any direct caller.
+    // Build 2264 (M6): ordinary/exit WireGuard stands
+    // this watcher down exactly like AWG — three failed
+    // SOCKS probes on an idle WG peer used to switch a
+    // healthy quiet tunnel to another server.
+    if (settings.adaptiveFailover && state.running && _isWireGuardSession) {
+      _journalWgWatcherStandDown('Adaptive failover');
+    }
     if (!settings.adaptiveFailover ||
         _dpiLabRunning ||
         !state.running ||
-        awgSession ||
+        _isWireGuardSession ||
         connecting ||
         _switchBusy ||
         _wdBusy ||
@@ -14340,6 +14627,13 @@ class XrayController extends ChangeNotifier {
   int _stallLastDown = -1;
   DateTime? _stallSince;
 
+  /// Build 2264 (M6): the uplink total when the current
+  /// stall window opened — the demand evidence the
+  /// stall failover now requires before it may move a
+  /// session (a flat downlink with a flat uplink is an
+  /// idle tunnel, not a stalled one).
+  int _stallUpAtStart = -1;
+
   /// Feature #13 state: the last exit re-check and the last
   /// exit identity journaled.
   DateTime _exitCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -14479,32 +14773,89 @@ class XrayController extends ChangeNotifier {
     if (!settings.stallFailover) {
       _stallSince = null;
       _stallLastDown = -1;
+      _stallUpAtStart = -1;
       return;
     }
     // Build 2190: the stall failover does not move a
     // session during a Lab run (see _dpiLabRunning).
     if (_dpiLabRunning) return;
     if (!sample.running || connecting || _switchBusy) return;
+    // Build 2264 (M6): AWG/WireGuard exclusion — an
+    // idle WG peer's flat downlink is its normal state,
+    // and this watcher used to move a healthy quiet
+    // tunnel purely for being unused.
+    if (_isWireGuardSession) {
+      _journalWgWatcherStandDown('Stall failover');
+      _stallSince = null;
+      _stallLastDown = -1;
+      _stallUpAtStart = -1;
+      return;
+    }
     if (_stallLastDown < 0 || sample.downBytes != _stallLastDown) {
       _stallLastDown = sample.downBytes;
       _stallSince = null;
+      _stallUpAtStart = sample.upBytes;
       return;
     }
-    _stallSince ??= DateTime.now();
+    if (_stallSince == null) {
+      _stallSince = DateTime.now();
+      _stallUpAtStart = sample.upBytes;
+    }
     final window = Duration(
       seconds: settings.stallFailoverSeconds < 5
           ? 5
           : settings.stallFailoverSeconds,
     );
     if (DateTime.now().difference(_stallSince!) < window) return;
+    final uplinkAdvanced =
+        _stallUpAtStart >= 0 && sample.upBytes > _stallUpAtStart;
     _stallSince = null;
     _stallLastDown = -1;
+    _stallUpAtStart = -1;
+    // Build 2264 (M6): demand + traffic probe. No
+    // uplink demand across the window means an idle
+    // tunnel — never moved. With demand, one real
+    // probe through the tunnel decides: an answering
+    // tunnel stays, however flat its downlink looked.
+    if (!uplinkAdvanced) {
+      diagnostics.add(
+        'stall',
+        'No downlink for ${window.inSeconds}s, but no '
+            'traffic was trying to use the tunnel either '
+            '— idle, not stalled; the session stays.',
+      );
+      return;
+    }
+    final probeMs = await XrayPlatform.tunnelCheck(
+      settings.socksPort,
+      socksUser: _socksUser,
+      socksPass: _socksPass,
+    );
+    if (_dpiLabRunning || !state.running || connecting || _switchBusy) {
+      return;
+    }
+    if (!stallFailoverMoveDue(
+      downlinkFlat: true,
+      uplinkAdvanced: uplinkAdvanced,
+      probeAnswered: probeMs >= 0,
+    )) {
+      diagnostics.add(
+        'stall',
+        'Downlink flat for ${window.inSeconds}s, but a '
+            'probe through the tunnel answered in '
+            '$probeMs ms — the session stays.',
+        ok: true,
+      );
+      return;
+    }
     final current = sessionProfile;
     if (current == null) return;
     diagnostics.add(
       'stall',
-      'No downlink for ${window.inSeconds}s — the stall '
-          'failover is moving the session.',
+      'No downlink for ${window.inSeconds}s while '
+          'traffic was trying, and a probe through the '
+          'tunnel failed — the stall failover is moving '
+          'the session.',
       ok: false,
     );
     final next = fallbackGroupMembers(current)
@@ -14558,7 +14909,10 @@ class XrayController extends ChangeNotifier {
         _priorityRecoveryBusy ||
         _reconnectTimer != null ||
         _priorityRecoverySwitches2162 >= 3 ||
-        awgSession) {
+        // Build 2264 (M6/M7): no watcher probes earlier
+        // members over a WireGuard session either — the
+        // probe itself can steal the live peer.
+        _isWireGuardSession) {
       return;
     }
     final current = sessionProfile;
@@ -14899,6 +15253,13 @@ class XrayController extends ChangeNotifier {
     // for the whole run; the cadence stamps below are not
     // spent, so the work runs on a later tick.
     if (_dpiLabRunning) return;
+    // Build 2264 (M7): housekeeping tests stand down
+    // while a session is live — scheduled throwaway-
+    // core tests beside a live tunnel can steal a WG
+    // peer's endpoint and skew the session they measure
+    // around. Cadence stamps are NOT spent, so the
+    // work runs on the first tick after disconnect.
+    if (sessionUp) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (settings.scheduledTests &&
         now - settings.lastScheduledTestAtMs >=
@@ -14974,7 +15335,13 @@ class XrayController extends ChangeNotifier {
     // exists: the connect-time peer walk's adoption proof
     // (F-01) before a session is adopted, and the backend's
     // own handshake retries after.
-    if (awgSession) return;
+    // Build 2264 (M6): the same stand-down for ordinary/
+    // exit WireGuard — shapes do not apply to its dial
+    // and rotating its core only churns a quiet peer.
+    if (_isWireGuardSession) {
+      _journalWgWatcherStandDown('Stall watchdog');
+      return;
+    }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     if (nowMs - sample.sinceMs < 10000) return; // Let it settle.
     if (_wdBaseUp == null || _wdBaseDown == null) {
@@ -16838,6 +17205,7 @@ class XrayController extends ChangeNotifier {
         }
       }
       selectedProfileId = candidate.id;
+      _normalizeWgKeepAlive(candidate); // Build 2264 (M3).
       notifyListeners();
       if (candidate.hasUnsupportedJParams) {
         // Build 2106 (journey audit F-05): J1–J3 are stored
@@ -17097,6 +17465,17 @@ class XrayController extends ChangeNotifier {
       // landing after it bumps the gen again and the
       // probe loop + verdict re-checks below catch it).
       gen = _tunnelGen;
+      // Build 2264 (H1): baseline the TUN counters for
+      // THIS leg before the proof window — bidirectional
+      // bytes across the window prove the peer carries
+      // real traffic even when the proof target itself
+      // fails, and such a session is never disconnected
+      // by the proof (see the verdict below).
+      await refreshState();
+      if (gen != _tunnelGen) return;
+      final proofBaseUp = state.upBytes;
+      final proofBaseDown = state.downBytes;
+      final proofSinceMs = state.sinceMs;
       // The TUN is up; WireGuard is connectionless, so only a
       // carried request proves the peer. The exit lookup rides
       // the same path; a tunnel-check request is the verdict.
@@ -17163,6 +17542,37 @@ class XrayController extends ChangeNotifier {
             if (gen != _tunnelGen) return;
             carries = ms >= 0;
           }
+        }
+      }
+      // Build 2264 (H1): the proof target failed, but
+      // the counters say real traffic moved in BOTH
+      // directions across the window — the peer is
+      // carrying (the proof host is blocked/slow, the
+      // tunnel is not). Adopt the session instead of
+      // disconnecting a working tunnel into the next
+      // peer. Honest wording: this adopts on traffic
+      // evidence; the exit stays unverified until a
+      // proof actually lands (the adoption proof's
+      // cadence owns that stamp, not this verdict).
+      if (!carries && state.running && state.sinceMs == proofSinceMs) {
+        await refreshState();
+        if (gen != _tunnelGen) return;
+        if (state.running &&
+            state.sinceMs == proofSinceMs &&
+            proofWindowByteCarrying(
+              upDelta: state.upBytes - proofBaseUp,
+              downDelta: state.downBytes - proofBaseDown,
+            )) {
+          diagnostics.add(
+            'connect',
+            'The WireGuard proof target did not answer, '
+                'but real traffic is moving in both '
+                'directions through ${candidate.name} — '
+                'keeping this session; its exit stays '
+                'unverified until a proof lands.',
+            ok: true,
+          );
+          carries = true;
         }
       }
       if (carries) {
@@ -17296,7 +17706,16 @@ class XrayController extends ChangeNotifier {
   Future<bool?> _awgAdoptionProof() async {
     final gen = _tunnelGen;
     _awgProofDied = false;
-    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    var deadline = DateTime.now().add(const Duration(seconds: 12));
+    // Build 2264 (H1): one extension, spent only when
+    // the first window closes on a session that is
+    // demonstrably trying — uplink bytes advancing
+    // (handshake initiations leaving) — instead of
+    // disconnecting it into the plain leg. A truly
+    // silent peer (no tx movement) keeps the exact
+    // 12 s verdict it always had.
+    var extended = false;
+    var txAtWindowStart = -1;
     while (true) {
       if (gen != _tunnelGen) return null;
       await refreshState();
@@ -17315,7 +17734,22 @@ class XrayController extends ChangeNotifier {
         return false;
       }
       if (awgPeerCarries(state)) return true;
-      if (!DateTime.now().isBefore(deadline)) return false;
+      if (txAtWindowStart < 0) txAtWindowStart = state.awgTxBytes;
+      if (!DateTime.now().isBefore(deadline)) {
+        if (!extended && state.running && state.awgTxBytes > txAtWindowStart) {
+          extended = true;
+          deadline = DateTime.now().add(const Duration(seconds: 12));
+          diagnostics.add(
+            'awg',
+            'The AmneziaWG proof window closed while '
+                'handshake traffic is still leaving — '
+                'extending the proof once instead of '
+                'disconnecting the session.',
+          );
+        } else {
+          return false;
+        }
+      }
       await Future<void>.delayed(const Duration(milliseconds: 800));
     }
   }
@@ -17906,7 +18340,10 @@ class XrayController extends ChangeNotifier {
     var adopted = false;
 
     try {
-      if (networkFp.isEmpty) await refreshNetworkFingerprint();
+      // Build 2264 (M10): refresh at the switch decision
+      // when Lab+Concord are on (see
+      // [_refreshNetworkFpForLabConcord]).
+      await _refreshNetworkFpForLabConcord();
       // The same shape fast-path connect() uses: a shape that
       // already proved itself on this network is dialed directly.
       final win = shapeCache.lookup(next.id, networkFp);
@@ -19008,137 +19445,86 @@ class XrayController extends ChangeNotifier {
       dpiLabLastRefusal =
           'The run did not start: the DPI Strategy Lab is '
           'off. Turn it on in Settings, then run again.';
+      diagnostics.add('dpilab', dpiLabLastRefusal, ok: false);
       return const [];
     }
     // Build 2263: a run flag no real run can still own
     // (its finally never ran) self-heals instead of
-    // refusing every later run forever.
-    if (dpiLabRunFlagStale(
+    // refusing every later run forever. Build 2264
+    // (H4/H5): the heal and this run's claim are ONE
+    // synchronous step, judged on the run's monotonic
+    // clock — the stale flag is never cleared into an
+    // unclaimed window, a wall-clock step can neither
+    // stale a live run nor immortalise a dead one, and
+    // the slot is claimed BEFORE the settle wait below
+    // so dpiLabRunActive is true (and every watcher /
+    // second run stands down) for the whole wait.
+    final stale = dpiLabRunFlagStale(
       running: _dpiLabRunning,
-      startedAtMs: _dpiLabRunStartedAtMs,
-      nowMs: DateTime.now().millisecondsSinceEpoch,
-    )) {
-      diagnostics.add(
-        'dpilab',
-        'DPI Lab: a previous run never finished and its '
-            'flag went stale; clearing it so this run can '
-            'start.',
-        ok: false,
-      );
-      _dpiLabRunning = false;
-      _dpiLabRunStartedAtMs = 0;
-      _labConcordSuppressedProfileId = '';
-    }
-    if (_dpiLabRunning) {
+      startedAtMs: _dpiLabRunClock == null ? 0 : 1,
+      nowMs: 1 + (_dpiLabRunClock?.elapsedMilliseconds ?? 0),
+    );
+    if (!dpiLabClaimDue(running: _dpiLabRunning, stale: stale)) {
       dpiLabLastRefusal =
           'The run did not start: another Lab run is still '
           'finishing. Wait for it, then run again.';
+      diagnostics.add('dpilab', dpiLabLastRefusal, ok: false);
       return const [];
     }
-    // Build 2190 (LC2-1): a connect already in flight
-    // when the run starts would land mid-run uncancelled
-    // (chain attempt, Mozilla bootstrap donor, warp
-    // backup, emergency walk, adaptive/priority fallback,
-    // auto-reconnect / WG walk) and the restore dial
-    // could then stop the session it landed. Build 2263:
-    // wait briefly for that connect to settle instead of
-    // refusing on the first busy sample — an auto-
-    // reconnect churn at the tap used to read as a dead
-    // Run button. Still busy after the wait: refuse
-    // honestly, naming the cause.
-    bool connectInFlight() =>
-        connecting ||
-        _switchBusy ||
-        _reconnectAttemptInFlight ||
-        (labExternalConnectInFlight?.call() ?? false);
-    final settleDeadline = DateTime.now().add(
-      const Duration(seconds: 20),
-    );
-    while (connectInFlight() &&
-        !(isCancelled?.call() ?? false) &&
-        DateTime.now().isBefore(settleDeadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-    }
-    if (connectInFlight()) {
-      dpiLabLastRefusal =
-          'The run did not start: a connection attempt is '
-          'still in flight. Wait for it to finish, then '
-          'run the Lab again.';
+    if (stale) {
       diagnostics.add(
         'dpilab',
-        'DPI Lab run did not start: a connection attempt '
-            'is already in flight. Wait for it to finish, '
-            'then run the Lab again.',
+        'DPI Lab: a previous run never finished and its '
+            'flag went stale (started '
+            '$_dpiLabRunStartedAtMs); this run takes '
+            'the slot.',
         ok: false,
       );
-      return const [];
     }
-    // An ineligible profile is refused here, not journaled
-    // as a run that tested nothing (iteration 4).
-    if (!dpiLabEligible(p)) {
-      dpiLabLastRefusal =
-          'The run did not start: this config cannot be '
-          'graded by the Lab (sidecar/UDP/gateway profile). '
-          'Pick a TCP Xray-core config.';
-      return const [];
-    }
-    // Build 2198 (audit High 14): the Lab grades the
-    // Xray dial; a profile a sidecar will dial would be
-    // graded on a path its connect never takes. Build
-    // 2263 (owner device report): Concord is the
-    // default-ON carrier for ordinary profiles, so that
-    // blanket refusal dead-ended Run discovery for the
-    // exact configs the Lab lists. Concord-only service
-    // now suppresses Concord for this profile for the
-    // run's duration (real-check dials Xray, strategies
-    // apply); another sidecar still refuses, by name.
-    final otherSidecar =
-        p.servedBySidecar ||
-        shadowTlsServed(p) ||
-        sudokuServed(p) ||
-        sshServed(p) ||
-        trustTunnelServed(p);
-    if (dpiLabSidecarBlocksRun(
-      concordOnly: concordServed(p) && !otherSidecar,
-      otherSidecar: otherSidecar,
-    )) {
-      dpiLabLastRefusal =
-          'The run did not start: a sidecar engine dials '
-          'this config, so Lab strategies cannot shape its '
-          'handshake.';
-      diagnostics.add(
-        'dpilab',
-        'DPI Lab did not run: ${p.name} is served by a '
-            'sidecar engine, so Lab strategies cannot '
-            'shape its dial.',
-        ok: false,
-      );
-      return const [];
-    }
-    if (concordServed(p)) {
-      _labConcordSuppressedProfileId = p.id;
-      diagnostics.add(
-        'dpilab',
-        'DPI Lab: Concord normally dials ${p.name}; for '
-            'this run the Lab grades the Xray dial the '
-            'strategies shape. The Concord setting stays '
-            'on.',
-      );
-    }
-    // Build 2168: a solo candidate the profile does not
-    // offer is refused the same way — the page only offers
-    // solo for listed candidates, so this is defence in
-    // depth, never a run that tests nothing.
-    if (soloCandidateId != null &&
-        !dpiLabCandidatesFor(p).any((c) => c.id == soloCandidateId)) {
-      _labConcordSuppressedProfileId = '';
-      dpiLabLastRefusal =
-          'The run did not start: that strategy is not '
-          'offered for this config.';
-      return const [];
-    }
+    final runGen = ++_dpiLabRunGen;
+    _dpiLabActiveGen = runGen;
     _dpiLabRunning = true;
     _dpiLabRunStartedAtMs = DateTime.now().millisecondsSinceEpoch;
+    _dpiLabRunClock = Stopwatch()..start();
+    _dpiLabCancelRequested = false;
+    _labConcordSuppressedProfileId = '';
+    notifyListeners();
+    // Build 2264 (H4/H5): release this run's claim on a
+    // refusal exit — generation-guarded, so a
+    // superseded run never releases a newer run's slot.
+    void releaseClaim() {
+      if (!dpiLabGenerationCurrent(
+        runGeneration: runGen,
+        activeGeneration: _dpiLabActiveGen,
+      )) {
+        return;
+      }
+      _labMarkerHeartbeat?.cancel();
+      _labMarkerHeartbeat = null;
+      _dpiLabRunning = false;
+      _dpiLabRunStartedAtMs = 0;
+      _labConcordSuppressedProfileId = '';
+      _dpiLabRunClock = null;
+      _dpiLabActiveGen = 0;
+      notifyListeners();
+    }
+
+    // Build 2264 (H4): settle wait + refusal checks run
+    // under the claim; any refusal or throw releases it.
+    try {
+      if (await _dpiLabClaimRefused(
+        p,
+        runGen: runGen,
+        soloCandidateId: soloCandidateId,
+        isCancelled: isCancelled,
+      )) {
+        releaseClaim();
+        return const [];
+      }
+    } catch (_) {
+      releaseClaim();
+      rethrow;
+    }
     _labProgressCandidateId = '';
     _labProgressPhase = '';
     _labHeldCandidateIds.clear();
@@ -19151,15 +19537,23 @@ class XrayController extends ChangeNotifier {
     // Cancelled in the finally below on every exit.
     _labMarkerHeartbeat?.cancel();
     _labMarkerHeartbeat = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (!_dpiLabRunning) return;
+      // Build 2264 (H5): only the current generation's
+      // heartbeat may refresh the marker.
+      if (!_dpiLabRunning ||
+          !dpiLabGenerationCurrent(
+            runGeneration: runGen,
+            activeGeneration: _dpiLabActiveGen,
+          )) {
+        return;
+      }
       unawaited(AndroidCore.setDpiLabRunning(true, heartbeat: true));
     });
     // Build 2190: per-run cancellation state resets at
-    // run start (the cancel latch itself is read by the
-    // page after the run, so it is never reset at run
-    // end). The effective cancellation is the owner's
-    // stop OR a user connect cancelling the run.
-    _dpiLabCancelRequested = false;
+    // run start (build 2264: at the synchronous claim
+    // above, so a cancel during the settle wait is
+    // honoured, never reset away here; the latch is
+    // read by the page after the run, so it is never
+    // reset at run end).
     _labRealPhaseRefused = false;
     // Build 2190 (LC4-2): no snapshot yet — reset before
     // the snapshot await so a poll in that window can
@@ -19760,42 +20154,188 @@ class XrayController extends ChangeNotifier {
         soloCandidateId: soloCandidateId,
       );
     } finally {
-      // Build 2191 (SA-1): the heartbeat dies first, on
-      // every exit path (sweep done, start abort,
-      // throw) — before the flag drops and the marker
-      // clears, so no tick can re-set the marker over
-      // the clear and gate the widget after the run.
-      _labMarkerHeartbeat?.cancel();
-      _labMarkerHeartbeat = null;
-      _labEngineBaseline.clear();
-      _labExternalStatesAtRunStart = const {};
-      _dpiLabRunning = false;
-      _dpiLabRunStartedAtMs = 0;
-      _labConcordSuppressedProfileId = '';
-      // Adversarial M6: phase flags never stick past the
-      // run, whatever threw.
-      _labRealPhaseOpen = false;
-      _labRealCheckActive = false;
-      _labProgressCandidateId = '';
-      _labProgressPhase = '';
-      _labHeldCandidateIds.clear();
-      // Adversarial H1 r4: a sweep-cancel never opens the
-      // real phase — reap the Lab's desync proxy here
-      // unless a session owns it or is connecting.
-      if (_sessionZapretStrategy.isEmpty && !connecting) {
-        try {
-          await ZapretPlatform.stop();
-          diagnostics.add('zapret', 'Lab Zapret proxy stopped (run end).');
-        } catch (e) {
-          diagnostics.add(
-            'zapret',
-            'Lab Zapret stop failed (run end): $e',
-            ok: false,
-          );
+      // Build 2264 (H5): only the current generation
+      // cleans the shared run state — a superseded
+      // run's finally must never clear the newer run's
+      // flag, heartbeat, suppression or native marker.
+      if (dpiLabGenerationCurrent(
+        runGeneration: runGen,
+        activeGeneration: _dpiLabActiveGen,
+      )) {
+        // Build 2191 (SA-1): the heartbeat dies first, on
+        // every exit path (sweep done, start abort,
+        // throw) — before the flag drops and the marker
+        // clears, so no tick can re-set the marker over
+        // the clear and gate the widget after the run.
+        _labMarkerHeartbeat?.cancel();
+        _labMarkerHeartbeat = null;
+        _labEngineBaseline.clear();
+        _labExternalStatesAtRunStart = const {};
+        _dpiLabRunning = false;
+        _dpiLabRunStartedAtMs = 0;
+        _labConcordSuppressedProfileId = '';
+        _dpiLabRunClock = null;
+        _dpiLabActiveGen = 0;
+        // Adversarial M6: phase flags never stick past the
+        // run, whatever threw.
+        _labRealPhaseOpen = false;
+        _labRealCheckActive = false;
+        _labProgressCandidateId = '';
+        _labProgressPhase = '';
+        _labHeldCandidateIds.clear();
+        // Adversarial H1 r4: a sweep-cancel never opens the
+        // real phase — reap the Lab's desync proxy here
+        // unless a session owns it or is connecting.
+        if (_sessionZapretStrategy.isEmpty && !connecting) {
+          try {
+            await ZapretPlatform.stop();
+            diagnostics.add('zapret', 'Lab Zapret proxy stopped (run end).');
+          } catch (e) {
+            diagnostics.add(
+              'zapret',
+              'Lab Zapret stop failed (run end): $e',
+              ok: false,
+            );
+          }
         }
+        await AndroidCore.setDpiLabRunning(false);
       }
-      await AndroidCore.setDpiLabRunning(false);
     }
+  }
+
+  /// Build 2264 (H4): the settle wait and refusal checks
+  /// between the synchronous Lab claim and the run
+  /// proper. True when the run must not start
+  /// ([dpiLabLastRefusal] names why, journaled); the
+  /// caller releases the claim on true or on a throw,
+  /// so no refusal/exception can leak the slot or the
+  /// Concord suppression set here.
+  Future<bool> _dpiLabClaimRefused(
+    Profile p, {
+    required int runGen,
+    String? soloCandidateId,
+    bool Function()? isCancelled,
+  }) async {
+    // Build 2190 (LC2-1): a connect already in flight
+    // when the run starts would land mid-run uncancelled
+    // (chain attempt, Mozilla bootstrap donor, warp
+    // backup, emergency walk, adaptive/priority fallback,
+    // auto-reconnect / WG walk) and the restore dial
+    // could then stop the session it landed. Build 2263:
+    // wait briefly for that connect to settle instead of
+    // refusing on the first busy sample — an auto-
+    // reconnect churn at the tap used to read as a dead
+    // Run button. Still busy after the wait: refuse
+    // honestly, naming the cause.
+    bool connectInFlight() =>
+        connecting ||
+        _switchBusy ||
+        _reconnectAttemptInFlight ||
+        (labExternalConnectInFlight?.call() ?? false);
+    final settleDeadline = DateTime.now().add(const Duration(seconds: 20));
+    while (connectInFlight() &&
+        !_dpiLabCancelRequested &&
+        !(isCancelled?.call() ?? false) &&
+        DateTime.now().isBefore(settleDeadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    // Build 2264 (H4): re-check after the wait — a
+    // cancel landing during it (user connect/stop, the
+    // page's own cancel) aborts the run before any
+    // probe, and a superseded generation never
+    // proceeds into another run's slot.
+    if (_dpiLabCancelRequested ||
+        (isCancelled?.call() ?? false) ||
+        !dpiLabGenerationCurrent(
+          runGeneration: runGen,
+          activeGeneration: _dpiLabActiveGen,
+        )) {
+      dpiLabLastRefusal =
+          'The run did not start: it was cancelled while '
+          'waiting for a connection attempt to settle.';
+      diagnostics.add('dpilab', dpiLabLastRefusal, ok: false);
+      return true;
+    }
+    if (connectInFlight()) {
+      dpiLabLastRefusal =
+          'The run did not start: a connection attempt is '
+          'still in flight. Wait for it to finish, then '
+          'run the Lab again.';
+      diagnostics.add(
+        'dpilab',
+        'DPI Lab run did not start: a connection attempt '
+            'is already in flight. Wait for it to finish, '
+            'then run the Lab again.',
+        ok: false,
+      );
+      return true;
+    }
+    // An ineligible profile is refused here, not journaled
+    // as a run that tested nothing (iteration 4).
+    if (!dpiLabEligible(p)) {
+      dpiLabLastRefusal =
+          'The run did not start: this config cannot be '
+          'graded by the Lab (sidecar/UDP/gateway profile). '
+          'Pick a TCP Xray-core config.';
+      diagnostics.add('dpilab', dpiLabLastRefusal, ok: false);
+      return true;
+    }
+    // Build 2198 (audit High 14): the Lab grades the
+    // Xray dial; a profile a sidecar will dial would be
+    // graded on a path its connect never takes. Build
+    // 2263 (owner device report): Concord is the
+    // default-ON carrier for ordinary profiles, so that
+    // blanket refusal dead-ended Run discovery for the
+    // exact configs the Lab lists. Concord-only service
+    // now suppresses Concord for this profile for the
+    // run's duration (real-check dials Xray, strategies
+    // apply); another sidecar still refuses, by name.
+    final otherSidecar =
+        p.servedBySidecar ||
+        shadowTlsServed(p) ||
+        sudokuServed(p) ||
+        sshServed(p) ||
+        trustTunnelServed(p);
+    if (dpiLabSidecarBlocksRun(
+      concordOnly: concordServed(p) && !otherSidecar,
+      otherSidecar: otherSidecar,
+    )) {
+      dpiLabLastRefusal =
+          'The run did not start: a sidecar engine dials '
+          'this config, so Lab strategies cannot shape its '
+          'handshake.';
+      diagnostics.add(
+        'dpilab',
+        'DPI Lab did not run: ${p.name} is served by a '
+            'sidecar engine, so Lab strategies cannot '
+            'shape its dial.',
+        ok: false,
+      );
+      return true;
+    }
+    if (concordServed(p)) {
+      _labConcordSuppressedProfileId = p.id;
+      diagnostics.add(
+        'dpilab',
+        'DPI Lab: Concord normally dials ${p.name}; for '
+            'this run the Lab grades the Xray dial the '
+            'strategies shape. The Concord setting stays '
+            'on.',
+      );
+    }
+    // Build 2168: a solo candidate the profile does not
+    // offer is refused the same way — the page only offers
+    // solo for listed candidates, so this is defence in
+    // depth, never a run that tests nothing.
+    if (soloCandidateId != null &&
+        !dpiLabCandidatesFor(p).any((c) => c.id == soloCandidateId)) {
+      dpiLabLastRefusal =
+          'The run did not start: that strategy is not '
+          'offered for this config.';
+      diagnostics.add('dpilab', dpiLabLastRefusal, ok: false);
+      return true;
+    }
+    return false;
   }
 
   Future<List<DpiLabResult>> _runDpiLabGuarded(
@@ -21158,9 +21698,33 @@ class XrayController extends ChangeNotifier {
     // Concord. Lab off: this leg never fires.
     if (settings.dpiLabEnabled) {
       final win = dpiLabMemory.lookup(networkFp);
+      // Build 2264 (M9): suppress Concord only when the
+      // remembered win will ACTUALLY dial — the full
+      // can-fire table (see [dpiLabWinCanFire]). A win
+      // whose candidate no longer applies to this
+      // profile, a shape-cache win that outranks the
+      // Lab dial (shape-cache precedence: connect and
+      // switch consult the Lab only on a shape miss),
+      // or another sidecar owning the dial all mean
+      // the Lab strategy will not shape this connect,
+      // so Concord keeps it.
       if (win != null &&
           win.candidateId != shapeStock &&
-          dpiLabWinAppliesTo(win, p)) {
+          dpiLabWinCanFire(
+            labEnabled: settings.dpiLabEnabled,
+            winPresent: true,
+            winIsStock: false,
+            winAppliesToProfile: dpiLabWinAppliesTo(win, p),
+            candidateApplies: dpiLabCandidateApplies(win.candidateId, p),
+            shapeCacheWinPresent:
+                shapeCache.lookup(p.id, networkFp) != null,
+            otherSidecarServes:
+                p.servedBySidecar ||
+                shadowTlsServed(p) ||
+                sudokuServed(p) ||
+                sshServed(p) ||
+                trustTunnelServed(p),
+          )) {
         return false;
       }
     }
@@ -21183,6 +21747,128 @@ class XrayController extends ChangeNotifier {
       sudokuServed(p) ||
       sshServed(p) ||
       trustTunnelServed(p);
+
+  /// Build 2264 (M6): the live session is a WireGuard
+  /// session in any of its shapes — AWG engine,
+  /// ordinary plain-WG profile, a WG detour/exit leg
+  /// under the connected profile, or WG-over-wstunnel.
+  /// Every conditional watcher stands down for it
+  /// (see [watcherStandsDownForWg]).
+  bool get _isWireGuardSession {
+    final live = _profileById(_connectedProfileId);
+    return watcherStandsDownForWg(
+      awgSession: awgSession,
+      wireguardProfile: live?.protocol == Protocol.wireguard,
+      wireguardDetour:
+          live != null &&
+          detourChainOf(live).any((d) => d.protocol == Protocol.wireguard),
+      wgWstunnelSession: _sessionWgWstunnelPort != 0,
+    );
+  }
+
+  /// Build 2264 (M6): journal a watcher's WireGuard
+  /// stand-down once per session — the owner can see
+  /// why an armed watcher is not moving his WG tunnel,
+  /// without a line per poll tick.
+  void _journalWgWatcherStandDown(String watcher) {
+    if (_wgWatcherStandDownJournaledFor == state.sinceMs &&
+        state.sinceMs != 0) {
+      return;
+    }
+    _wgWatcherStandDownJournaledFor = state.sinceMs;
+    diagnostics.add(
+      'watchdog',
+      '$watcher stands down for this WireGuard session — '
+          'an idle WireGuard peer is not a dead tunnel, '
+          'and no watcher moves it.',
+    );
+  }
+
+  /// Build 2264 (M7): the full live-WireGuard test
+  /// refusal — the 2243 exact-profile guard plus its
+  /// siblings: a duplicate/sibling profile naming the
+  /// same peer for the same client identity
+  /// ([wgSamePeerIdentity], fallback endpoints
+  /// included), any profile of the live peer's own
+  /// .conf group (a multi-peer session carries every
+  /// group peer, so testing a sibling handshakes a
+  /// live peer), and a detour relationship with the
+  /// live session in either direction (the test dials
+  /// through the live profile, or the live session
+  /// dials through the tested one).
+  bool _wgLiveTestRefusedFor(Profile p) {
+    if (!sessionUp) return false;
+    if (wgLiveTestRefused(
+      protocolIsWireguard: p.protocol == Protocol.wireguard,
+      sessionUp: sessionUp,
+      profileId: p.id,
+      connectedProfileId: _connectedProfileId,
+    )) {
+      return true;
+    }
+    final live = _profileById(_connectedProfileId);
+    if (live == null) return false;
+    // Detour-live, both directions.
+    if (detourChainOf(p).any((d) => d.id == live.id)) return true;
+    if (detourChainOf(live).any((d) => d.id == p.id)) return true;
+    if (p.protocol != Protocol.wireguard ||
+        live.protocol != Protocol.wireguard) {
+      // A non-WG test whose detour chain carries a WG
+      // profile naming the live peer still handshakes
+      // it through the chain.
+      return detourChainOf(p).any(
+        (d) => d.protocol == Protocol.wireguard && _wgSamePeerAsLive(d, live),
+      );
+    }
+    if (_wgSamePeerAsLive(p, live)) return true;
+    // Same .conf group: sibling peers of the live
+    // session (multi-peer carries them all).
+    return p.secretKey.isNotEmpty && wgGroupKey(p) == wgGroupKey(live);
+  }
+
+  bool _wgSamePeerAsLive(Profile p, Profile live) {
+    Set<String> endpoints(Profile q) => {
+      for (final c in wgConnectCandidates(q))
+        '${c.address.trim().toLowerCase()}:${c.port}',
+    };
+    return wgSamePeerIdentity(
+      secretKeyA: p.secretKey,
+      secretKeyB: live.secretKey,
+      peerPublicKeyA: p.peerPublicKey,
+      peerPublicKeyB: live.peerPublicKey,
+      endpointsA: endpoints(p),
+      endpointsB: endpoints(live),
+    );
+  }
+
+  /// Build 2264 (M10): refresh the network fingerprint
+  /// at a connect/switch decision point when BOTH the
+  /// Lab and Concord are on — the remembered-win
+  /// suppression leg in [concordServed] and the Lab
+  /// dial both key on [networkFp], and a fingerprint
+  /// cached before a network move made Concord stand
+  /// down (or not) for the wrong network. With either
+  /// gate off the cached value's other consumers keep
+  /// their exact prior behaviour.
+  Future<void> _refreshNetworkFpForLabConcord() async {
+    if (settings.dpiLabEnabled && settings.concordEnabled) {
+      await refreshNetworkFingerprint();
+    } else if (networkFp.isEmpty) {
+      await refreshNetworkFingerprint();
+    }
+  }
+
+  /// Build 2264 (M3): a WireGuard profile whose
+  /// keepalive is still the old unset 0 (imported this
+  /// process, before any store round-trip could apply
+  /// the models default) dials with the 25 s
+  /// PersistentKeepalive default. An explicit non-zero
+  /// value is never touched.
+  void _normalizeWgKeepAlive(Profile p) {
+    if (p.protocol == Protocol.wireguard && p.keepAlive <= 0) {
+      p.keepAlive = 25;
+    }
+  }
 
   /// The supervision label for the session's sidecar
   /// engine kind (build 2127: a third kind joined).
@@ -21342,6 +22028,7 @@ class XrayController extends ChangeNotifier {
         compactJson(
           buildSudokuConfig(
             p,
+            dnsResolver: primaryResolvers(settings).first,
             logLevel: settings.effectiveLogLevelAt(
               DateTime.now().millisecondsSinceEpoch,
             ),
@@ -21419,6 +22106,7 @@ class XrayController extends ChangeNotifier {
         compactJson(
           buildTrustTunnelConfig(
             p,
+            dnsResolver: primaryResolvers(settings).first,
             logLevel: settings.effectiveLogLevelAt(
               DateTime.now().millisecondsSinceEpoch,
             ),
@@ -21547,6 +22235,7 @@ class XrayController extends ChangeNotifier {
       compactJson(
         buildSingBoxConfig(
           p,
+            dnsResolver: primaryResolvers(settings).first,
           logLevel: settings.effectiveLogLevelAt(
             DateTime.now().millisecondsSinceEpoch,
           ),
@@ -21600,6 +22289,97 @@ class XrayController extends ChangeNotifier {
   /// teardown / a replacement session returns
   /// [SidecarRestartOutcome.superseded] — never the
   /// recovery stop, which would kill the new session.
+  /// Build 2264 (M5): recover a session whose sidecar
+  /// died (or wedged) mid-session and whose in-place
+  /// restart did not save it. A dead CONCORD degrades
+  /// to the profile's plain dial once per session —
+  /// the tunnel the user is using is re-dialed on its
+  /// normal engine instead of being stopped outright
+  /// and left to the drop/reconnect machinery. A
+  /// WireGuard profile degrades through the WG walk
+  /// (AWG first, proof included), never a bare inner
+  /// dial. Other sidecar kinds keep the recovery stop
+  /// (their protocol has no plain dial). An AWG
+  /// session is NEVER stopped from here: the merged
+  /// native stop would dual-stop the AWG engine for a
+  /// sidecar marker that is not its own.
+  Future<void> _recoverDeadSidecarSession(String reason) async {
+    if (awgSession) {
+      diagnostics.add(
+        'connect',
+        'The $_sidecarLabel $reason, but this is an '
+            'AmneziaWG session — sidecar supervision does '
+            'not stop it.',
+        ok: false,
+      );
+      return;
+    }
+    final sinceMs = state.sinceMs;
+    final profile = _profileById(_connectedProfileId);
+    if (_sessionSidecarKind == 'concord' &&
+        profile != null &&
+        _expectRunning &&
+        !connecting &&
+        !_dpiLabRunning &&
+        sinceMs != 0 &&
+        _concordDegradeForSinceMs != sinceMs) {
+      _concordDegradeForSinceMs = sinceMs;
+      _sidecarRestartInFlight = true;
+      try {
+        diagnostics.add(
+          'connect',
+          'The Concord engine $reason; degrading '
+              '"${profile.name}" to its normal engine '
+              'instead of stopping the session.',
+          ok: false,
+        );
+        if (profile.protocol == Protocol.wireguard) {
+          _concordSuppressedProfileId = profile.id;
+          try {
+            await connectWireGuardWithFallback(profile, automatic: true);
+          } finally {
+            if (_concordSuppressedProfileId == profile.id) {
+              _concordSuppressedProfileId = '';
+            }
+          }
+          chainNotice =
+              'Concord $reason for "${profile.name}" — '
+              'this session runs on WireGuard instead.';
+          notifyListeners();
+        } else {
+          await _connectWithoutConcordOnce(profile, concordFailure: reason);
+        }
+        return;
+      } catch (e) {
+        diagnostics.add(
+          'connect',
+          'Concord degrade for "${profile.name}" also '
+              'failed: $e',
+          ok: false,
+        );
+        // Fall through to the recovery stop only if the
+        // SAME session is still up with its dead
+        // Concord — a degrade that already ended the
+        // session needs no second stop.
+        await refreshState();
+        if (!state.running || state.sinceMs != sinceMs) return;
+      } finally {
+        _sidecarRestartInFlight = false;
+      }
+    }
+    diagnostics.add(
+      'connect',
+      'The $_sidecarLabel $reason; the session is being '
+          'recovered.',
+      ok: false,
+    );
+    try {
+      await XrayPlatform.stop();
+    } catch (e) {
+      diagnostics.add('connect', 'Session recovery stop failed: $e', ok: false);
+    }
+  }
+
   Future<SidecarRestartOutcome> _trySidecarInPlaceRestart() async {
     if (!settings.sidecarInPlaceRestart || _sidecarInPlaceRestartUsed) {
       return SidecarRestartOutcome.failed;
@@ -22499,6 +23279,10 @@ class XrayController extends ChangeNotifier {
   /// exactly as 2161 did. One race per connect attempt; no
   /// retry loop.
   Future<MethodRaceCandidate?> _raceMethodCandidates2162(Profile p) async {
+    // Build 2264 (M7): racing measures through
+    // throwaway cores — never beside a live session
+    // whose WG peer a candidate could handshake.
+    if (_wgLiveTestRefusedFor(p)) return null;
     // Fix round (N-1): Lab candidates race only while the
     // DPI Lab is enabled for this profile's settings.
     final candidates = methodRaceCandidates(
@@ -22713,6 +23497,12 @@ class XrayController extends ChangeNotifier {
   }
 
   bool _proofFallbackGateOpen(int sinceMs, int proofGen) =>
+      // Build 2264 (H2): no proof-failure fallback of
+      // any kind reconnects a byte-carrying session.
+      !sessionByteCarrying(
+        upBytes: state.upBytes,
+        downBytes: state.downBytes,
+      ) &&
       state.running &&
       state.sinceMs == sinceMs &&
       _proofVerifiedSinceMs != sinceMs &&
@@ -22826,6 +23616,14 @@ class XrayController extends ChangeNotifier {
   Future<void> _stallProbeTick(XrayState sample) async {
     if (_wgQuietActive || _poisonedBusy) return; // Build 2246 (#10/#3).
     if (!settings.stallProbeSwitch || _stallProbeBusy) return;
+    // Build 2264 (M6): AWG/WireGuard exclusion — the
+    // probe rides a SOCKS listener an AWG session does
+    // not have, and an idle WG peer failing it is not
+    // a stall to switch away from.
+    if (_isWireGuardSession) {
+      _journalWgWatcherStandDown('Stall probe');
+      return;
+    }
     if (_dpiLabRunning || connecting || _switchBusy) return;
     final probeNowMs = DateTime.now().millisecondsSinceEpoch;
     if (!stallProbeDue(
@@ -23489,6 +24287,13 @@ class XrayController extends ChangeNotifier {
       generationCurrent: proofGen == _tunnelGen,
       sessionPaused: state.paused,
       sessionUserStopped: state.userStopped,
+      // Build 2264 (H2): never reconnect a session
+      // already carrying bidirectional bytes — the
+      // proof target failed, not the tunnel.
+      byteCarrying: sessionByteCarrying(
+        upBytes: state.upBytes,
+        downBytes: state.downBytes,
+      ),
     )) {
       return;
     }
@@ -23497,6 +24302,29 @@ class XrayController extends ChangeNotifier {
     _concordProofFallbackForSinceMs = sinceMs;
     unawaited(() async {
       try {
+        // Build 2264 (H2): re-check at execution time —
+        // traffic that started carrying after the proof
+        // verdict vetoes the fallback; the latch stays
+        // spent so it can never fire later either.
+        await refreshState();
+        if (_disposed ||
+            !state.running ||
+            state.sinceMs != sinceMs ||
+            proofGen != _tunnelGen ||
+            sessionByteCarrying(
+              upBytes: state.upBytes,
+              downBytes: state.downBytes,
+            )) {
+          if (!_disposed && state.running && state.sinceMs == sinceMs) {
+            diagnostics.add(
+              'connect',
+              'Concord proof fallback stood down: the '
+                  'session is carrying traffic.',
+              ok: true,
+            );
+          }
+          return;
+        }
         await _connectWithoutConcordOnce(
           profile,
           concordFailure: 'carry traffic',
@@ -23841,7 +24669,12 @@ class XrayController extends ChangeNotifier {
       // therefore PARTIAL: the deferral can still outlive a
       // reconnect's internal stop until the next explicit
       // disconnect (timing only; no wrong state results).
-      if (networkFp.isEmpty) await refreshNetworkFingerprint();
+      // Build 2264 (M10): refresh at the connect
+      // decision when Lab+Concord are on — the
+      // remembered-win suppression and the Lab dial
+      // below must key on THIS network, not a cached
+      // fingerprint from before a network move.
+      await _refreshNetworkFpForLabConcord();
       checkAlive();
       // Fast path (build 2029A): a shape that already proved
       // itself on THIS network is dialed directly, without
@@ -25618,11 +26451,15 @@ class XrayController extends ChangeNotifier {
     // a throwaway core for the live WG profile handshakes
     // the same peer and steals its roaming endpoint.
     if (wgLiveTestRefused(
-      protocolIsWireguard: p.protocol == Protocol.wireguard,
-      sessionUp: sessionUp,
-      profileId: p.id,
-      connectedProfileId: _connectedProfileId,
-    )) {
+          protocolIsWireguard: p.protocol == Protocol.wireguard,
+          sessionUp: sessionUp,
+          profileId: p.id,
+          connectedProfileId: _connectedProfileId,
+        ) ||
+        // Build 2264 (M7): sibling/duplicate/detour-live
+        // profiles steal the same peer — refused with
+        // the same honest stage.
+        _wgLiveTestRefusedFor(p)) {
       throw StateError('wg-live');
     }
     // Build 2127 (H2): a Sudoku profile whose engine
@@ -26161,7 +26998,11 @@ class XrayController extends ChangeNotifier {
                         sessionUp: sessionUp,
                         profileId: p.id,
                         connectedProfileId: _connectedProfileId,
-                      ),
+                      ) &&
+                      // Build 2264 (M7): sibling/duplicate/
+                      // detour-live peers never enter the
+                      // endurance core either.
+                      !_wgLiveTestRefusedFor(p),
                 )
                 .toList()
               ..sort((a, b) => a.delayMs.compareTo(b.delayMs));

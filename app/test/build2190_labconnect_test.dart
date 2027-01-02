@@ -534,18 +534,17 @@ void main() {
       expect(
         run,
         contains(
+          'final runGen = ++_dpiLabRunGen; '
+          '_dpiLabActiveGen = runGen; '
           '_dpiLabRunning = true; '
           '_dpiLabRunStartedAtMs = DateTime.now().millisecondsSinceEpoch; '
-          "_labProgressCandidateId = ''; "
-          "_labProgressPhase = ''; "
-          '_labHeldCandidateIds.clear(); '
-          '_labMarkerHeartbeat?.cancel(); '
-          '_labMarkerHeartbeat = Timer.periodic('
-          'const Duration(seconds: 60), (_) { '
-          'if (!_dpiLabRunning) return; '
-          'unawaited(AndroidCore.setDpiLabRunning(true, heartbeat: true)); '
-          '}); '
-          '_dpiLabCancelRequested = false; '
+          '_dpiLabRunClock = Stopwatch()..start(); '
+          '_dpiLabCancelRequested = false; ',
+        ),
+      );
+      expect(
+        run,
+        contains(
           '_labRealPhaseRefused = false; '
           '_labXrayStopSeqAtRunStart = -1; '
           '_labOtherStopSeqAtRunStart = -1; '
@@ -879,7 +878,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2263'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2264'));
     });
   });
 
@@ -1467,13 +1466,18 @@ void main() {
       expect(
         run,
         contains(
-          '} finally { _labMarkerHeartbeat?.cancel(); '
+          '} finally { if (dpiLabGenerationCurrent( '
+          'runGeneration: runGen, '
+          'activeGeneration: _dpiLabActiveGen, '
+          ')) { _labMarkerHeartbeat?.cancel(); '
           '_labMarkerHeartbeat = null; '
           '_labEngineBaseline.clear(); '
           '_labExternalStatesAtRunStart = const {}; '
           '_dpiLabRunning = false; '
           '_dpiLabRunStartedAtMs = 0; '
           "_labConcordSuppressedProfileId = ''; "
+          '_dpiLabRunClock = null; '
+          '_dpiLabActiveGen = 0; '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false; '
           "_labProgressCandidateId = ''; "
@@ -1490,7 +1494,7 @@ void main() {
           '} catch (e) { diagnostics.add( '
           "'zapret', 'Lab Zapret stop failed (run end): \$e', "
           'ok: false, ); } } '
-          'await AndroidCore.setDpiLabRunning(false); }',
+          'await AndroidCore.setDpiLabRunning(false); } }',
         ),
       );
       final end = _region(
@@ -1550,7 +1554,7 @@ void main() {
           '(labExternalConnectInFlight?.call() ?? false);',
         ),
       );
-      _before(run, 'labExternalConnectInFlight', '_dpiLabRunning = true;');
+      _before(run, '_dpiLabRunning = true;', '_dpiLabClaimRefused('); // 2264 H4 claim before settle
       expect(run, contains('await AndroidCore.setDpiLabRunning(true);'));
       expect(run, contains('await AndroidCore.setDpiLabRunning(false);'));
       // Build 2191 (R2191-1 round 2): the external
@@ -2322,7 +2326,7 @@ void main() {
         connecting,
         contains(
           'case 2: return _psiphon.connecting || '
-          '(_psiphon.state.running && '
+          '(_psiphonHeldOrRunning && '
           '!_psiphon.state.connected);',
         ),
       );
@@ -2330,7 +2334,7 @@ void main() {
         connecting,
         contains(
           'case 3: return _lantern.connecting || '
-          '((_lantern.state.running || '
+          '((_lanternHeldOrRunning || '
           '_lantern.state.coreRunning) && '
           '!_lantern.state.connected);',
         ),
@@ -2339,7 +2343,7 @@ void main() {
         connecting,
         contains(
           'case 4: return _openvpn.connecting || '
-          '(_openvpn.state.running && '
+          '(_openvpnHeldOrRunning && '
           '!_openvpn.state.connected);',
         ),
       );
@@ -2361,7 +2365,7 @@ void main() {
         connecting,
         contains(
           'case 8: return _ur.connecting || '
-          '(_ur.state.running && !_ur.state.connected);',
+          '(_urHeldOrRunning && !_ur.state.connected);',
         ),
       );
       // The refusal reads it through the shell callback.
@@ -3291,7 +3295,7 @@ void main() {
           "if (_engineActive(7)) return 'aether'; "
           'if (_xray.bridgeSessionActive) { '
           "return 'bridge'; } "
-          'if (_xray.state.running) { '
+          'if (_xray.state.running || _xray.state.killSwitchHeld) { '
           "if (_xray.awgSession) return 'wireguard';",
         ),
       );
@@ -3311,7 +3315,13 @@ void main() {
           // 2228: Zurvan has no mode; its held/running
           // state is external-active too.
           '_engineActive(8) || _engineActive(9) || '
-          '_zurvan.state.heldOrRunning;',
+          '_zurvan.state.heldOrRunning || '
+          '_psiphonHeldOrRunning || '
+          '_lanternHeldOrRunning || '
+          '_openvpnHeldOrRunning || '
+          '_urHeldOrRunning || '
+          '_qeli.state.heldOrRunning || '
+          '_xray.state.killSwitchHeld;',
         ),
       );
     });
@@ -3831,7 +3841,7 @@ void main() {
       // the controller total drops by one.
       expect(
         _count(flat, 'XrayPlatform.state()'),
-        16,
+        15, // 2264 H3: poll reads stateStrict
       ); // 2205: one raw read converted to strict/fresh
       final regions = <String, (String, String, int)>{
         'per-probe': (
@@ -3864,7 +3874,7 @@ void main() {
           'void _consumePendingChainExit()',
           0,
         ),
-        'poll': ('Future<void> _pollTick()', 'Future<void> _adaptiveTick(', 1),
+        'poll': ('Future<void> _pollTick()', 'Future<void> _adaptiveTick(', 0), // 2264 H3 stateStrict
       };
       regions.forEach((name, spec) {
         final region = _region(controller, spec.$1, spec.$2);
@@ -3886,7 +3896,7 @@ void main() {
         'Future<void> _pollTick()',
         'Future<void> _adaptiveTick(',
       );
-      expect(poll, contains('final sample = await XrayPlatform.state();'));
+      expect(poll, contains('sample = await XrayPlatform.stateStrict();'));
     });
   });
 

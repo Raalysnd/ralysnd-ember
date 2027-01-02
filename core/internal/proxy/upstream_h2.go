@@ -21,8 +21,25 @@ import (
 )
 
 const (
-	upstreamKeepAliveInterval    = 10 * time.Second
-	upstreamKeepAlivePingTimeout = 10 * time.Second
+	// Build 2264 (scan M18): the keepalive used to PING
+	// every 10s on each of the (default four) upstream
+	// sessions — a radio wakeup every few seconds on a
+	// phone, for detection the transport already does:
+	// ReadIdleTimeout/PingTimeout below close a session
+	// that stops answering within 30s+15s of its last
+	// read, and the H3 session's KeepAlivePeriod is 30s.
+	// The manual PING is aligned to those values (and
+	// wired to the transport fields by name below, so
+	// they cannot drift apart again): one PING per 30s
+	// per session instead of per 10s. Tradeoff: the
+	// pool's alive flag can now lag a silently dead
+	// session by up to ~75s (two missed 30s PINGs) where
+	// it lagged ~30s before — but the transport closes
+	// such a session at ~45s and IsAlive also reads
+	// cc.State().Closed, so new tunnels stop binding to
+	// it on the transport's schedule, not the ticker's.
+	upstreamKeepAliveInterval    = 30 * time.Second
+	upstreamKeepAlivePingTimeout = 15 * time.Second
 	// upstreamKeepAliveMisses is how many PINGs in a row must go
 	// unanswered before the session counts as dead: on a busy phone link
 	// one PING can wait behind a video's data, and a false alarm moves new
@@ -99,8 +116,8 @@ func dialH2ProxySession(proxyURL *url.URL, token string, timeout time.Duration) 
 		// MAX_CONCURRENT_STREAMS is reached, rather than failing as if the
 		// connection were gone.
 		StrictMaxConcurrentStreams: true,
-		ReadIdleTimeout:            30 * time.Second,
-		PingTimeout:                15 * time.Second,
+		ReadIdleTimeout:            upstreamKeepAliveInterval,
+		PingTimeout:                upstreamKeepAlivePingTimeout,
 		WriteByteTimeout:           30 * time.Second,
 	}
 	cc, err := transport.NewClientConn(proxyTLS)

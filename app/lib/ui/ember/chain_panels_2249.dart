@@ -16,10 +16,15 @@
 /// is refused in words: the Xray WG outbound has no AWG
 /// fields and the native AWG engine has no outbound to
 /// chain through.
+///
+/// Build 2264 (B-M6): every string here is localized
+/// (ember2264Chain* keys) — the panel was hardcoded
+/// English inside the Persian UI.
 library;
 
 import 'package:flutter/material.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../xray/detour.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
@@ -33,31 +38,50 @@ Future<Profile?> _pickProfile(
   List<Profile> profiles,
 ) => showModalBottomSheet<Profile>(
   context: context,
+  isScrollControlled: true,
+  backgroundColor: Ember.surface,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+  ),
   builder: (sheetContext) => SafeArea(
-    // Scan B M3 (2255 queue): builder, not eager children
-    // — a store with thousands of profiles built every
-    // row before the sheet could open.
-    child: ListView.builder(
-      shrinkWrap: true,
-      itemCount: profiles.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) return ListTile(title: Text(title));
-        final p = profiles[i - 1];
-        return ListTile(
-          title: Text(p.displayName),
-          subtitle: Text('${p.protocol.name} • ${p.address}'),
-          onTap: () => Navigator.pop(sheetContext, p),
-        );
-      },
+    // Build 2264 (B-M3): builder in a bounded viewport,
+    // no shrinkWrap — a store with thousands of profiles
+    // builds only the visible rows.
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text(title, style: Ember.heading),
+        ),
+        SizedBox(
+          height: pickerListHeight(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.65,
+            count: profiles.length,
+            rowHeight: 64,
+          ),
+          child: ListView.builder(
+            itemCount: profiles.length,
+            itemBuilder: (context, i) {
+              final p = profiles[i];
+              return ListTile(
+                title: Text(p.displayName),
+                subtitle: Text('${p.protocol.name} • ${p.address}'),
+                onTap: () => Navigator.pop(sheetContext, p),
+              );
+            },
+          ),
+        ),
+      ],
     ),
   ),
 );
 
-String _exitLine(XrayController xray) {
+String _exitLine(AppLocalizations l, XrayController xray) {
   final info = xray.exitInfo;
-  if (info == null)
-    return 'Exit IP: not proven yet — connect, then check here.';
-  return 'Exit: ${info.line}';
+  if (info == null) return l.ember2264ChainExitUnproven;
+  return l.ember2264ChainExitLine(info.line);
 }
 
 /// WireGuard exit-change card (WG page).
@@ -100,7 +124,7 @@ class _WgExitChainPanelState extends State<WgExitChainPanel> {
         .toList();
     final picked = await _pickProfile(
       context,
-      'Exit profile (You → WireGuard → this profile)',
+      AppLocalizations.of(context).ember2264ChainPickTitle,
       candidates,
     );
     if (picked == null) return;
@@ -122,26 +146,26 @@ class _WgExitChainPanelState extends State<WgExitChainPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final wg = _wg;
     final exit = _profileExit;
     final awg = wg != null && !detourHopEligible(wg);
     return MapSettingsPanel(
-      title: 'CHANGE EXIT COUNTRY / IP',
+      title: l.ember2264ChainExitTitle,
       children: [
         MapSettingRow(
-          label: 'Exit through WARP',
+          label: l.ember2264ChainExitWarp,
           subtitle: wg == null
-              ? 'Select a WireGuard profile first. You → WireGuard → WARP (exit).'
-              : 'You → ${wg.displayName} → WARP (exit). '
-                    'Applies to the next connection.',
+              ? l.ember2264ChainSelectWgFirst
+              : l.ember2264ChainYouWgWarp(wg.displayName),
           trailing: EmberToggle(
             value: _warpExit,
             onChanged: wg == null || awg ? null : _setWarp,
           ),
         ),
         MapSettingRow(
-          label: 'WARP country',
-          subtitle: 'Pick the exit country (same picker as the WARP page).',
+          label: l.ember2264ChainWarpCountry,
+          subtitle: l.ember2264ChainWarpCountrySub,
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(
             context,
@@ -151,31 +175,26 @@ class _WgExitChainPanelState extends State<WgExitChainPanel> {
           ),
         ),
         MapSettingRow(
-          label: 'Exit through a profile',
+          label: l.ember2264ChainExitProfile,
           subtitle: exit != null
-              ? 'You → ${wg?.displayName} → ${exit.displayName} (exit). '
-                    'Tap to change; the exit profile becomes selected.'
-              : 'Pick a proxy profile as the second exit; '
-                    'WireGuard stays the entry hop.',
+              ? l.ember2264ChainYouWgProfile(
+                  wg?.displayName ?? '',
+                  exit.displayName,
+                )
+              : l.ember2264ChainPickProfileSub,
           trailing: const Icon(Icons.chevron_right),
           onTap: wg == null || awg ? null : _pickExit,
         ),
         if (exit != null)
           MapSettingRow(
-            label: 'Remove profile exit',
-            subtitle: 'Back to WireGuard alone.',
+            label: l.ember2264ChainRemoveExit,
+            subtitle: l.ember2264ChainWgAlone,
             trailing: const Icon(Icons.close),
             onTap: _clearProfileExit,
           ),
         MapSettingRow(
-          label: _exitLine(xray),
-          subtitle: awg
-              ? 'This profile carries AmneziaWG parameters — '
-                    'chaining needs plain WireGuard in this build, '
-                    'so the exit options above are off for it.'
-              : 'Shown only from a proven through-tunnel check, '
-                    'never guessed from the picker. Mozilla/Lantern '
-                    'cannot be a second exit yet (no local exit leg).',
+          label: _exitLine(l, xray),
+          subtitle: awg ? l.ember2264ChainAwgRefusal : l.ember2264ChainExitNote,
           trailing: const SizedBox.shrink(),
           divider: false,
         ),

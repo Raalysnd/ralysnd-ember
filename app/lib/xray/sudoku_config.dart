@@ -1,4 +1,8 @@
-import 'singbox_config.dart' show singBoxLogLevel;
+import 'singbox_config.dart'
+    show
+        singBoxLogLevel,
+        singBoxSidecarDnsSection,
+        singBoxSidecarDomainResolver;
 import 'xray_models.dart';
 
 /// The Sudoku engine's local SOCKS port (build 2127, H2).
@@ -73,6 +77,7 @@ Map<String, dynamic> buildSudokuConfig(
   // login for the mixed inbound, as buildSingBoxConfig.
   String inboundUser = '',
   String inboundPass = '',
+  String dnsResolver = '',
 }) {
   final opts = p.sudokuOpts;
   final outbound = <String, dynamic>{
@@ -142,6 +147,13 @@ Map<String, dynamic> buildSudokuConfig(
       },
     ],
     'outbounds': [outbound],
-    'route': {'final': 'proxy'},
+    // Build 2264 (scan H6): destination resolution rides
+    // the proxy outbound; the server's own hostname
+    // bootstraps locally. See singBoxSidecarDnsSection.
+    'dns': singBoxSidecarDnsSection(configuredResolver: dnsResolver),
+    'route': {
+      'final': 'proxy',
+      'default_domain_resolver': singBoxSidecarDomainResolver(),
+    },
   };
 }

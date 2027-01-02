@@ -922,7 +922,7 @@ class _UrLogsPageState extends State<UrLogsPage> {
                 GlassCard(
                   padding: const EdgeInsets.all(13),
                   child: SelectableText(
-                    localizeEngineMessage(
+                    localizeLogDump(
                       AppLocalizations.of(context),
                       (text.isEmpty
                           ? AppLocalizations.of(context)

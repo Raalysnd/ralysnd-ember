@@ -766,9 +766,9 @@ class _LocationRow extends StatelessWidget {
         // here too — Mozilla rows were the one ping surface
         // where good/fair/poor was colour-alone.
         stale
-            ? '${latDigits(ms)} ${l.msUnit}, ${pingBandWord(ms)}, '
+            ? '${latDigits(ms)} ${l.msUnit}, ${pingBandWord(l, ms)}, '
                   '${l.emberServersStalePing}'
-            : '${latDigits(ms)} ${l.msUnit}, ${pingBandWord(ms)}'
+            : '${latDigits(ms)} ${l.msUnit}, ${pingBandWord(l, ms)}'
       else if (location.pingError.isNotEmpty)
         AppLocalizations.of(context).emberServersFailed,
     ].join(', ');

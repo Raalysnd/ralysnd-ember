@@ -44,6 +44,7 @@
 /// returns ErrInvalid): a fronted session cannot relay
 /// UDP, which the connect path journals.
 
+import 'bridge_config.dart' show bridgeDnsServersFor;
 import 'sni_spoof.dart';
 import 'xray_models.dart';
 
@@ -324,6 +325,72 @@ String singBoxLogLevel(String setting) =>
       _ => 'warn',
     };
 
+/// Build 2264 (scan H6): the DNS section every sing-box-
+/// family sidecar config carries. Without one, sing-box
+/// resolves whatever it must resolve itself (destination
+/// names a protocol cannot hand to its server, UDP
+/// destinations) through the system resolver on the
+/// physical link — a plaintext leak of destination names
+/// outside the tunnel. The shape mirrors the bridge
+/// config's DNS block (bridge_config.dart
+/// bridgeDnsServersFor / buildBridgeConfig): a remote
+/// resolver detoured through the proxy outbound/endpoint
+/// (tag 'proxy' in every sidecar config), a catch-all DNS
+/// rule and final naming it, so resolution the sidecar
+/// performs itself rides the tunnel and fails closed
+/// when the proxy cannot carry it instead of leaking
+/// direct. The remote server is the bridge fallback
+/// resolver (8.8.8.8 UDP/53, an IP literal, so it needs
+/// no bootstrap lookup of its own); the sidecar builders
+/// receive no configured-resolver parameter from the
+/// controller today, so the user's resolver choice is
+/// not yet projected here — wiring that through is a
+/// controller change, recorded for the integrator.
+///
+/// The one deliberate deviation from the bridge shape:
+/// the bootstrap server is `local`, NOT detoured. In
+/// bridge mode the endpoint peer is an IP literal, so a
+/// detoured bootstrap can always dial; a sidecar
+/// outbound's server is often a hostname, and resolving
+/// that name through a resolver detoured via the very
+/// outbound that needs the answer is a connect-time
+/// loop (the first dial would wait on DNS that can only
+/// arrive once the dial exists). The bootstrap therefore
+/// stays the system resolver and is named ONLY by
+/// [singBoxSidecarDomainResolver] (route.
+/// default_domain_resolver, the object form the in-tree
+/// psiphonbox config uses) for resolving the proxy
+/// server's own hostname — the same unavoidable
+/// bootstrap exposure Concord documents — while every
+/// destination name resolves through the proxy.
+const singBoxDnsRemoteTag = 'dns-remote';
+const singBoxDnsBootstrapTag = 'dns-local-bootstrap';
+
+Map<String, dynamic> singBoxSidecarDnsSection({
+  String? configuredResolver,
+}) => {
+  'servers': [
+    // 2264 integrator: the user's configured resolver,
+    // transport-preserved, via the bridge mapping
+    // (fallback 8.8.8.8 detoured when unset/unusable).
+    ...bridgeDnsServersFor(configuredResolver, 'proxy'),
+    {'type': 'local', 'tag': singBoxDnsBootstrapTag},
+  ],
+  'rules': [
+    {'action': 'route', 'server': singBoxDnsRemoteTag},
+  ],
+  'final': singBoxDnsRemoteTag,
+};
+
+/// Build 2264 (scan H6): route.default_domain_resolver
+/// for the sidecar configs — the proxy server's own
+/// hostname resolves via the local bootstrap (see
+/// [singBoxSidecarDnsSection]), never via the detoured
+/// remote resolver, which would loop.
+Map<String, dynamic> singBoxSidecarDomainResolver() => {
+  'server': singBoxDnsBootstrapTag,
+};
+
 /// The full sing-box config JSON for [p] (see the file
 /// header). Throws nothing; pair with [singBoxConfigError].
 /// [logLevel] is the app's log-level setting (build 2116,
@@ -357,6 +424,7 @@ Map<String, dynamic> buildSingBoxConfig(
   // route-options rule ahead of the D8 catch-all.
   // Default empty = no spoof rules, byte-identical.
   List<SniSpoofRule> sniSpoofRules = const [],
+  String dnsResolver = '',
 }) {
   final outbound = switch (p.protocol) {
     Protocol.tuic => <String, dynamic>{
@@ -589,6 +657,9 @@ Map<String, dynamic> buildSingBoxConfig(
     ],
     if (outbound != null) 'outbounds': [outbound, ?shadowTlsOutbound],
     if (endpoint != null) 'endpoints': [endpoint],
+    // Build 2264 (scan H6): destination resolution rides
+    // the proxy; see singBoxSidecarDnsSection.
+    'dns': singBoxSidecarDnsSection(configuredResolver: dnsResolver),
     'route': {
       // Build 2127 (H3) + build 2126 (D8): the route
       // rules, specific before general — one route-options
@@ -616,6 +687,9 @@ Map<String, dynamic> buildSingBoxConfig(
             {'action': 'route-options', 'tls_fragment': true},
         ],
       'final': 'proxy',
+      // Build 2264 (scan H6): the proxy server's own
+      // hostname bootstraps locally, not through itself.
+      'default_domain_resolver': singBoxSidecarDomainResolver(),
     },
   };
 }

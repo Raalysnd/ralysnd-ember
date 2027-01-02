@@ -21,7 +21,7 @@ dns:
   nameserver:
     - "https://cloudflare-dns.com/dns-query#ember"
   proxy-server-nameserver:
-    - "1.1.1.1"
+    - "https://1.1.1.1/dns-query"
 proxies:
   - name: "ember"
     type: "vless"

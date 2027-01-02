@@ -101,6 +101,15 @@ class EmberApplication : Application() {
             // its config + pid record for the next attempt,
             // never an unsupervised listener with its
             // credential file deleted under it.
+            // Build 2264 (B-M5): the reaps/sweeps below used
+            // to run synchronously on the main thread in
+            // onCreate, delaying first frame by every
+            // orphan kill-wait. They now run on a background
+            // executor; CONNECT (EngineClaim) waits bounded
+            // on the latch instead, so a reap still cannot
+            // race a just-started helper.
+            startupExecutor.execute {
+            try {
             val reapOk = mutableMapOf<String, Boolean>()
             fun reap(name: String, body: () -> Boolean) {
                 reapOk[name] = runCatching { body() }.getOrDefault(false)
@@ -157,10 +166,40 @@ class EmberApplication : Application() {
             // Sudoku/TrustTunnel/Mieru/OLCRTC). A fresh
             // connect rewrites the one it needs.
             runCatching { sweepStaleSidecarConfigs(this, reapOk) }
+            } finally {
+                startupReapsDone.countDown()
+            }
+            }
+        } else {
+            startupReapsDone.countDown()
         }
     }
 
     companion object {
+        // Build 2264 (B-M5): background startup-work executor
+        // + latch connect paths gate on (bounded).
+        private val startupExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r, "ember-startup-reaps").apply { isDaemon = true }
+            }
+        private val startupReapsDone =
+            java.util.concurrent.CountDownLatch(1)
+
+        /** Bounded wait for the startup orphan reaps.
+         *  Never throws; a timeout proceeds (the reaps are
+         *  best-effort and each helper also reaps at its
+         *  own start). */
+        fun awaitStartupReaps(timeoutMs: Long = 3_000) {
+            try {
+                startupReapsDone.await(
+                    timeoutMs,
+                    java.util.concurrent.TimeUnit.MILLISECONDS,
+                )
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+
         /**
          * Build 2183 (item 4): the guarded eager WG-backend
          * install — the seam [onCreate] calls, and the one

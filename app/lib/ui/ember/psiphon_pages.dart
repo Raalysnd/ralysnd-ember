@@ -1301,7 +1301,7 @@ class _PsiphonLogsPageState extends State<PsiphonLogsPage> {
                   blur: false,
                   padding: const EdgeInsets.all(13),
                   child: SelectableText(
-                    localizeEngineMessage(
+                    localizeLogDump(
                       AppLocalizations.of(context),
                       (text.isEmpty ? l.noLogs : text),
                     ),

@@ -358,6 +358,16 @@ class XrayState {
   /// this sample can neither false-cancel a run nor be
   /// adopted as a snapshot a later real sample then
   /// "advances" past.
+  /// Build 2264 (H3): this sample is the FAILED-read
+  /// shape — a stop sequence reports -1, which only
+  /// [stopped] (a thrown/null channel read folded by
+  /// [XrayPlatform.state]) or a corrupt sequence file
+  /// produces. It reads running=false but proves
+  /// nothing about the session: no drop, teardown or
+  /// expectation change may be judged from it alone.
+  bool get isFailedSample =>
+      xrayUserStopSeq < 0 || labUserStopSeq < 0 || awgUserStopSeq < 0;
+
   static const stopped = XrayState(
     running: false,
     name: '',

@@ -364,8 +364,12 @@ object WarpCountryExits {
             val prefix = canonicalPrefix(v.first().first) ?: return@mapNotNull null
             Gateway(prefix, countries.first(), "", "list", Source.FETCHED)
         }
-        prefs.edit().putString("fetched", writeList(list)).putLong("fetched_at", System.currentTimeMillis()).apply()
-        Log.i(TAG, "sources: ${list.size} gateways listed")
+        // Build 2264 (A-L9): cap the fetched catalogue — a
+        // hostile/bloated source list must not grow prefs,
+        // the page, or a ping run without bound.
+        val capped = list.take(MAX_FETCHED_GATEWAYS)
+        prefs.edit().putString("fetched", writeList(capped)).putLong("fetched_at", System.currentTimeMillis()).apply()
+        Log.i(TAG, "sources: ${capped.size} gateways listed")
     }
 
     private val PREFIX_RE = Regex("""\[?([0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{0,4}){2,7})(?:/96)?\]?""")
@@ -451,11 +455,15 @@ object WarpCountryExits {
         return countryNames[n]
     }
 
+    // Build 2264 (A-L9): catalogue caps (see refreshIfStale).
+    private const val MAX_FETCHED_GATEWAYS = 200
+    private const val MAX_STORED_GATEWAYS = 500
+
     private fun readList(json: String?, source: Source): List<Gateway> {
         if (json.isNullOrBlank()) return emptyList()
         return runCatching {
             val a = JSONArray(json)
-            (0 until a.length()).map { i ->
+            (0 until minOf(a.length(), MAX_STORED_GATEWAYS)).map { i ->
                 val o = a.getJSONObject(i)
                 Gateway(o.getString("p"), o.getString("c"), o.optString("city"), o.optString("by"), source)
             }

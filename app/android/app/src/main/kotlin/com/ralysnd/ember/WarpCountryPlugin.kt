@@ -6,7 +6,6 @@ import android.os.Looper
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.util.concurrent.Executors
 
 /**
  * Build 2175 — Warp country list + real per-country ping (NAT64).
@@ -49,15 +48,25 @@ class WarpCountryPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var probe: WarpCountryProbe? = null
     private var appContext: Context? = null
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val io = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "warp-country-plugin").apply { isDaemon = true }
-    }
+    // Build 2264 (A-L8): bounded queue — the unbounded
+    // single-thread queue let method calls pile up forever
+    // behind a slow catalogue fetch.
+    private val io = java.util.concurrent.ThreadPoolExecutor(
+        1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+        java.util.concurrent.ArrayBlockingQueue(64),
+        { r -> Thread(r, "warp-country-plugin").apply { isDaemon = true } },
+    )
     // Build 2175 (components 2/6): the Cloudflare front legs run
     // here, not on `io` — a front exchange may take the full 45 s
     // deadline, and it must not stall the probe executor.
-    private val net = Executors.newCachedThreadPool { r ->
-        Thread(r, "warp-country-net").apply { isDaemon = true }
-    }
+    // Build 2264 (A-L8): bounded pool+queue (was an
+    // unbounded cached pool: a call storm spawned a thread
+    // per 45 s front exchange).
+    private val net = java.util.concurrent.ThreadPoolExecutor(
+        2, 4, 60L, java.util.concurrent.TimeUnit.SECONDS,
+        java.util.concurrent.ArrayBlockingQueue(32),
+        { r -> Thread(r, "warp-country-net").apply { isDaemon = true } },
+    )
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val context = binding.applicationContext

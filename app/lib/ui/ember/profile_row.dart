@@ -497,7 +497,7 @@ class DenseProfileRow extends StatelessWidget {
                 AppLocalizations.of(context).emberProfileRowActive,
               if (profile.delayMs >= 0)
                 '${latDigits(profile.delayMs)} ms, '
-                    '${pingBandWord(profile.delayMs)}',
+                    '${pingBandWord(AppLocalizations.of(context), profile.delayMs)}',
               // Build 2250 (a11y): failure states were
               // visible but excluded from semantics — a
               // failed profile sounded untested.

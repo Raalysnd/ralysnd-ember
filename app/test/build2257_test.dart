@@ -167,8 +167,8 @@ void main() {
     });
   });
 
-  test('pubspec is 2.2.0+2263', () {
-    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2263'));
-    expect(_src('lib/app_info.dart'), contains("defaultValue: '2263'"));
+  test('pubspec is 2.2.0+2264', () {
+    expect(_src('pubspec.yaml'), contains('version: 2.2.0+2264'));
+    expect(_src('lib/app_info.dart'), contains("defaultValue: '2264'"));
   });
 }

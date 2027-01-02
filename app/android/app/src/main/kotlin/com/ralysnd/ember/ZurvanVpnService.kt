@@ -444,6 +444,8 @@ class ZurvanVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        // Build 2264 (A-L2): journal the revoke by engine name.
+        CrashLog.breadcrumb(this, "onRevoke:zurvan")
         ConnectWidget.noteLabRevokeStop(this)
         thread(name = "zurvan-revoke") { stopTunnel(userInitiated = true) }
         super.onRevoke()

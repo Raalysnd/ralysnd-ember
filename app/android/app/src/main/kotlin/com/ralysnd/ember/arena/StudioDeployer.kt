@@ -115,7 +115,8 @@ class StudioDeployer(private val context: Context) {
         }
 
         if (found != null && found.otherCandidates.isNotEmpty()) {
-            Log.w("StudioDeployer", "account carries extra candidates: ${found.otherCandidates}")
+            // Build 2264 (B-L12): count only — candidate names/ids stay out of logcat.
+            Log.w("StudioDeployer", "account carries ${found.otherCandidates.size} extra candidate(s)")
         }
 
         // ---- 2. the downgrade guard (R16) --------------------------------------------------
@@ -125,11 +126,13 @@ class StudioDeployer(private val context: Context) {
         val shipping = runCatching { StoreFiles.readText(context, "mlm_worker.js") }.getOrNull()
             ?.let { Regex("""STUDIO_API_VERSION\s*=\s*(\d+)""").find(it)?.groupValues?.get(1)?.toIntOrNull() }
             ?: PanelBuild.MLM
+        // Build 2264 (B-L12): redacted — script name, route
+        // and database id are account identifiers and stay
+        // out of logcat; presence/kind/build suffice here.
         Log.i(
             "StudioDeployer",
-            "scan: found=" + (found?.scriptName ?: "none") + " kind=" + (found?.kind ?: "-") +
-                " build=" + (found?.build ?: -1) + " route=" + (found?.apiRoute ?: "-") +
-                " db=" + (found?.databaseId ?: "-") + " shipping=" + shipping,
+            "scan: found=" + (found != null) + " kind=" + (found?.kind ?: "-") +
+                " build=" + (found?.build ?: -1) + " shipping=" + shipping,
         )
         if (!force && found != null && found.build > shipping) {
             return@withContext Result.WouldDowngrade(found.build, shipping)

@@ -16,7 +16,7 @@ import '../../qeli/qeli_link.dart';
 import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
-import 'map_widgets.dart' show copySensitive;
+import 'map_widgets.dart' show OverlayGuard, copySensitive;
 
 /// Build 2209 round 2 (L-2209-3): every Qeli error
 /// surface renders through the engine-message localizer
@@ -321,7 +321,8 @@ class QeliServersView extends StatelessWidget {
       context: context,
       // Build 2209: no background override — the app
       // dialogTheme owns every dialog (build 2059 gate).
-      builder: (dialogContext) => AlertDialog(
+      // 2264 B-L13: FLAG_SECURE while credentials are typed.
+      builder: (dialogContext) => OverlayGuard(child: AlertDialog(
         title: Text(l.qeliImport, style: Ember.heading),
         content: TextField(
           controller: controller,
@@ -345,7 +346,7 @@ class QeliServersView extends StatelessWidget {
             child: Text(l.qeliImport),
           ),
         ],
-      ),
+      )),
     );
     if (text == null || text.trim().isEmpty || !context.mounted) return;
     try {
@@ -369,7 +370,7 @@ class QeliServersView extends StatelessWidget {
     var mode = 'reality-tls';
     final ok = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext) => OverlayGuard(child: StatefulBuilder(
         builder: (dialogContext, setState) => AlertDialog(
           title: Text(l.qeliAddManual, style: Ember.heading),
           content: SingleChildScrollView(
@@ -449,7 +450,7 @@ class QeliServersView extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      )),
     );
     if (ok != true || !context.mounted) return;
     final portNum = int.tryParse(port.text.trim()) ?? 0;

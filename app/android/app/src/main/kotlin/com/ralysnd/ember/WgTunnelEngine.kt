@@ -284,9 +284,17 @@ object WgTunnelEngine {
             val restored = withTimeoutOrNull(15_000) {
                 created.status.first { it.activeTunnels.isNotEmpty() }
             } ?: return@launch
+            // Build 2264 (M4): atomic claim-if-free-or-self.
+            // A stale marker naming a dead engine no longer
+            // kills the restoring tunnel, and a live engine
+            // that claimed in the race window is never
+            // displaced by the resurrection.
             val owner = EngineClaim.owner(appContext)
-            if (owner == null || owner == EngineClaim.WIREGUARD) {
-                EngineClaim.claim(appContext, EngineClaim.WIREGUARD)
+            if (EngineClaim.claimIfFreeOrSelf(
+                    appContext, EngineClaim.WIREGUARD,
+                )
+            ) {
+                sessionActive = true
             } else {
                 CrashLog.breadcrumb(
                     appContext,

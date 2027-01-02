@@ -1463,7 +1463,12 @@ class Profile {
     this.localAddress = '',
     this.reserved = '',
     this.mtu = 1420,
-    this.keepAlive = 0,
+    // Build 2264 (M3): PersistentKeepalive defaults to
+    // 25 s for WireGuard/AmneziaWG — 0 (no keepalive)
+    // let NAT mappings die under an idle tunnel, which
+    // then looked self-closed. An explicit non-zero
+    // value is respected everywhere it is emitted.
+    this.keepAlive = 25,
     this.wgAllowedIPs = '',
     this.wgDns = '',
     this.wgPreUp = '',
@@ -1784,7 +1789,14 @@ class Profile {
       localAddress: _storedStr(j, 'localAddress', ''),
       reserved: _storedStr(j, 'reserved', ''),
       mtu: _storedInt(j, 'mtu', 1420),
-      keepAlive: _storedInt(j, 'keepAlive', 0),
+      // Build 2264 (M3): a stored 0 is the old unset
+      // default, not an explicit choice — it reads
+      // back as the 25 s default. A stored non-zero
+      // value is the user's explicit keepalive and
+      // is respected verbatim.
+      keepAlive: _storedInt(j, 'keepAlive', 25) <= 0
+          ? 25
+          : _storedInt(j, 'keepAlive', 25),
       wgAllowedIPs: _storedStr(j, 'wgAllowedIPs', ''),
       wgDns: _storedStr(j, 'wgDns', ''),
       wgPreUp: _storedStr(j, 'wgPreUp', ''),

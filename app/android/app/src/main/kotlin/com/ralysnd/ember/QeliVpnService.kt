@@ -278,6 +278,8 @@ class QeliVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        // Build 2264 (A-L2): journal the revoke by engine name.
+        CrashLog.breadcrumb(this, "onRevoke:qeli")
         // Build 2209 (2191 shape): revoke advances the
         // Lab shade-stop sequence before teardown.
         ConnectWidget.noteLabRevokeStop(this)
@@ -587,32 +589,67 @@ class QeliVpnService : VpnService() {
         builder.addRoute(cidr.substring(0, slash), prefix)
     }
 
+    /** Build 2264 (M13): the profile's own apps_mode merges
+     *  with the GLOBAL per-app sets exactly like Zurvan
+     *  (CoreService mode + SmartIranNative.effectiveSets) —
+     *  up to 2263 Qeli ignored the global sets entirely and,
+     *  with no profile mode, captured Ember itself. Include
+     *  (either source) wins as an allow-list; otherwise the
+     *  union of excludes is disallowed and Ember's own
+     *  package is ALWAYS disallowed in exclude/default mode
+     *  (its egress rides protect(), never its own TUN). */
     private fun applyPerApp(builder: Builder, pairs: Map<String, String>) {
-        val mode = (pairs["apps_mode"] ?: "").lowercase()
-        if (mode != "include" && mode != "exclude") return
-        val apps = iniList(pairs, "apps")
-        var added = 0
-        for (pkg in apps) {
-            if (pkg == packageName) continue
-            try {
-                if (mode == "include") {
-                    builder.addAllowedApplication(pkg)
-                } else {
-                    builder.addDisallowedApplication(pkg)
+        val profileMode = (pairs["apps_mode"] ?: "").lowercase()
+        val profileApps = iniList(pairs, "apps").toSet()
+        val globalMode = CoreService.appMode(this)
+        val outside = SmartIranNative.loadOutsideApps(this)
+        val global = SmartIranNative.effectiveSets(
+            globalMode,
+            CoreService.appSet(this, CoreService.ONLY),
+            CoreService.appSet(this, CoreService.BYPASS),
+            outside,
+        )
+        if (outside.isNotEmpty()) {
+            log("Smart Iran: ${outside.size} app(s) left outside the tunnel")
+        }
+        val include = buildSet {
+            if (profileMode == "include") addAll(profileApps)
+            if (globalMode == CoreService.MODE_INCLUDE) addAll(global.include)
+        } - packageName
+        val exclude = buildSet {
+            if (profileMode == "exclude") addAll(profileApps)
+            addAll(global.exclude)
+        } - packageName
+        fun addEach(pkgs: Set<String>, add: (String) -> Unit): Int {
+            var added = 0
+            for (pkg in pkgs) {
+                try {
+                    add(pkg); added++
+                } catch (_: PackageManager.NameNotFoundException) {
+                    log("Qeli: split-tunnel app not installed: $pkg")
                 }
-                added++
-            } catch (_: PackageManager.NameNotFoundException) {
-                log("Qeli: split-tunnel app not installed: $pkg")
             }
+            return added
         }
-        if (mode == "include" && added == 0) {
-            // Android would route EVERY app — the opposite of
-            // the ask; refuse instead of silently over-capturing.
-            throw IllegalStateException(
-                "split-tunnel include matched no installed app",
-            )
+        if (profileMode == "include" ||
+            globalMode == CoreService.MODE_INCLUDE
+        ) {
+            // Include mode: allow-list only (Android forbids
+            // mixing allowed+disallowed). Own package is
+            // excluded from the list above, so Ember is not
+            // captured. Refuse an empty result instead of
+            // silently routing EVERY app.
+            val added = addEach(include) { builder.addAllowedApplication(it) }
+            if (added == 0) {
+                throw IllegalStateException(
+                    "split-tunnel include matched no installed app",
+                )
+            }
+            return
         }
-        if (mode == "exclude" && apps.isNotEmpty() && added == 0) {
+        builder.addDisallowedApplication(packageName)
+        val added = addEach(exclude) { builder.addDisallowedApplication(it) }
+        if (exclude.isNotEmpty() && added == 0) {
             log("Qeli: WARNING exclude matched no installed app — every app is in the tunnel")
         }
     }
@@ -716,8 +753,22 @@ class QeliVpnService : VpnService() {
         return bytes
     }
 
+    /** Build 2264 (M17): fallback DNS for the core's
+     *  pre-tunnel resolution (TransportCore passes these as
+     *  fallback_dns_servers; the core uses them only when
+     *  the profile carries no resolver of its own — verified
+     *  in-tree: QeliVpnService is the sole caller and the
+     *  envelope field is named fallback). Physical-network
+     *  resolvers leak the server hostname to the local ISP
+     *  resolver and are often poisoned in Iran, so they are
+     *  NOT handed over: a public resolver floors the list
+     *  whenever the physical set is empty, and replaces it
+     *  when every physical entry is private/loopback (a
+     *  router resolver). A public physical resolver is kept
+     *  first (it is the line's own, unpoisoned by being
+     *  public) with the floor appended. */
     private fun physicalDns(): List<String> {
-        return try {
+        val physical = try {
             val cm = getSystemService(ConnectivityManager::class.java)
             val out = mutableListOf<String>()
             for (network in cm.allNetworks) {
@@ -732,6 +783,22 @@ class QeliVpnService : VpnService() {
         } catch (_: Exception) {
             emptyList()
         }
+        val publicPhysical = physical.filter { addr ->
+            runCatching {
+                val ip = java.net.InetAddress.getByName(addr)
+                !ip.isSiteLocalAddress && !ip.isLoopbackAddress &&
+                    !ip.isLinkLocalAddress && !ip.isAnyLocalAddress
+            }.getOrDefault(false)
+        }
+        val result = (publicPhysical + PUBLIC_DNS_FLOOR).distinct().take(4)
+        if (result != physical) {
+            log(
+                "Qeli: fallback DNS floored to public resolver " +
+                    "(physical=${physical.size}, used=${result.size})",
+            )
+            CrashLog.breadcrumb(this, "qeli:dns-floor-public")
+        }
+        return result
     }
 
     // ── Traffic proof ───────────────────────────────────
@@ -908,6 +975,8 @@ class QeliVpnService : VpnService() {
         private const val CHANNEL = "qeli_status"
         private const val NOTIFICATION_ID = 8
         private const val COUNTER_VERIFY_THRESHOLD_BYTES = 16_384L
+        // Build 2264 (M17): public-resolver floor (see physicalDns).
+        private val PUBLIC_DNS_FLOOR = listOf("1.1.1.1", "8.8.8.8")
 
         @Volatile var instance: QeliVpnService? = null
         @Volatile var running: Boolean = false

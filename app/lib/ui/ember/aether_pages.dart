@@ -655,7 +655,7 @@ class _AetherLogCardState extends State<_AetherLogCard> {
           ),
           const SizedBox(height: 8),
           SelectableText(
-            localizeEngineMessage(
+            localizeLogDump(
               AppLocalizations.of(context),
               (clipped ? lines.skip(lines.length - 14).join('\n') : log),
             ),

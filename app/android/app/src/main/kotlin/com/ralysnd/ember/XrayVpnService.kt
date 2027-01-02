@@ -815,6 +815,8 @@ class XrayVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        // Build 2264 (A-L2): journal the revoke by engine name.
+        CrashLog.breadcrumb(this, "onRevoke:xray")
         startGen.incrementAndGet() // scan 2, see startGen
         // Build 2126 (audit A26-10): a revoke is a stop,
         // not a drop — mark it like ACTION_STOP does, so
@@ -2350,11 +2352,20 @@ class XrayVpnService : VpnService() {
                     val movedDown =
                         trafficNow.second - lastProbeTraffic.second
                     lastProbeTraffic = trafficNow
-                    if (movedUp > 0 && movedDown >= 16_384L) {
+                    // Build 2264 (M1): ANY downlink bytes prove
+                    // the core carried traffic — never kill a
+                    // byte-carrying core over a greeting. The
+                    // greeting itself is tolerant: a failed
+                    // probe retries once with a longer timeout
+                    // before it counts, and the budget is 6
+                    // ticks (~30 s screen-on) not 3.
+                    if (movedDown > 0) {
                         probeFails = 0
-                    } else if (probeSocks(sessionPort)) {
+                    } else if (probeSocks(sessionPort) ||
+                        probeSocks(sessionPort, timeoutMs = 4_000)
+                    ) {
                         probeFails = 0
-                    } else if (++probeFails >= 3) {
+                    } else if (++probeFails >= 6) {
                         probeFails = 0
                         if (!restartCore()) return
                     }
@@ -2811,11 +2822,11 @@ class XrayVpnService : VpnService() {
             false
         }
 
-    private fun probeSocks(port: Int): Boolean =
+    private fun probeSocks(port: Int, timeoutMs: Int = 1500): Boolean =
         try {
             Socket().use { s ->
-                s.connect(InetSocketAddress("127.0.0.1", port), 1500)
-                s.soTimeout = 1500
+                s.connect(InetSocketAddress("127.0.0.1", port), timeoutMs)
+                s.soTimeout = timeoutMs
                 // Build 2205 round 3 (rescan R2-1): offer
                 // user/pass too and accept either method as
                 // identity — the main inbound demands the
@@ -2859,15 +2870,50 @@ class XrayVpnService : VpnService() {
         // forever. Intentional rotations (build 2039) skip the
         // budget and the message — a server switch is not a crash.
         if (counted) {
-            if (coreRestarts >= 5) {
+            // Build 2264 (M1): longer budget (10), and a core
+            // that served healthily for 10+ minutes since the
+            // last counted restart earns a fresh budget — the
+            // old lifetime-of-session 5 fail-closed sessions
+            // that had recovered repeatedly over hours.
+            val nowMs = System.currentTimeMillis()
+            if (lastCoreRestartAtMs > 0 &&
+                nowMs - lastCoreRestartAtMs > 600_000L
+            ) {
+                coreRestarts = 0
+            }
+            if (coreRestarts >= 10) {
+                // Fail ONLY a truly dead core: if it answers
+                // a tolerant greeting now, it is carrying (or
+                // ready to carry) traffic — reset and keep it
+                // instead of fail-closing a live session.
+                val proc = xrayProcess
+                if (proc != null && proc.isAlive &&
+                    probeSocks(sessionPort, timeoutMs = 4_000)
+                ) {
+                    Log.w(TAG, "core restart budget spent but core is alive/answering; keeping it")
+                    coreRestarts = 0
+                    coreProblem = ""
+                    return true
+                }
                 coreProblem = "the V2Ray core stopped answering and could not be revived"
                 Log.e(TAG, "core restart budget exhausted")
                 fail()
                 return false
             }
             coreRestarts++
-            coreProblem = "the V2Ray core stopped answering; restarted it (try $coreRestarts of 5)"
+            lastCoreRestartAtMs = nowMs
+            coreProblem = "the V2Ray core stopped answering; restarted it (try $coreRestarts of 10)"
             Log.e(TAG, "xray alive but not answering on $sessionPort; restarting core (try $coreRestarts)")
+            // Backoff between counted restarts (1s,2s,4s...
+            // capped 16s) so a flapping core/line is not
+            // hammered; rotations (counted=false) never wait.
+            val backoffMs = minOf(16_000L, 1_000L shl (coreRestarts - 1).coerceAtMost(4))
+            try {
+                Thread.sleep(backoffMs)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            if (!running || stopping.get()) return false
         }
         xrayProcess?.let { ProcessKill.kill(it) }
         xrayProcess = null
@@ -2883,12 +2929,12 @@ class XrayVpnService : VpnService() {
         // instead of spawning blind — the old "respawning
         // anyway" let a stale listener bless the new session,
         // and the BUILD-LOG wording overstated the fix.
-        if (!ProcessKill.waitPortFree(sessionPort, 4000)) {
+        if (!ProcessKill.waitPortFree(sessionPort, 12_000)) {
             coreProblem =
                 "the old V2Ray core did not release its port in " +
                     "time; the session was stopped instead of " +
                     "respawning on a busy port"
-            Log.e(TAG, "SOCKS port $sessionPort still busy 4 s after the old core was killed; not respawning")
+            Log.e(TAG, "SOCKS port $sessionPort still busy 12 s after the old core was killed; not respawning")
             fail()
             return false
         }
@@ -2927,10 +2973,15 @@ class XrayVpnService : VpnService() {
         // like the fresh spawn's, and the failure publishes
         // its reason as coreProblem (fail() with no reason
         // keeps it) instead of dying silent.
-        val wait = waitForCorePort(sessionPort, 15000, spawned)
-        if (wait != CorePortWait.OPEN ||
-            !spawned.isAlive || !probeSocks(sessionPort)
-        ) {
+        val wait = waitForCorePort(sessionPort, 30_000, spawned)
+        // Build 2264 (M1): tolerant final proof — a slow
+        // greeting on a loaded phone is not death. Only a
+        // core that also fails the long-timeout retry (or
+        // exited) fails the session.
+        val serving = spawned.isAlive &&
+            (probeSocks(sessionPort) ||
+                probeSocks(sessionPort, timeoutMs = 4_000))
+        if (wait != CorePortWait.OPEN || !serving) {
             val reason = coreStartFailureReason(
                 if (wait == CorePortWait.OPEN && !spawned.isAlive) {
                     CorePortWait.CORE_EXITED
@@ -3943,6 +3994,11 @@ class XrayVpnService : VpnService() {
         /** In-place core restarts this session (watchdog revivals). */
         @Volatile
         var coreRestarts = 0
+            internal set
+
+        /** Build 2264 (M1): last counted watchdog restart. */
+        @Volatile
+        var lastCoreRestartAtMs = 0L
             internal set
 
         /**

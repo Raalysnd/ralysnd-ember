@@ -1,4 +1,9 @@
-import 'singbox_config.dart' show singBoxLogLevel, singBoxUtlsFingerprints;
+import 'singbox_config.dart'
+    show
+        singBoxLogLevel,
+        singBoxSidecarDnsSection,
+        singBoxSidecarDomainResolver,
+        singBoxUtlsFingerprints;
 import 'xray_models.dart';
 
 /// The TrustTunnel engine's local SOCKS port (2026-12-13).
@@ -154,6 +159,7 @@ Map<String, dynamic> buildTrustTunnelConfig(
   // login for the mixed inbound, as buildSingBoxConfig.
   String inboundUser = '',
   String inboundPass = '',
+  String dnsResolver = '',
 }) {
   final o = p.trustTunnelOpts;
   final quic = o['quic'] == true;
@@ -219,7 +225,14 @@ Map<String, dynamic> buildTrustTunnelConfig(
       },
     ],
     'outbounds': [outbound],
-    'route': {'final': 'proxy'},
+    // Build 2264 (scan H6): destination resolution rides
+    // the proxy outbound; the server's own hostname
+    // bootstraps locally. See singBoxSidecarDnsSection.
+    'dns': singBoxSidecarDnsSection(configuredResolver: dnsResolver),
+    'route': {
+      'final': 'proxy',
+      'default_domain_resolver': singBoxSidecarDomainResolver(),
+    },
     // Privacy law: the fork's outbound monitoring probes
     // a generate_204 URL through the outbound every
     // 5 minutes by default and cannot be switched off;

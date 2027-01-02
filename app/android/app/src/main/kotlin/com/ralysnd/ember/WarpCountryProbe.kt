@@ -136,6 +136,11 @@ class WarpCountryProbe(val context: Context) {
                 if (!AetherFamily.hasIpv6RouteCached()) error("no_ipv6")
                 if (!ensureProbeIdentity()) error("identity")
                 val gate = Semaphore(PARALLEL)
+                // Build 2264 (M14): lanes are pooled INSIDE the
+                // permit. lanes[i % PARALLEL] raced: when a slow
+                // gateway held lane 0 past its index turn, a later
+                // gateway reused the same lane concurrently.
+                val lanePool = java.util.concurrent.ConcurrentLinkedQueue(lanes)
                 // Build 2261 (H1): failures are collected, not yet counted
                 // toward the dead streak — whether they count depends on
                 // the whole run (an all-failed run is a local-line
@@ -145,12 +150,18 @@ class WarpCountryProbe(val context: Context) {
                 val measured = java.util.Collections.synchronizedList(
                     mutableListOf<Pair<WarpCountryExits.Gateway, Boolean>>(),
                 )
-                list.mapIndexed { i, gw ->
+                list.map { gw ->
                     async {
                         gate.withPermit {
                             if (!isActive) return@withPermit
                             _state.value = _state.value.let { it.copy(testing = it.testing + gw.key) }
-                            val r = measure(gw, lanes[i % PARALLEL], noize, keepalive)
+                            val lane = lanePool.poll()
+                                ?: error("warp probe lane pool exhausted inside permit")
+                            val r = try {
+                                measure(gw, lane, noize, keepalive)
+                            } finally {
+                                lanePool.offer(lane)
+                            }
                             // Build 2260: a cancelled run's non-measurement
                             // must not count as a gateway failure (dead
                             // streak / evidence pollution).

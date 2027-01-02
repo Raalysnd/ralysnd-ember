@@ -28,6 +28,7 @@ import '../../xray/xray_controller.dart';
 import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import 'map_widgets.dart' show OverlayGuard;
 import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openUrNetwork(BuildContext context, XrayController xray) =>
@@ -234,98 +235,103 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      backgroundColor: Ember.bg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: Ember.text,
-      ),
-      body: EmberBackground(
-        banded: true,
-        child: ListenableBuilder(
-          listenable: widget.xray,
-          builder: (context, _) {
-            final accounts = widget.xray.urAccounts;
-            return ListView(
-              padding: EdgeInsets.fromLTRB(
-                18,
-                MediaQuery.of(context).padding.top + kToolbarHeight + 6,
-                18,
-                24,
-              ),
-              children: [
-                Text(
-                  AppLocalizations.of(context).emberUrnetworkPageUrnetwork,
-                  style: Ember.hero,
-                  textScaler: Ember.heroScaler(context),
+    // Build 2264 (B-L13): guarded — the add-account form
+    // takes the long-lived urn_ key, so screenshots and
+    // recents are blanked while this page is visible.
+    return OverlayGuard(
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        backgroundColor: Ember.bg,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          foregroundColor: Ember.text,
+        ),
+        body: EmberBackground(
+          banded: true,
+          child: ListenableBuilder(
+            listenable: widget.xray,
+            builder: (context, _) {
+              final accounts = widget.xray.urAccounts;
+              return ListView(
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                  18,
+                  24,
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (AppLocalizations.of(context)
-                        .emberUrnetworkPageResidentialExitsFromYour),
+                children: [
+                  Text(
+                    AppLocalizations.of(context).emberUrnetworkPageUrnetwork,
+                    style: Ember.hero,
+                    textScaler: Ember.heroScaler(context),
                   ),
-                  style: TextStyle(
-                    fontSize: Ember.fontDisplay,
-                    fontWeight: FontWeight.w300,
-                    color: Ember.dim,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                if (accounts.isEmpty && !_showAddForm)
-                  EmberEmpty(
-                    icon: Icons.public_rounded,
-                    text: AppLocalizations.of(context)
-                        .emberUrnetworkPageNoUrnetworkAccountsYet,
-                  ),
-                for (final account in accounts)
-                  _AccountSection(
-                    account: account,
-                    displayName: widget.xray.urAccountDisplayName(
-                      account,
-                      accounts,
+                  const SizedBox(height: 6),
+                  Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberUrnetworkPageResidentialExitsFromYour),
                     ),
-                    profileCount: widget.xray.profiles
-                        .where(
-                          (p) => urAccountIdOfProfileId(p.id) == account.id,
-                        )
-                        .length,
-                    proxies: _proxies[account.id],
-                    proxiesLoading: _proxiesLoading.contains(account.id),
-                    busy: _busy.contains(account.id),
-                    error: _errors[account.id],
-                    onRefresh: () => unawaited(_refresh(account)),
-                    onCreate: () => unawaited(_createProxy(account)),
-                    onRemove: () => unawaited(
-                      _removeAccount(account, _displayOf(account, accounts)),
+                    style: TextStyle(
+                      fontSize: Ember.fontDisplay,
+                      fontWeight: FontWeight.w300,
+                      color: Ember.dim,
                     ),
-                    onDeleteProxy: (p) => unawaited(_deleteProxy(account, p)),
-                    onRotateProxy: (p) => unawaited(_rotateProxy(account, p)),
                   ),
-                if (_showAddForm)
-                  _AddAccountSection(
-                    labelController: _label,
-                    keyController: _key,
-                    busy: _addBusy,
-                    error: _addError,
-                    onAdd: _addBusy ? null : () => unawaited(_addAccount()),
-                    onCancel: () => setState(() {
-                      _showAddForm = false;
-                      _addError = null;
-                    }),
-                  )
-                else
-                  DashedAddButton(
-                    label: AppLocalizations.of(context)
-                        .emberUrnetworkPageAddAccount,
-                    onTap: () => setState(() => _showAddForm = true),
-                  ),
-              ],
-            );
-          },
+                  const SizedBox(height: 18),
+                  if (accounts.isEmpty && !_showAddForm)
+                    EmberEmpty(
+                      icon: Icons.public_rounded,
+                      text: AppLocalizations.of(context)
+                          .emberUrnetworkPageNoUrnetworkAccountsYet,
+                    ),
+                  for (final account in accounts)
+                    _AccountSection(
+                      account: account,
+                      displayName: widget.xray.urAccountDisplayName(
+                        account,
+                        accounts,
+                      ),
+                      profileCount: widget.xray.profiles
+                          .where(
+                            (p) => urAccountIdOfProfileId(p.id) == account.id,
+                          )
+                          .length,
+                      proxies: _proxies[account.id],
+                      proxiesLoading: _proxiesLoading.contains(account.id),
+                      busy: _busy.contains(account.id),
+                      error: _errors[account.id],
+                      onRefresh: () => unawaited(_refresh(account)),
+                      onCreate: () => unawaited(_createProxy(account)),
+                      onRemove: () => unawaited(
+                        _removeAccount(account, _displayOf(account, accounts)),
+                      ),
+                      onDeleteProxy: (p) => unawaited(_deleteProxy(account, p)),
+                      onRotateProxy: (p) => unawaited(_rotateProxy(account, p)),
+                    ),
+                  if (_showAddForm)
+                    _AddAccountSection(
+                      labelController: _label,
+                      keyController: _key,
+                      busy: _addBusy,
+                      error: _addError,
+                      onAdd: _addBusy ? null : () => unawaited(_addAccount()),
+                      onCancel: () => setState(() {
+                        _showAddForm = false;
+                        _addError = null;
+                      }),
+                    )
+                  else
+                    DashedAddButton(
+                      label: AppLocalizations.of(context)
+                          .emberUrnetworkPageAddAccount,
+                      onTap: () => setState(() => _showAddForm = true),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -361,6 +367,10 @@ Future<UrCreatePick?> showUrCreateSheet(
   String accountId,
 ) {
   var uniqueExit = false;
+  // Build 2264 (B-L2): the catalogue future is created
+  // ONCE — in build it refetched on every sheet rebuild
+  // (the unique-exit toggle included).
+  final countriesFuture = xray.urNetworkCountries(accountId);
   return showModalBottomSheet<UrCreatePick>(
     context: context,
     backgroundColor: Ember.bg,
@@ -419,7 +429,7 @@ Future<UrCreatePick?> showUrCreateSheet(
               const SizedBox(height: 12),
               Flexible(
                 child: FutureBuilder<List<UrCountry>>(
-                  future: xray.urNetworkCountries(accountId),
+                  future: countriesFuture,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState != ConnectionState.done) {
                       return const Padding(

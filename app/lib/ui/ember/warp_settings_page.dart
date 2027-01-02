@@ -901,7 +901,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                             ),
                             const SizedBox(height: 6),
                             SelectableText(
-                              localizeEngineMessage(
+                              localizeLogDump(
                                 AppLocalizations.of(context),
                                 (clipped
                                     ? lines.skip(lines.length - 14).join('\n')

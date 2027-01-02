@@ -82,6 +82,24 @@ import 'wireguard_pages.dart';
 import 'xray_logs_page.dart';
 import '../../l10n/engine_message_localizer.dart';
 
+/// Build 2264 (M11): the ONE kill-switch setter. The
+/// switch lives in two sections (V2Ray and WARP/MASQUE);
+/// the WARP/MASQUE copy used to mutate + save without
+/// updating the AndroidCore mirror the Mozilla engine
+/// reads, so Mozilla kept the old value until restart.
+/// Every toggle routes here: mutate, mirror, notify in
+/// the tap frame, then persist via [save].
+Future<void> setKillSwitch(
+  XrayController xray,
+  bool value, {
+  required Future<void> Function() save,
+}) async {
+  xray.settings.killSwitch = value;
+  AndroidCore.killSwitch.value = value;
+  xray.notifySettingsChanged();
+  await save();
+}
+
 /// Build 2207 (rescan 2206 D4): lazy first build +
 /// hidden cache for the Settings tab; see
 /// [EmberSettings.build]. While hidden after a first
@@ -1185,14 +1203,9 @@ class _WarpSection extends StatelessWidget {
               .emberSettingsBlockAllTrafficWhile,
           trailing: MapToggle(
             value: xray.settings.killSwitch,
-            onChanged: (v) async {
-              xray.settings.killSwitch = v;
-              // Build 2248: notify BEFORE the whole-store write so the
-              // tapped control rebuilds in the tap frame, not after
-              // vault+encode+fsync. The value is already mutated.
-              xray.notifySettingsChanged();
-              await xray.save();
-            },
+            // Build 2264 (M11): the centralized setter —
+            // this copy never updated the Mozilla mirror.
+            onChanged: (v) => setKillSwitch(xray, v, save: xray.save),
           ),
           divider: false,
         ),
@@ -4003,18 +4016,14 @@ class _XraySection extends StatelessWidget {
                     .emberSettingsBlockAllTrafficWhile2,
                 trailing: MapToggle(
                   value: s.killSwitch,
-                  onChanged: (v) async {
-                    s.killSwitch = v;
-                    await _saveSection();
-                    // Build 2127 (H4): the Mozilla engine
-                    // reads the same switch through its
-                    // AndroidCore mirror.
-                    AndroidCore.killSwitch.value = v;
-                    // The caption below appears or hides with
-                    // this toggle, so the section must rebuild
-                    // at once (save() alone does not notify).
-                    xray.notifySettingsChanged();
-                  },
+                  // Build 2264 (M11): the centralized
+                  // setter (mutate + Mozilla mirror +
+                  // notify + persist), shared with the
+                  // WARP/MASQUE section's copy. The caption
+                  // below appears/hides with this toggle;
+                  // the setter's notify rebuilds at once.
+                  onChanged: (v) =>
+                      setKillSwitch(xray, v, save: _saveSection),
                 ),
               ),
               if (s.killSwitch)
@@ -6771,7 +6780,12 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                   u.state == EmberUpdateState.available ||
                   u.state == EmberUpdateState.uncomparable ||
                   u.state == EmberUpdateState.downloading ||
-                  u.state == EmberUpdateState.downloaded,
+                  u.state == EmberUpdateState.downloaded ||
+                  // Build 2264 (B-M7): the error state's
+                  // Resume/Install rows below are actions
+                  // too — the divider separates them.
+                  updaterShowsResume(u.state, u.resumableBytes, u.progress) ||
+                  updaterShowsInstall(u.state, u.downloadedPath),
               // Build 2144 (reskin): the sample's orange CHECK
               // text action, not a filled button — same tap,
               // same busy gate.
@@ -6783,8 +6797,11 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                 ),
               ),
             ),
-            if ((u.state == EmberUpdateState.available ||
-                    u.state == EmberUpdateState.uncomparable) &&
+            // Build 2264 (B-M7): an error with a kept
+            // partial keeps its Resume button (the label
+            // logic below already names it Resume from
+            // resumableBytes/progress).
+            if (updaterShowsResume(u.state, u.resumableBytes, u.progress) &&
                 u.release != null) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(0, 10, 0, 4),
@@ -6920,7 +6937,10 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                   style: Ember.caption,
                 ),
               ),
-            if (u.state == EmberUpdateState.downloaded)
+            // Build 2264 (B-M7): an error after the file
+            // landed (installer refused, space preflight)
+            // keeps Install — downloadedPath is the truth.
+            if (updaterShowsInstall(u.state, u.downloadedPath))
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: EmberButton(

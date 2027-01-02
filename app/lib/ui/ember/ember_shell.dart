@@ -150,6 +150,20 @@ bool relockDue({
     // wall-clock difference remains the fallback.
     (monotonicElapsed ?? resumedAt.difference(backgroundedAt)) >= grace;
 
+/// Build 2264 (B-M8): the host an ovpn:// / openvpn://
+/// link will actually FETCH its profile from, or null
+/// when the link carries the profile itself (or is not
+/// an OpenVPN link at all). The import confirm names
+/// this — never the link's own pseudo-host
+/// ('import-profile').
+String? ovpnLinkFetchHost(String link) {
+  if (!isOvpnLink(link)) return null;
+  final payload = parseOvpnLink(link);
+  if (payload is! OvpnLinkFetch) return null;
+  final host = Uri.tryParse(payload.url)?.host ?? '';
+  return host.isEmpty ? null : host;
+}
+
 class EmberShell extends StatefulWidget {
   const EmberShell({
     super.key,
@@ -548,7 +562,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         _engineActive(7) ||
         _engineActive(8) ||
         _engineActive(9) ||
-        _zurvan.state.heldOrRunning;
+        _zurvan.state.heldOrRunning ||
+        // Build 2264 (M12): held TUNs veto the Lab too.
+        _psiphonHeldOrRunning ||
+        _lanternHeldOrRunning ||
+        _openvpnHeldOrRunning ||
+        _urHeldOrRunning ||
+        _qeli.state.heldOrRunning ||
+        _xray.state.killSwitchHeld;
     // Build 2191 (R2191-1 round 9): per-engine
     // identity for the non-snapshot engines — the
     // OR above masks a Mozilla waiting->running
@@ -766,7 +787,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _psiphon.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'psiphon') && ok;
-      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      if (_xrayHeldOrLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
@@ -778,7 +799,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _lantern.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'lantern') && ok;
-      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      if (_xrayHeldOrLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
@@ -790,7 +811,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _openvpn.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'openvpn') && ok;
-      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      if (_xrayHeldOrLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopAether() && ok;
@@ -802,7 +823,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _ur.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'urnetwork') && ok;
-      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      if (_xrayHeldOrLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
@@ -819,7 +840,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _qeli.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'qeli') && ok;
-      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      if (_xrayHeldOrLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
@@ -831,7 +852,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _zurvan.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'zurvan') && ok;
-      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      if (_xrayHeldOrLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
@@ -846,7 +867,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _warp.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'warp') && ok;
-      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      if (_xrayHeldOrLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
@@ -861,7 +882,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _masque.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'masque') && ok;
-      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      if (_xrayHeldOrLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
@@ -1266,7 +1287,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // switch mid-connect must stop the attempt, and the
     // controller's disconnect is the same call the power
     // capsule already makes in that window.
-    if (_psiphon.state.running || _psiphon.connecting) {
+    if (_psiphonHeldOrRunning || _psiphon.connecting) {
       return _psiphon.disconnect();
     }
     return true;
@@ -1281,7 +1302,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // engine starts must be stopped, or its connect
     // completes alongside the new one. (Every Xray hook
     // above gained the same `|| _xray.connecting`.)
-    if (_lantern.state.running ||
+    if (_lanternHeldOrRunning ||
         _lantern.state.coreRunning ||
         _lantern.connecting) {
       return _lantern.disconnect();
@@ -1293,7 +1314,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// pass through here).
   Future<bool> _stopOpenVpn() async {
     // Build 2096 (audit H6): connecting counts too.
-    if (_openvpn.state.running || _openvpn.connecting) {
+    if (_openvpnHeldOrRunning || _openvpn.connecting) {
       return _openvpn.disconnect();
     }
     return true;
@@ -1317,7 +1338,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// hooks pass through here).
   Future<bool> _stopUr() async {
     // The connecting window counts too (build 2096, H6).
-    if (_ur.state.running || _ur.connecting) {
+    if (_urHeldOrRunning || _ur.connecting) {
       return _ur.disconnect();
     }
     return true;
@@ -1357,7 +1378,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // started after it.
     await _xray.cancelDpiLabRunForUserAction();
     var ok = true;
-    if (_xraySessionLive) {
+    if (_xrayHeldOrLive) {
       // 2206 A1: adopted Bridge included.
       ok = await _xray.disconnect() && ok;
     }
@@ -1683,7 +1704,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // 2206 A1: an adopted Bridge session (running
       // false) disconnects here instead of a fresh
       // connect landing over its TUN.
-      if (_xray.state.running || _xray.bridgeSessionActive) {
+      if (_xrayHeldOrLive) {
         await _xray.disconnect();
       } else {
         // Build 2159 (B13): warn once per connect attempt —
@@ -1758,7 +1779,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
 
   Future<void> _toggleLantern(BuildContext context) async {
     try {
-      if (_lantern.state.running) {
+      // Build 2264 (M12): a hold releases, never reconnects.
+      if (_lanternHeldOrRunning) {
         await _lantern.disconnect();
       } else {
         await _lantern.connect();
@@ -1803,7 +1825,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// words, the log tail on the engine's page.
   Future<void> _toggleUr(BuildContext context) async {
     try {
-      if (_ur.state.running) {
+      if (_urHeldOrRunning) {
         await _ur.disconnect();
       } else {
         await _ur.connect();
@@ -1873,7 +1895,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
 
   Future<void> _toggleOpenVpn(BuildContext context) async {
     try {
-      if (_openvpn.state.running) {
+      if (_openvpnHeldOrRunning) {
         await _openvpn.disconnect();
       } else {
         await connectOpenVpnWithPrompt(context, _openvpn);
@@ -1918,7 +1940,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     final l = AppLocalizations.of(context);
     final selected = _xray.selected;
     try {
-      if (_xray.state.running || _xray.bridgeSessionActive) {
+      if (_xrayHeldOrLive) {
         // 2206 A1: adopted Bridge disconnects.
         await _xray.disconnect();
       } else if (selected != null && selected.protocol == Protocol.wireguard) {
@@ -2045,7 +2067,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   Future<void> _togglePsiphon(BuildContext context) async {
     final l = AppLocalizations.of(context);
     try {
-      if (_psiphon.state.running) {
+      if (_psiphonHeldOrRunning) {
         await _psiphon.disconnect();
       } else {
         await _psiphon.connect();
@@ -2170,16 +2192,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       case 1:
         return xraySectionActive(
           running: false,
-          connecting: _xray.connecting,
+          connecting: _xray.connecting || _xray.state.killSwitchHeld,
           sessionIsWireGuard: _xraySessionIsWireGuard,
           wireGuardSection: false,
         );
       case 2:
         return _psiphon.connecting ||
-            (_psiphon.state.running && !_psiphon.state.connected);
+            (_psiphonHeldOrRunning && !_psiphon.state.connected);
       case 3:
         return _lantern.connecting ||
-            ((_lantern.state.running || _lantern.state.coreRunning) &&
+            ((_lanternHeldOrRunning || _lantern.state.coreRunning) &&
                 !_lantern.state.connected);
       case 4:
         // Build 2096 (audit H6): the controller's busy
@@ -2187,11 +2209,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // is a connecting window too — chip-tap
         // arbitration could not see it before.
         return _openvpn.connecting ||
-            (_openvpn.state.running && !_openvpn.state.connected);
+            (_openvpnHeldOrRunning && !_openvpn.state.connected);
       case 5:
         return xraySectionActive(
           running: false,
-          connecting: _xray.connecting,
+          connecting: _xray.connecting || _xray.state.killSwitchHeld,
           sessionIsWireGuard: _xraySessionIsWireGuard,
           wireGuardSection: true,
         );
@@ -2201,7 +2223,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return _masque.connecting ||
             (_masque.state.running && !_masque.connected);
       case 8:
-        return _ur.connecting || (_ur.state.running && !_ur.state.connected);
+        return _ur.connecting || (_urHeldOrRunning && !_ur.state.connected);
       case 9:
         // M-2209-2: a kill-switch hold counts here, so
         // _runningMode/_anyEngineConnecting/chip-switch
@@ -3075,6 +3097,24 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   // live-session truth.
   bool get _xraySessionLive => _xray.xraySessionLive;
 
+  /// Build 2264 (M12): a kill-switch hold is a live TUN
+  /// with running=false — arbitration read running alone
+  /// for every engine except Qeli/Zurvan (whose
+  /// heldOrRunning shape this mirrors), so a held
+  /// Psiphon/Lantern/OpenVPN/UR/Xray tunnel was invisible:
+  /// stop hooks confirmed "stopped" over it, toggles
+  /// reconnected instead of releasing, and chip/power
+  /// arbitration saw idle. Every arbitration read below
+  /// uses these.
+  bool get _psiphonHeldOrRunning =>
+      _psiphon.state.running || _psiphon.state.killSwitchHeld;
+  bool get _lanternHeldOrRunning =>
+      _lantern.state.running || _lantern.state.killSwitchHeld;
+  bool get _openvpnHeldOrRunning =>
+      _openvpn.state.running || _openvpn.state.killSwitchHeld;
+  bool get _urHeldOrRunning => _ur.state.running || _ur.state.killSwitchHeld;
+  bool get _xrayHeldOrLive => _xraySessionLive || _xray.state.killSwitchHeld;
+
   bool get _anyEngineActive =>
       _xray.bridgeSessionActive ||
       _engineActive(0) ||
@@ -3196,7 +3236,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // instead of reading "nothing running".
       return _xray.bridgeSessionKind == 'wireguard' ? 5 : 1;
     }
-    if (_xray.state.running || _xray.connecting) {
+    if (_xray.state.running || _xray.connecting || _xray.state.killSwitchHeld) {
       if (_xray.warpSession) return 1;
       return _xraySessionIsWireGuard ? 5 : 1;
     }
@@ -3401,16 +3441,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (_xray.bridgeSessionActive) {
       return 'bridge';
     }
-    if (_xray.state.running) {
+    if (_xray.state.running || _xray.state.killSwitchHeld) {
       if (_xray.awgSession) return 'wireguard';
       if (_xray.warpSession) return 'warp';
       return 'xray';
     }
-    if (_engineActive(2)) return 'psiphon';
-    if (_engineActive(3)) return 'lantern';
-    if (_engineActive(4)) return 'openvpn';
-    if (_engineActive(8)) return 'urnetwork';
-    if (_engineActive(9)) return 'qeli';
+    if (_engineActive(2) || _psiphon.state.killSwitchHeld) return 'psiphon';
+    if (_engineActive(3) || _lantern.state.killSwitchHeld) return 'lantern';
+    if (_engineActive(4) || _openvpn.state.killSwitchHeld) return 'openvpn';
+    if (_engineActive(8) || _ur.state.killSwitchHeld) return 'urnetwork';
+    if (_engineActive(9) || _qeli.state.killSwitchHeld) return 'qeli';
     if (_zurvan.state.heldOrRunning) return 'zurvan';
     return null;
   }
@@ -3776,7 +3816,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           // behind the screen the user switched to.
           // 2206 A1: adopted Bridge included — before,
           // this returned stopped=true over its live TUN.
-          if (_xraySessionLive) {
+          if (_xrayHeldOrLive) {
             stopped = await _xray.disconnect(labAutomatic: automatic);
           }
         case 2:
@@ -4308,6 +4348,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     }
     final uri = Uri.tryParse(link.trim());
     final detailed = parseLinksDetailed(link);
+    // Build 2264 (B-M8): an ovpn:// link's own host is
+    // 'import-profile' (or the first word of the payload)
+    // — the confirm named that instead of the server the
+    // profile is actually fetched from. Parse first and
+    // name the real fetch host; a payload link fetches
+    // nothing, so it names no host.
+    final ovpnFetchHost = ovpnLinkFetchHost(link);
     final l = AppLocalizations.of(context);
     final insecure = detailed.insecureCount > 0
         ? l.emberImportInsecureWarning(detailed.insecureCount.toString())
@@ -4318,7 +4365,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       message:
           l.emberImportFromLinkMessage(
             uri?.scheme.isNotEmpty == true ? uri!.scheme : 'config',
-            uri != null && uri.host.isNotEmpty
+            ovpnFetchHost != null
+                ? l.emberImportLinkHostPart(ovpnFetchHost)
+                : isOvpnLink(link)
+                ? ''
+                : uri != null && uri.host.isNotEmpty
                 ? l.emberImportLinkHostPart(uri.host)
                 : '',
             detailed.profiles.isNotEmpty
@@ -4557,7 +4608,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // included) switches through select(); falling
     // through to _toggleXray disconnected the Bridge
     // and never connected the shortcut target.
-    if (_xraySessionLive) {
+    if (_xrayHeldOrLive) {
       _xray.select(target);
       return;
     }

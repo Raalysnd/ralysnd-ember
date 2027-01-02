@@ -144,6 +144,9 @@ String? _transportClassOf(Object error) {
   if (error is SocketException) return 'socket';
   if (error is TimeoutException) return 'timeout';
   if (error is HttpException) return 'http';
+  // 2264 A-L10: TLS handshake/cert failures are transport
+  // failures too — they escaped raw before.
+  if (error is TlsException) return 'tls';
   return null;
 }
 
@@ -842,6 +845,9 @@ class RegionHopClient {
       } on HttpException catch (e) {
         phases?.openFailure = _transportClassOf(e);
         throw _transportFailure(e);
+      } on TlsException catch (e) {
+        phases?.openFailure = _transportClassOf(e);
+        throw _transportFailure(e);
       }
       phases?.openMs = watch?.elapsedMilliseconds;
       // Redirects are never auto-followed: the login 303
@@ -880,6 +886,9 @@ class RegionHopClient {
       } on HttpException catch (e) {
         phases?.headersFailure = _transportClassOf(e);
         throw _transportFailure(e);
+      } on TlsException catch (e) {
+        phases?.headersFailure = _transportClassOf(e);
+        throw _transportFailure(e);
       }
       if (phases != null) {
         phases.headersMs = watch!.elapsedMilliseconds - (phases.openMs ?? 0);
@@ -903,6 +912,9 @@ class RegionHopClient {
         phases?.bodyFailure = _transportClassOf(e);
         throw _transportFailure(e);
       } on HttpException catch (e) {
+        phases?.bodyFailure = _transportClassOf(e);
+        throw _transportFailure(e);
+      } on TlsException catch (e) {
         phases?.bodyFailure = _transportClassOf(e);
         throw _transportFailure(e);
       }

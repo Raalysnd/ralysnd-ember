@@ -587,9 +587,15 @@ class ChainExitProfileSheet extends StatelessWidget {
                 style: Ember.heading,
               ),
             ),
-            Flexible(
+            // Build 2264 (B-M3): bounded viewport, no
+            // shrinkWrap — rows build lazily.
+            SizedBox(
+              height: pickerListHeight(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+                count: profiles.length,
+                rowHeight: 52,
+              ),
               child: ListView.builder(
-                shrinkWrap: true,
                 itemCount: profiles.length,
                 itemBuilder: (context, i) {
                   final profile = profiles[i];

@@ -1312,6 +1312,13 @@ class EmberSegmented<T> extends StatelessWidget {
   }
 }
 
+/// Build 2264 (B-M2): only a plain two-letter code may
+/// name a bundled flag asset. Anything else (empty, a
+/// region tag, a path fragment) renders initials/globe —
+/// never an asset path built from untrusted text.
+bool isFlagAssetCode(String code) =>
+    RegExp(r'^[A-Za-z]{2}$').hasMatch(code.trim());
+
 /// A circular country flag from the bundled assets, initials behind it.
 class FlagCircle extends StatelessWidget {
   final String code;
@@ -1319,31 +1326,74 @@ class FlagCircle extends StatelessWidget {
   const FlagCircle({super.key, required this.code, this.size = 42});
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: const BoxDecoration(
-      color: Ember.cardSoft,
-      shape: BoxShape.circle,
-    ),
-    child: ClipOval(
-      child: code.isEmpty
-          ? Icon(Icons.public, size: size * 0.55, color: Ember.dim)
-          : SvgPicture.asset(
-              'assets/flags/${code.toLowerCase()}.svg',
-              fit: BoxFit.cover,
-              placeholderBuilder: (_) => Center(
-                child: Text(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (code.toUpperCase()),
-                  ),
-                  style: TextStyle(fontSize: size * 0.3, color: Ember.dim),
-                ),
+  Widget build(BuildContext context) {
+    final trimmed = code.trim();
+    Widget initials() => Center(
+      child: Text(
+        trimmed.toUpperCase(),
+        style: TextStyle(fontSize: size * 0.3, color: Ember.dim),
+      ),
+    );
+    return Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        color: Ember.cardSoft,
+        shape: BoxShape.circle,
+      ),
+      child: ClipOval(
+        child: trimmed.isEmpty
+            ? Icon(Icons.public, size: size * 0.55, color: Ember.dim)
+            : !isFlagAssetCode(trimmed)
+            ? initials()
+            : SvgPicture.asset(
+                'assets/flags/${trimmed.toLowerCase()}.svg',
+                fit: BoxFit.cover,
+                placeholderBuilder: (_) => initials(),
+                // Build 2264 (B-M2): only ~43 flags are
+                // bundled; an unbundled code used to leave
+                // a blank circle once the asset load
+                // failed (the placeholder is loading-only).
+                // The initials stay instead.
+                errorBuilder: (_, _, _) => initials(),
               ),
-            ),
-    ),
-  );
+      ),
+    );
+  }
+}
+
+/// Build 2264 (B-M4): whole-log dumps must not run the
+/// engine-message localizer on every rebuild — above the
+/// cap the raw text renders as-is (log lines are mostly
+/// untranslatable core output anyway, and the localizer
+/// cannot cache keys this long, so every rebuild paid a
+/// full pattern scan over the dump). Short text keeps
+/// the localized rendering.
+const int logLocalizeMaxChars = 8192;
+const int logLocalizeMaxLines = 200;
+
+/// Build 2264 (B-M3): a profile picker's list height —
+/// bounded by [maxHeight] so ListView.builder stays lazy
+/// (shrinkWrap measured every row), but no taller than
+/// the rows need, so a short list keeps its compact sheet.
+double pickerListHeight({
+  required double maxHeight,
+  required int count,
+  required double rowHeight,
+}) {
+  final wanted = count * rowHeight;
+  return wanted < maxHeight ? wanted : maxHeight;
+}
+
+String localizeLogDump(AppLocalizations l, String text) {
+  if (text.length > logLocalizeMaxChars) return text;
+  var lines = 1;
+  for (var i = 0; i < text.length; i++) {
+    if (text.codeUnitAt(i) == 0x0A && ++lines > logLocalizeMaxLines) {
+      return text;
+    }
+  }
+  return localizeEngineMessage(l, text);
 }
 
 /// A country code's name in the app's language, English otherwise.
@@ -1377,8 +1427,14 @@ String localizedCountryName(
 /// Build 2250 (a11y audit): the ping band word for
 /// TalkBack — the green/yellow/red band was colour-alone
 /// on every surface. Visual plain number+ms unchanged.
-String pingBandWord(int ms) =>
-    ms < 0 ? 'no ping' : (ms <= 120 ? 'good' : (ms < 400 ? 'fair' : 'poor'));
+/// Build 2264 (B-L9): the band word is localized — it
+/// rides TalkBack labels, which read English inside the
+/// Persian UI before.
+String pingBandWord(AppLocalizations l, int ms) => ms < 0
+    ? l.ember2264PingBandNone
+    : (ms <= 120
+          ? l.ember2264PingBandGood
+          : (ms < 400 ? l.ember2264PingBandFair : l.ember2264PingBandPoor));
 
 Color pingColor(int ms) {
   if (ms < 0) return Ember.faint;

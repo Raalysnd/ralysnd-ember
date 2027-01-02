@@ -21,6 +21,106 @@ import '../../xray/dpi_lab.dart';
 import '../../xray/features_2247.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
+import 'ember_theme.dart';
+import 'map_widgets.dart' show OverlayGuard;
+import '../../l10n/engine_message_localizer.dart';
+
+/// Build 2264 (B-M6): the themed page shape (the 2260
+/// pages' form) — transparent AppBar over EmberBackground
+/// instead of the plain off-theme scaffold these pages
+/// shipped with. [guarded] adds OverlayGuard/FLAG_SECURE
+/// for the BYOK page, whose API-key field is sensitive.
+Widget ember2247Page(
+  BuildContext context, {
+  required String title,
+  required Widget body,
+  bool guarded = false,
+}) {
+  final page = Scaffold(
+    extendBodyBehindAppBar: true,
+    backgroundColor: Ember.bg,
+    appBar: AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      foregroundColor: Ember.text,
+      title: Text(title, style: Ember.heading),
+    ),
+    body: EmberBackground(
+      banded: true,
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: MediaQuery.of(context).padding.top + kToolbarHeight,
+        ),
+        child: body,
+      ),
+    ),
+  );
+  return guarded ? OverlayGuard(child: page) : page;
+}
+
+/// Build 2264 (B-M6): blind-relay refusal strings are
+/// built in the pure layer as canonical English; render
+/// their known shapes through the localized templates.
+/// An unknown shape falls back to the engine localizer,
+/// never to a guess.
+String localizeBlindRefusal(AppLocalizations l, String message) {
+  String who(String raw) => raw == 'The foreign config'
+      ? l.ember2264RefuseForeignWho
+      : l.ember2264RefuseRelayWho(raw.substring('Relay '.length));
+  final whoPattern = r'(The foreign config|Relay .+?)';
+  var m = RegExp(
+    '^$whoPattern'
+    r' \((.+)\) cannot ride the detour chain',
+  ).firstMatch(message);
+  if (m != null) {
+    return l.ember2264RefuseDetour(who(m.group(1)!), m.group(2)!);
+  }
+  m = RegExp('^$whoPattern has no credential stored').firstMatch(message);
+  if (m != null) return l.ember2264RefuseNoCredential(who(m.group(1)!));
+  m = RegExp(
+    '^$whoPattern'
+    r' is plain VLESS \(security "([^"]*)"\)',
+  ).firstMatch(message);
+  if (m != null) {
+    return l.ember2264RefusePlainVless(who(m.group(1)!), m.group(2)!);
+  }
+  m = RegExp(
+    '^$whoPattern'
+    r' is a plain (\S+) proxy',
+  ).firstMatch(message);
+  if (m != null) {
+    return l.ember2264RefusePlainProxy(who(m.group(1)!), m.group(2)!);
+  }
+  m = RegExp(
+    '^$whoPattern'
+    r' \((.+)\) is not a blind-relay leg',
+  ).firstMatch(message);
+  if (m != null) {
+    return l.ember2264RefuseNotLeg(who(m.group(1)!), m.group(2)!);
+  }
+  m = RegExp(r'^No relay is set for (.+?) —').firstMatch(message);
+  if (m != null) return l.ember2264RefuseNoRelay(m.group(1)!);
+  m = RegExp(r'^Relay (.+?) shares a credential').firstMatch(message);
+  if (m != null) return l.ember2264RefuseSharedKey(m.group(1)!);
+  m = RegExp(r'^Relay (.+?) is the same endpoint').firstMatch(message);
+  if (m != null) return l.ember2264RefuseSameEndpoint(m.group(1)!);
+  return localizeEngineMessage(l, message);
+}
+
+/// Build 2264 (B-M6): one FilterProbeReport line
+/// ('DNS: answered') with its verdict word localized;
+/// the probe name itself is a protocol name.
+String localizeProbeLine(AppLocalizations l, String line) {
+  final cut = line.lastIndexOf(': ');
+  if (cut < 0) return line;
+  final word = switch (line.substring(cut + 2)) {
+    'answered' => l.ember2264ProbeAnswered,
+    'blocked/failed' => l.ember2264ProbeBlocked,
+    'inconclusive' => l.ember2264ProbeInconclusive,
+    _ => line.substring(cut + 2),
+  };
+  return '${line.substring(0, cut)}: $word';
+}
 
 // ------------------------------------------------------------------
 // #2 Blind relay setup
@@ -54,86 +154,106 @@ class _BlindRelayPageState extends State<BlindRelayPage> {
     final l = AppLocalizations.of(context);
     final inner = widget.xray.selected;
     final byId = {for (final p in widget.xray.profiles) p.id: p};
-    return Scaffold(
-      appBar: AppBar(title: Text(l.ember2247BlindOpen)),
-      body: ListView(
+    final profiles = widget.xray.profiles;
+    // Build 2264 (B-M3): ListView.builder — the relay
+    // pool rows build lazily instead of every profile
+    // up front. Index 0 = header, last = apply/footer.
+    return ember2247Page(
+      context,
+      title: l.ember2247BlindOpen,
+      body: ListView.builder(
         padding: const EdgeInsets.all(16),
-        children: [
-          Text(blindRelayLimits),
-          const SizedBox(height: 12),
-          if (!s.blindRelayEnabled)
-            const Text(
-              'Blind relay is OFF — turn it on in Settings '
-              '(New features 2247) first.',
-            ),
-          Text(
-            inner == null
-                ? 'No config selected.'
-                : 'Foreign config: ${inner.name} '
-                      '(${inner.protocol.label})',
-          ),
-          if (inner != null) Text('Path: ${detourPathText(inner, byId)}'),
-          const SizedBox(height: 12),
-          const Text(
-            'Relay pool (in-country configs, in order). '
-            'Tick the relays; the first ticked relay is '
-            'applied to the selected config.',
-          ),
-          for (final p in widget.xray.profiles)
-            if (inner == null || p.id != inner.id)
-              CheckboxListTile(
-                title: Text(p.name),
-                subtitle: Text(
-                  blindLegRefusal(p, inner: false) ??
-                      '${p.protocol.label} · encrypted leg OK',
+        itemCount: profiles.length + 2,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l.ember2264BlindLimits),
+                const SizedBox(height: 12),
+                if (!s.blindRelayEnabled) Text(l.ember2264BlindOff),
+                Text(
+                  inner == null
+                      ? l.ember2264NoConfigSelected
+                      : l.ember2264BlindForeign(
+                          inner.name,
+                          inner.protocol.label,
+                        ),
                 ),
-                value: s.blindRelayProfileIds.contains(p.id),
-                onChanged: blindLegRefusal(p, inner: false) != null
-                    ? null
-                    : (v) async {
-                        if (v == true) {
-                          s.blindRelayProfileIds = [
-                            ...s.blindRelayProfileIds,
-                            p.id,
-                          ];
-                        } else {
-                          s.blindRelayProfileIds = [
-                            for (final id in s.blindRelayProfileIds)
-                              if (id != p.id) id,
-                          ];
-                        }
-                        await _save();
-                      },
-              ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: inner == null || s.blindRelayProfileIds.isEmpty
+                if (inner != null)
+                  Text(l.ember2264BlindPath(detourPathText(inner, byId))),
+                const SizedBox(height: 12),
+                Text(l.ember2264BlindPool),
+              ],
+            );
+          }
+          if (index == profiles.length + 1) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: inner == null || s.blindRelayProfileIds.isEmpty
+                      ? null
+                      : () async {
+                          final relayId = s.blindRelayProfileIds.first;
+                          final relay = byId[relayId];
+                          if (relay == null) return;
+                          final problem = blindRelayRefusal(inner, [relay]);
+                          if (problem != null) {
+                            setState(
+                              () => _status = localizeBlindRefusal(l, problem),
+                            );
+                            return;
+                          }
+                          inner.detourProfileId = relayId;
+                          await _save();
+                          setState(
+                            () => _status = l.ember2264BlindApplied(
+                              detourPathText(inner, byId),
+                            ),
+                          );
+                        },
+                  child: Text(l.ember2264BlindApply),
+                ),
+                if (_status.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SelectableText(_status),
+                ],
+              ],
+            );
+          }
+          final p = profiles[index - 1];
+          if (inner != null && p.id == inner.id) {
+            return const SizedBox.shrink();
+          }
+          final refusal = blindLegRefusal(p, inner: false);
+          return CheckboxListTile(
+            title: Text(p.name),
+            subtitle: Text(
+              refusal != null
+                  ? localizeBlindRefusal(l, refusal)
+                  : l.ember2264BlindLegOk(p.protocol.label),
+            ),
+            value: s.blindRelayProfileIds.contains(p.id),
+            onChanged: refusal != null
                 ? null
-                : () async {
-                    final relayId = s.blindRelayProfileIds.first;
-                    final relay = byId[relayId];
-                    if (relay == null) return;
-                    final problem = blindRelayRefusal(inner, [relay]);
-                    if (problem != null) {
-                      setState(() => _status = problem);
-                      return;
+                : (v) async {
+                    if (v == true) {
+                      s.blindRelayProfileIds = [
+                        ...s.blindRelayProfileIds,
+                        p.id,
+                      ];
+                    } else {
+                      s.blindRelayProfileIds = [
+                        for (final id in s.blindRelayProfileIds)
+                          if (id != p.id) id,
+                      ];
                     }
-                    inner.detourProfileId = relayId;
                     await _save();
-                    setState(
-                      () => _status =
-                          'Blind relay applied: ${detourPathText(inner, byId)}. '
-                          'The relay carries only the foreign '
-                          'config\'s ciphertext.',
-                    );
                   },
-            child: const Text('Apply first relay to selected config'),
-          ),
-          if (_status.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            SelectableText(_status),
-          ],
-        ],
+          );
+        },
       ),
     );
   }
@@ -203,22 +323,19 @@ class _EvasionAgentPageState extends State<EvasionAgentPage> {
   }
 
   Future<void> _run() async {
+    final l = AppLocalizations.of(context);
     final xray = widget.xray;
     final p = xray.selected;
     if (p == null) {
-      _say('No config selected.');
+      _say(l.ember2264NoConfigSelected);
       return;
     }
     if (!xray.settings.evasionAgentEnabled) {
-      _say('The agent is OFF — turn it on in Settings first.');
+      _say(l.ember2264EvasionOff);
       return;
     }
     if (!dpiLabEligible(p)) {
-      _say(
-        '${p.name} cannot be graded by the DPI Lab '
-        '(sidecar/UDP/gateway profile) — pick a TCP '
-        'Xray-core config.',
-      );
+      _say(l.ember2264EvasionIneligible(p.name));
       return;
     }
     setState(() {
@@ -228,7 +345,7 @@ class _EvasionAgentPageState extends State<EvasionAgentPage> {
       _log.clear();
     });
     try {
-      _say('Probing the filter around ${p.name} (bounded)…');
+      _say(l.ember2264EvasionProbing(p.name));
       final dnsIp = await probe.resolveFirstIp(p.address);
       final tcp = await probe.tcpProbe(p.address, p.port);
       final tls = await probe.tlsProbe(
@@ -245,20 +362,17 @@ class _EvasionAgentPageState extends State<EvasionAgentPage> {
         udp443: udp,
       );
       for (final line in report.lines) {
-        _say(line);
+        _say(localizeProbeLine(l, line));
       }
       final plan = evasionAgentPlan(p, report);
-      _say(
-        'Testing ${plan.length} strategies in adaptive '
-        'order, stopping at the first confirmed win…',
-      );
+      _say(l.ember2264EvasionTesting('${plan.length}'));
       for (final id in plan) {
         if (_stop) {
-          _say('Stopped by you.');
+          _say(l.ember2264EvasionStopped);
           return;
         }
         final candidate = dpiLabCandidateById(id);
-        _say('Trying ${candidate?.label ?? id}…');
+        _say(l.ember2264EvasionTrying(candidate?.label ?? id));
         final results = await xray.runDpiLab(
           p,
           soloCandidateId: id,
@@ -271,23 +385,25 @@ class _EvasionAgentPageState extends State<EvasionAgentPage> {
           // refusal the controller recorded.
           _say(
             xray.dpiLabLastRefusal.isNotEmpty
-                ? xray.dpiLabLastRefusal
-                : 'The Lab run did not start.',
+                ? localizeEngineMessage(l, xray.dpiLabLastRefusal)
+                : l.ember2264EvasionLabNoStart,
           );
           return;
         }
         final result = results.first;
-        _say('${candidate?.label ?? id}: ${result.verdict.name}');
+        _say(
+          l.ember2264EvasionVerdict(
+            candidate?.label ?? id,
+            result.verdict.name,
+          ),
+        );
         if (result.verdict == DpiLabVerdict.works) {
           setState(() => _winner = result);
-          _say(
-            'Confirmed: ${result.candidate.label} carries '
-            'traffic on this network.',
-          );
+          _say(l.ember2264EvasionConfirmed(result.candidate.label));
           return;
         }
       }
-      _say('No tested strategy carried traffic on this network.');
+      _say(l.ember2264EvasionNoWin);
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -297,15 +413,18 @@ class _EvasionAgentPageState extends State<EvasionAgentPage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final p = widget.xray.selected;
-    return Scaffold(
-      appBar: AppBar(title: Text(l.ember2247EvasionOpen)),
+    return ember2247Page(
+      context,
+      title: l.ember2247EvasionOpen,
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(evasionAgentLimits),
+          Text(l.ember2264EvasionLimits('$evasionAgentMaxCandidates')),
           const SizedBox(height: 12),
           Text(
-            p == null ? 'No config selected.' : 'Selected config: ${p.name}',
+            p == null
+                ? l.ember2264NoConfigSelected
+                : l.ember2264EvasionSelected(p.name),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -313,23 +432,22 @@ class _EvasionAgentPageState extends State<EvasionAgentPage> {
             children: [
               FilledButton(
                 onPressed: _running ? null : _run,
-                child: const Text('Start discovery'),
+                child: Text(l.ember2264EvasionStart),
               ),
               OutlinedButton(
                 onPressed: _running ? () => setState(() => _stop = true) : null,
-                child: const Text('Stop'),
+                child: Text(l.ember2264Stop),
               ),
               if (_winner != null && p != null)
                 FilledButton(
                   onPressed: () async {
                     await widget.xray.rememberDpiLabWin(p, _winner!);
                     _say(
-                      'Remembered ${_winner!.candidate.label} '
-                      'for this network.',
+                      l.ember2264EvasionRemembered(_winner!.candidate.label),
                     );
                     setState(() => _winner = null);
                   },
-                  child: const Text('Remember winner'),
+                  child: Text(l.ember2264EvasionRemember),
                 ),
             ],
           ),
@@ -406,22 +524,20 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
   }
 
   Future<void> _send() async {
+    final l = AppLocalizations.of(context);
     final message = _messageField.text.trim();
     if (message.isEmpty || _busy) return;
     if (!s.byokAssistantEnabled) {
-      setState(
-        () =>
-            _status = 'The AI assistant is OFF — turn it on in Settings first.',
-      );
+      setState(() => _status = l.ember2264ByokOff);
       return;
     }
     if (!byokBaseUrlValid(_baseField.text.trim())) {
-      setState(() => _status = 'Base URL must be https (or empty).');
+      setState(() => _status = l.ember2264ByokBaseUrl);
       return;
     }
     final apiKey = await SecretStore.load(byokVaultKey);
     if (apiKey == null || apiKey.isEmpty) {
-      setState(() => _status = 'Save your API key first (vault only).');
+      setState(() => _status = l.ember2264ByokSaveKeyFirst);
       return;
     }
     await _saveSettings();
@@ -481,50 +597,47 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
         if (response.statusCode != 200) {
           // Status only: error bodies can echo details.
           setState(
-            () => _status =
-                'Provider answered HTTP ${response.statusCode}. '
-                'Check the key, model and base URL.',
+            () => _status = l.ember2264ByokHttp('${response.statusCode}'),
           );
           return;
         }
         final reply = byokReplyText(s.byokProvider, body);
         if (reply == null) {
-          setState(() => _status = 'The provider reply was not understood.');
+          setState(() => _status = l.ember2264ByokReplyBad);
           return;
         }
         final parsed = parseByokReply(reply);
         setState(() {
           _chat.add(_ChatEntry('assistant', parsed.text, parsed.actions));
           if (parsed.dropped > 0) {
-            _status =
-                '${parsed.dropped} proposed action(s) were '
-                'outside what the app allows and were dropped.';
+            _status = l.ember2264ByokDropped('${parsed.dropped}');
           }
         });
       } finally {
         client.close(force: true);
       }
     } catch (_) {
-      setState(() => _status = 'The request failed (network or timeout).');
+      setState(() => _status = l.ember2264ByokFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<bool> _confirm(String title) async {
+    final l = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Are you sure?'),
+        title: Text(l.ember2264AreYouSure),
         content: Text(title),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(l.ember2264Cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Apply'),
+            child: Text(l.ember2264Apply),
           ),
         ],
       ),
@@ -553,7 +666,11 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
             .where((p) => p.name == action.profileName)
             .firstOrNull;
         if (target == null) {
-          setState(() => _status = 'No config named ${action.profileName}.');
+          setState(
+            () =>
+                _status = AppLocalizations.of(context)
+                    .ember2264ByokNoConfigNamed(action.profileName),
+          );
           return;
         }
         final beforeId = xray.selectedProfileId;
@@ -571,7 +688,11 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
             .where((p) => p.name == action.profileName)
             .firstOrNull;
         if (target == null) {
-          setState(() => _status = 'No config named ${action.profileName}.');
+          setState(
+            () =>
+                _status = AppLocalizations.of(context)
+                    .ember2264ByokNoConfigNamed(action.profileName),
+          );
           return;
         }
         // Snapshot for undo (memory only; the recycle bin
@@ -606,29 +727,25 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(l.ember2247ByokOpen)),
+    // Build 2264 (B-L13): guarded — the API-key field
+    // must not land in screenshots/recents.
+    return ember2247Page(
+      context,
+      title: l.ember2247ByokOpen,
+      guarded: true,
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Your key stays in the vault and is sent only '
-            'to your provider. Settings context is an '
-            'allowlist; journal and your message are '
-            'scrubbed of secrets before sending. Proposed '
-            'changes appear as cards — nothing applies '
-            'without your tap, destructive cards ask again.',
-          ),
+          Text(l.ember2264ByokIntro),
           const SizedBox(height: 12),
-          if (!s.byokAssistantEnabled)
-            const Text(
-              'The AI assistant is OFF — turn it on in '
-              'Settings (New features 2247) first.',
-            ),
+          if (!s.byokAssistantEnabled) Text(l.ember2264ByokOffSettings),
           SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'gemini', label: Text('Gemini')),
-              ButtonSegment(value: 'openai', label: Text('OpenAI-compatible')),
+            segments: [
+              const ButtonSegment(value: 'gemini', label: Text('Gemini')),
+              ButtonSegment(
+                value: 'openai',
+                label: Text(l.ember2264ByokOpenAiCompat),
+              ),
             ],
             selected: {s.byokProvider},
             onSelectionChanged: (v) async {
@@ -649,8 +766,8 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
             obscureText: true,
             decoration: InputDecoration(
               labelText: _hasKey
-                  ? 'API key (saved in vault — enter to replace)'
-                  : 'API key (stored in vault only)',
+                  ? l.ember2264ByokKeySavedLabel
+                  : l.ember2264ByokKeyLabel,
               border: const OutlineInputBorder(),
             ),
           ),
@@ -667,38 +784,38 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
                   setState(() {
                     _hasKey = ok;
                     _status = ok
-                        ? 'Key saved in the vault.'
-                        : 'The vault refused the key.';
+                        ? l.ember2264ByokKeySaved
+                        : l.ember2264ByokVaultRefused;
                   });
                 },
-                child: const Text('Save key'),
+                child: Text(l.ember2264ByokSaveKey),
               ),
               OutlinedButton(
                 onPressed: () async {
                   await SecretStore.delete(byokVaultKey);
                   setState(() {
                     _hasKey = false;
-                    _status = 'Key deleted from the vault.';
+                    _status = l.ember2264ByokKeyDeleted;
                   });
                 },
-                child: const Text('Delete key'),
+                child: Text(l.ember2264ByokDeleteKey),
               ),
             ],
           ),
           const SizedBox(height: 8),
           TextField(
             controller: _modelField,
-            decoration: const InputDecoration(
-              labelText: 'Model (empty = provider default)',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: l.ember2264ByokModelLabel,
+              border: const OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 8),
           TextField(
             controller: _baseField,
-            decoration: const InputDecoration(
-              labelText: 'Base URL (https, empty = provider default)',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: l.ember2264ByokBaseLabel,
+              border: const OutlineInputBorder(),
             ),
           ),
           const Divider(height: 32),
@@ -721,10 +838,10 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
                     title: Text(entry.actions[i].title),
                     subtitle: Text(
                       entry.applied.contains(i)
-                          ? 'Applied — Undo is available below.'
+                          ? l.ember2264ByokApplied
                           : entry.actions[i].destructive
-                          ? 'Destructive — will ask again.'
-                          : 'Proposed change — not applied yet.',
+                          ? l.ember2264ByokDestructive
+                          : l.ember2264ByokProposed,
                     ),
                     trailing: entry.applied.contains(i)
                         ? const Icon(Icons.check)
@@ -733,12 +850,12 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
                             children: [
                               FilledButton(
                                 onPressed: () => _apply(entry, i),
-                                child: const Text('Apply'),
+                                child: Text(l.ember2264Apply),
                               ),
                               OutlinedButton(
                                 onPressed: () =>
                                     setState(() => entry.dismissed.add(i)),
-                                child: const Text('Dismiss'),
+                                child: Text(l.ember2264Dismiss),
                               ),
                             ],
                           ),
@@ -750,8 +867,8 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
             controller: _messageField,
             minLines: 1,
             maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Ask about your settings or connection…',
+            decoration: InputDecoration(
+              labelText: l.ember2264ByokAskLabel,
               border: OutlineInputBorder(),
             ),
           ),
@@ -761,25 +878,29 @@ class _ByokAssistantPageState extends State<ByokAssistantPage> {
             children: [
               FilledButton(
                 onPressed: _busy ? null : _send,
-                child: Text(_busy ? 'Waiting…' : 'Send'),
+                child: Text(_busy ? l.ember2264ByokWaiting : l.ember2264Send),
               ),
               OutlinedButton(
                 onPressed: _undo.isEmpty
                     ? null
                     : () async {
                         final label = await _undo.undoLast();
-                        setState(() => _status = 'Undid: $label');
+                        setState(
+                          () => _status = l.ember2264ByokUndid(label ?? ''),
+                        );
                       },
-                child: const Text('Undo last'),
+                child: Text(l.ember2264ByokUndoLast),
               ),
               OutlinedButton(
                 onPressed: _undo.isEmpty
                     ? null
                     : () async {
                         final n = await _undo.undoAll();
-                        setState(() => _status = 'Undid $n change(s).');
+                        setState(
+                          () => _status = l.ember2264ByokUndidCount('$n'),
+                        );
                       },
-                child: const Text('Undo all'),
+                child: Text(l.ember2264ByokUndoAll),
               ),
             ],
           ),

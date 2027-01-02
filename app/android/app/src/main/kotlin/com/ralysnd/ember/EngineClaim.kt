@@ -97,6 +97,17 @@ internal object EngineClaimDecision {
             ClaimAction.TAKE_XRAY_HOSTED
         else -> ClaimAction.DISPLACE
     }
+
+    /** Build 2264 (M4): may a resurrecting engine take the
+     *  slot without stopping anyone? Only when the slot is
+     *  free, already its own, or the named owner is
+     *  provably dead. Pure seam for the regression lock. */
+    fun resurrectionMayTake(
+        previous: String?,
+        engine: String,
+        previousProvablyDead: Boolean,
+    ): Boolean =
+        previous == null || previous == engine || previousProvablyDead
 }
 
 object EngineClaim {
@@ -226,6 +237,11 @@ object EngineClaim {
         engine: String,
         subordinate: String? = null,
     ): String? {
+        // Build 2264 (B-M5): connect waits (bounded) for the
+        // background startup orphan reaps, so a reap can
+        // never kill a just-started helper; first frame
+        // never waits (see EmberApplication).
+        EmberApplication.awaitStartupReaps()
         // Build 2126 (audit A26-29): a claim is a natural,
         // infrequent housekeeping moment — reap any
         // AtomicFile temp orphans in filesDir while here.
@@ -296,6 +312,75 @@ object EngineClaim {
         }
         return prev
     }
+
+    /** Build 2264 (M4): atomic claim-if-free-or-self for
+     *  resurrection paths (WG backend restore). The old
+     *  read-owner-then-claim() sequence raced: another
+     *  engine claiming between the read and the claim was
+     *  DISPLACED by the restoring tunnel, and a stale
+     *  marker naming a dead engine made the restored
+     *  tunnel stand down (be killed) for nobody. Here the
+     *  check and the write are one locked transaction and
+     *  nobody is ever stopped: returns true when [engine]
+     *  now owns the slot (it was free, already ours, or
+     *  named a provably-dead owner — see [isProvablyDead]);
+     *  false when a live-or-unknown other engine owns it,
+     *  in which case the caller stands down. */
+    fun claimIfFreeOrSelf(context: Context, engine: String): Boolean {
+        EmberApplication.awaitStartupReaps()
+        var took = false
+        try {
+            withClaimLock(context) {
+                val previous = owner(context)
+                if (EngineClaimDecision.resurrectionMayTake(
+                        previous,
+                        engine,
+                        previous != null && previous != engine &&
+                            isProvablyDead(context, previous),
+                    )
+                ) {
+                    AtomicFile.writeText(file(context), engine)
+                    took = true
+                    if (previous != null && previous != engine) {
+                        CrashLog.breadcrumb(
+                            context,
+                            "engine-claim: $engine took slot from dead $previous (resurrection)",
+                        )
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            CrashLog.append(context, "EngineClaim.claimIfFreeOrSelf", e)
+        }
+        return took
+    }
+
+    /** True only when [engine]'s own published state proves
+     *  it is not running in this process / its process.
+     *  Unknown or cross-process-without-snapshot engines
+     *  answer false (treat as live) — never steal on a
+     *  guess. Psiphon publishes a snapshot; the in-process
+     *  services expose companion running flags. */
+    private fun isProvablyDead(context: Context, engine: String): Boolean =
+        try {
+            when (engine) {
+                XRAY, WARP, AETHER -> !XrayVpnService.running
+                // LANTERN / URNETWORK run in :lantern /
+                // :urnetwork processes — their companion
+                // flags in THIS process are always false, so
+                // they are unknown/live here, never "dead"
+                // (regression-lock: never steal from Lantern).
+                QELI -> !QeliVpnService.running
+                ZURVAN -> !ZurvanVpnService.running
+                OPENVPN -> !OpenVpnService.running
+                PSIPHON -> !PsiphonVpnService.publishedRunning(context)
+                MOZILLA -> !CoreService.on && !CoreService.connected
+                WIREGUARD -> !WgTunnelEngine.tunnelPresent()
+                else -> false
+            }
+        } catch (e: Throwable) {
+            false
+        }
 
     /** Releases the claim when [engine] still owns it. */
     fun release(context: Context, engine: String) {

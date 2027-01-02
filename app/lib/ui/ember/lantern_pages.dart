@@ -869,7 +869,8 @@ Future<void> showLanternKeySheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
-    builder: (sheetContext) => Padding(
+    // 2264 B-L13: FLAG_SECURE while the lantern:// key is on screen.
+    builder: (sheetContext) => OverlayGuard(child: Padding(
       padding: EdgeInsets.fromLTRB(
         18,
         18,
@@ -933,7 +934,7 @@ Future<void> showLanternKeySheet(
           ],
         ),
       ),
-    ),
+    )),
   );
   controller.dispose();
 }
@@ -1371,7 +1372,7 @@ class _LanternLogsPageState extends State<LanternLogsPage> {
                 GlassCard(
                   padding: const EdgeInsets.all(13),
                   child: SelectableText(
-                    localizeEngineMessage(
+                    localizeLogDump(
                       AppLocalizations.of(context),
                       (text.isEmpty ? l.noLogs : text),
                     ),

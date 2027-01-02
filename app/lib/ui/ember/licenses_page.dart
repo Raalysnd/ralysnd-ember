@@ -589,10 +589,7 @@ class _GeoIpNoticeTextPageState extends State<_GeoIpNoticeTextPage> {
               ),
               children: [
                 SelectableText(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (snap.data!),
-                  ),
+                  localizeLogDump(AppLocalizations.of(context), (snap.data!)),
                   style: Ember.dimStyle.copyWith(height: 1.5),
                 ),
               ],
@@ -663,10 +660,7 @@ class _GeoIpLicenseTextPageState extends State<_GeoIpLicenseTextPage> {
               ),
               children: [
                 SelectableText(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (snap.data!),
-                  ),
+                  localizeLogDump(AppLocalizations.of(context), (snap.data!)),
                   style: Ember.dimStyle.copyWith(height: 1.5),
                 ),
               ],
@@ -737,10 +731,7 @@ class _SenpaiMitTextPageState extends State<_SenpaiMitTextPage> {
               ),
               children: [
                 SelectableText(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (snap.data!),
-                  ),
+                  localizeLogDump(AppLocalizations.of(context), (snap.data!)),
                   style: Ember.dimStyle.copyWith(height: 1.5),
                 ),
               ],
@@ -811,10 +802,7 @@ class _GplTextPageState extends State<_GplTextPage> {
               ),
               children: [
                 SelectableText(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (snap.data!),
-                  ),
+                  localizeLogDump(AppLocalizations.of(context), (snap.data!)),
                   style: Ember.dimStyle.copyWith(height: 1.5),
                 ),
               ],
@@ -890,10 +878,7 @@ class _AgplTextPageState extends State<_AgplTextPage> {
               ),
               children: [
                 SelectableText(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (snap.data!),
-                  ),
+                  localizeLogDump(AppLocalizations.of(context), (snap.data!)),
                   // Build 2092 (item 55): body-size text
                   // for the full license text (was caption).
                   style: Ember.dimStyle.copyWith(height: 1.5),

@@ -643,6 +643,8 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
     /** A system revoke (the user turned the VPN off from
      *  Settings) ends the session like a stop. */
     override fun onRevoke() {
+        // Build 2264 (A-L2): journal the revoke by engine name.
+        CrashLog.breadcrumb(this, "onRevoke:psiphon")
         ConnectWidget.noteLabRevokeStop(this)
         stopTunnel()
     }

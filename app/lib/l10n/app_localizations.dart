@@ -26579,6 +26579,564 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No healed refresh yet. On failure the refresh retries via the mirror address, then through the running tunnel.'**
   String get ember2260PageSubHealEmpty;
+
+  /// No description provided for @ember2264PingBandGood.
+  ///
+  /// In en, this message translates to:
+  /// **'good ping'**
+  String get ember2264PingBandGood;
+
+  /// No description provided for @ember2264PingBandFair.
+  ///
+  /// In en, this message translates to:
+  /// **'fair ping'**
+  String get ember2264PingBandFair;
+
+  /// No description provided for @ember2264PingBandPoor.
+  ///
+  /// In en, this message translates to:
+  /// **'poor ping'**
+  String get ember2264PingBandPoor;
+
+  /// No description provided for @ember2264PingBandNone.
+  ///
+  /// In en, this message translates to:
+  /// **'no ping'**
+  String get ember2264PingBandNone;
+
+  /// No description provided for @ember2264ChainExitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'CHANGE EXIT COUNTRY / IP'**
+  String get ember2264ChainExitTitle;
+
+  /// No description provided for @ember2264ChainExitWarp.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit through WARP'**
+  String get ember2264ChainExitWarp;
+
+  /// No description provided for @ember2264ChainSelectWgFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a WireGuard profile first. You → WireGuard → WARP (exit).'**
+  String get ember2264ChainSelectWgFirst;
+
+  /// No description provided for @ember2264ChainYouWgWarp.
+  ///
+  /// In en, this message translates to:
+  /// **'You → {name} → WARP (exit). Applies to the next connection.'**
+  String ember2264ChainYouWgWarp(String name);
+
+  /// No description provided for @ember2264ChainWarpCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'WARP country'**
+  String get ember2264ChainWarpCountry;
+
+  /// No description provided for @ember2264ChainWarpCountrySub.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the exit country (same picker as the WARP page).'**
+  String get ember2264ChainWarpCountrySub;
+
+  /// No description provided for @ember2264ChainExitProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit through a profile'**
+  String get ember2264ChainExitProfile;
+
+  /// No description provided for @ember2264ChainYouWgProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'You → {wg} → {exit} (exit). Tap to change; the exit profile becomes selected.'**
+  String ember2264ChainYouWgProfile(String wg, String exit);
+
+  /// No description provided for @ember2264ChainPickProfileSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a proxy profile as the second exit; WireGuard stays the entry hop.'**
+  String get ember2264ChainPickProfileSub;
+
+  /// No description provided for @ember2264ChainRemoveExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove profile exit'**
+  String get ember2264ChainRemoveExit;
+
+  /// No description provided for @ember2264ChainWgAlone.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to WireGuard alone.'**
+  String get ember2264ChainWgAlone;
+
+  /// No description provided for @ember2264ChainExitUnproven.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit IP: not proven yet — connect, then check here.'**
+  String get ember2264ChainExitUnproven;
+
+  /// No description provided for @ember2264ChainExitLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit: {line}'**
+  String ember2264ChainExitLine(String line);
+
+  /// No description provided for @ember2264ChainAwgRefusal.
+  ///
+  /// In en, this message translates to:
+  /// **'This profile carries AmneziaWG parameters — chaining needs plain WireGuard in this build, so the exit options above are off for it.'**
+  String get ember2264ChainAwgRefusal;
+
+  /// No description provided for @ember2264ChainExitNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown only from a proven through-tunnel check, never guessed from the picker. Mozilla/Lantern cannot be a second exit yet (no local exit leg).'**
+  String get ember2264ChainExitNote;
+
+  /// No description provided for @ember2264ChainPickTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit profile (You → WireGuard → this profile)'**
+  String get ember2264ChainPickTitle;
+
+  /// No description provided for @ember2264BlindLimits.
+  ///
+  /// In en, this message translates to:
+  /// **'The relay sees your address, the foreign server address, timing and byte counts. It does not see destinations, DNS names or content — those ride inside the foreign config\'s own encryption. This is the detour chain with an encryption audit, not a new protocol: a plain foreign config is refused.'**
+  String get ember2264BlindLimits;
+
+  /// No description provided for @ember2264BlindOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Blind relay is OFF — turn it on in Settings (New features 2247) first.'**
+  String get ember2264BlindOff;
+
+  /// No description provided for @ember2264NoConfigSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'No config selected.'**
+  String get ember2264NoConfigSelected;
+
+  /// No description provided for @ember2264BlindForeign.
+  ///
+  /// In en, this message translates to:
+  /// **'Foreign config: {name} ({protocol})'**
+  String ember2264BlindForeign(String name, String protocol);
+
+  /// No description provided for @ember2264BlindPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Path: {path}'**
+  String ember2264BlindPath(String path);
+
+  /// No description provided for @ember2264BlindPool.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay pool (in-country configs, in order). Tick the relays; the first ticked relay is applied to the selected config.'**
+  String get ember2264BlindPool;
+
+  /// No description provided for @ember2264BlindLegOk.
+  ///
+  /// In en, this message translates to:
+  /// **'{protocol} · encrypted leg OK'**
+  String ember2264BlindLegOk(String protocol);
+
+  /// No description provided for @ember2264BlindApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply first relay to selected config'**
+  String get ember2264BlindApply;
+
+  /// No description provided for @ember2264BlindApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Blind relay applied: {path}. The relay carries only the foreign config\'s ciphertext.'**
+  String ember2264BlindApplied(String path);
+
+  /// No description provided for @ember2264RefuseDetour.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} ({protocol}) cannot ride the detour chain — blind relay needs TCP configs the Xray core serves.'**
+  String ember2264RefuseDetour(String who, String protocol);
+
+  /// No description provided for @ember2264RefuseNoCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} has no credential stored — its encryption key is missing.'**
+  String ember2264RefuseNoCredential(String who);
+
+  /// No description provided for @ember2264RefusePlainVless.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} is plain VLESS (security \"{security}\") — the relay would read destinations and content. Pick a TLS, REALITY or VLESS-encryption config.'**
+  String ember2264RefusePlainVless(String who, String security);
+
+  /// No description provided for @ember2264RefusePlainProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} is a plain {protocol} proxy — it forwards destinations in the clear, so the relay would see them. Pick an encrypted config.'**
+  String ember2264RefusePlainProxy(String who, String protocol);
+
+  /// No description provided for @ember2264RefuseNotLeg.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} ({protocol}) is not a blind-relay leg this build can audit.'**
+  String ember2264RefuseNotLeg(String who, String protocol);
+
+  /// No description provided for @ember2264RefuseNoRelay.
+  ///
+  /// In en, this message translates to:
+  /// **'No relay is set for {name} — pick an in-country relay first; a blind session never dials direct.'**
+  String ember2264RefuseNoRelay(String name);
+
+  /// No description provided for @ember2264RefuseSharedKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay {name} shares a credential with another leg — per-relay keys must be distinct, or one key opens the whole chain.'**
+  String ember2264RefuseSharedKey(String name);
+
+  /// No description provided for @ember2264RefuseSameEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay {name} is the same endpoint as the foreign config — that is not a relay.'**
+  String ember2264RefuseSameEndpoint(String name);
+
+  /// No description provided for @ember2264RefuseForeignWho.
+  ///
+  /// In en, this message translates to:
+  /// **'The foreign config'**
+  String get ember2264RefuseForeignWho;
+
+  /// No description provided for @ember2264RefuseRelayWho.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay {name}'**
+  String ember2264RefuseRelayWho(String name);
+
+  /// No description provided for @ember2264EvasionLimits.
+  ///
+  /// In en, this message translates to:
+  /// **'The agent probes only when you start it: DNS, TCP, TLS, HTTP and UDP/443 reachability to the selected config\'s server, then at most {max} DPI Lab strategies, stopping at the first one the Lab confirms carries traffic. UDP/443 is reachability only, not a QUIC handshake. Nothing is applied until you tap \"Remember winner\".'**
+  String ember2264EvasionLimits(String max);
+
+  /// No description provided for @ember2264EvasionOff.
+  ///
+  /// In en, this message translates to:
+  /// **'The agent is OFF — turn it on in Settings first.'**
+  String get ember2264EvasionOff;
+
+  /// No description provided for @ember2264EvasionIneligible.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} cannot be graded by the DPI Lab (sidecar/UDP/gateway profile) — pick a TCP Xray-core config.'**
+  String ember2264EvasionIneligible(String name);
+
+  /// No description provided for @ember2264EvasionProbing.
+  ///
+  /// In en, this message translates to:
+  /// **'Probing the filter around {name} (bounded)…'**
+  String ember2264EvasionProbing(String name);
+
+  /// No description provided for @ember2264EvasionTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing {count} strategies in adaptive order, stopping at the first confirmed win…'**
+  String ember2264EvasionTesting(String count);
+
+  /// No description provided for @ember2264EvasionStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped by you.'**
+  String get ember2264EvasionStopped;
+
+  /// No description provided for @ember2264EvasionTrying.
+  ///
+  /// In en, this message translates to:
+  /// **'Trying {label}…'**
+  String ember2264EvasionTrying(String label);
+
+  /// No description provided for @ember2264EvasionLabNoStart.
+  ///
+  /// In en, this message translates to:
+  /// **'The Lab run did not start.'**
+  String get ember2264EvasionLabNoStart;
+
+  /// No description provided for @ember2264EvasionVerdict.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: {verdict}'**
+  String ember2264EvasionVerdict(String label, String verdict);
+
+  /// No description provided for @ember2264EvasionConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed: {label} carries traffic on this network.'**
+  String ember2264EvasionConfirmed(String label);
+
+  /// No description provided for @ember2264EvasionNoWin.
+  ///
+  /// In en, this message translates to:
+  /// **'No tested strategy carried traffic on this network.'**
+  String get ember2264EvasionNoWin;
+
+  /// No description provided for @ember2264EvasionSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected config: {name}'**
+  String ember2264EvasionSelected(String name);
+
+  /// No description provided for @ember2264EvasionStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start discovery'**
+  String get ember2264EvasionStart;
+
+  /// No description provided for @ember2264Stop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get ember2264Stop;
+
+  /// No description provided for @ember2264EvasionRemember.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember winner'**
+  String get ember2264EvasionRemember;
+
+  /// No description provided for @ember2264EvasionRemembered.
+  ///
+  /// In en, this message translates to:
+  /// **'Remembered {label} for this network.'**
+  String ember2264EvasionRemembered(String label);
+
+  /// No description provided for @ember2264ProbeAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'answered'**
+  String get ember2264ProbeAnswered;
+
+  /// No description provided for @ember2264ProbeBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'blocked/failed'**
+  String get ember2264ProbeBlocked;
+
+  /// No description provided for @ember2264ProbeInconclusive.
+  ///
+  /// In en, this message translates to:
+  /// **'inconclusive'**
+  String get ember2264ProbeInconclusive;
+
+  /// No description provided for @ember2264ByokOff.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI assistant is OFF — turn it on in Settings first.'**
+  String get ember2264ByokOff;
+
+  /// No description provided for @ember2264ByokOffSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI assistant is OFF — turn it on in Settings (New features 2247) first.'**
+  String get ember2264ByokOffSettings;
+
+  /// No description provided for @ember2264ByokBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Base URL must be https (or empty).'**
+  String get ember2264ByokBaseUrl;
+
+  /// No description provided for @ember2264ByokSaveKeyFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your API key first (vault only).'**
+  String get ember2264ByokSaveKeyFirst;
+
+  /// No description provided for @ember2264ByokHttp.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider answered HTTP {status}. Check the key, model and base URL.'**
+  String ember2264ByokHttp(String status);
+
+  /// No description provided for @ember2264ByokReplyBad.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider reply was not understood.'**
+  String get ember2264ByokReplyBad;
+
+  /// No description provided for @ember2264ByokDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} proposed action(s) were outside what the app allows and were dropped.'**
+  String ember2264ByokDropped(String count);
+
+  /// No description provided for @ember2264ByokFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The request failed (network or timeout).'**
+  String get ember2264ByokFailed;
+
+  /// No description provided for @ember2264AreYouSure.
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure?'**
+  String get ember2264AreYouSure;
+
+  /// No description provided for @ember2264Cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get ember2264Cancel;
+
+  /// No description provided for @ember2264Apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get ember2264Apply;
+
+  /// No description provided for @ember2264ByokNoConfigNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'No config named {name}.'**
+  String ember2264ByokNoConfigNamed(String name);
+
+  /// No description provided for @ember2264ByokIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Your key stays in the vault and is sent only to your provider. Settings context is an allowlist; journal and your message are scrubbed of secrets before sending. Proposed changes appear as cards — nothing applies without your tap, destructive cards ask again.'**
+  String get ember2264ByokIntro;
+
+  /// No description provided for @ember2264ByokOpenAiCompat.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenAI-compatible'**
+  String get ember2264ByokOpenAiCompat;
+
+  /// No description provided for @ember2264ByokKeySavedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'API key (saved in vault — enter to replace)'**
+  String get ember2264ByokKeySavedLabel;
+
+  /// No description provided for @ember2264ByokKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'API key (stored in vault only)'**
+  String get ember2264ByokKeyLabel;
+
+  /// No description provided for @ember2264ByokSaveKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Save key'**
+  String get ember2264ByokSaveKey;
+
+  /// No description provided for @ember2264ByokKeySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Key saved in the vault.'**
+  String get ember2264ByokKeySaved;
+
+  /// No description provided for @ember2264ByokVaultRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The vault refused the key.'**
+  String get ember2264ByokVaultRefused;
+
+  /// No description provided for @ember2264ByokDeleteKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete key'**
+  String get ember2264ByokDeleteKey;
+
+  /// No description provided for @ember2264ByokKeyDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Key deleted from the vault.'**
+  String get ember2264ByokKeyDeleted;
+
+  /// No description provided for @ember2264ByokModelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model (empty = provider default)'**
+  String get ember2264ByokModelLabel;
+
+  /// No description provided for @ember2264ByokBaseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Base URL (https, empty = provider default)'**
+  String get ember2264ByokBaseLabel;
+
+  /// No description provided for @ember2264ByokApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied — Undo is available below.'**
+  String get ember2264ByokApplied;
+
+  /// No description provided for @ember2264ByokDestructive.
+  ///
+  /// In en, this message translates to:
+  /// **'Destructive — will ask again.'**
+  String get ember2264ByokDestructive;
+
+  /// No description provided for @ember2264ByokProposed.
+  ///
+  /// In en, this message translates to:
+  /// **'Proposed change — not applied yet.'**
+  String get ember2264ByokProposed;
+
+  /// No description provided for @ember2264Dismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get ember2264Dismiss;
+
+  /// No description provided for @ember2264ByokAskLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask about your settings or connection…'**
+  String get ember2264ByokAskLabel;
+
+  /// No description provided for @ember2264ByokWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting…'**
+  String get ember2264ByokWaiting;
+
+  /// No description provided for @ember2264Send.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get ember2264Send;
+
+  /// No description provided for @ember2264ByokUndoLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo last'**
+  String get ember2264ByokUndoLast;
+
+  /// No description provided for @ember2264ByokUndid.
+  ///
+  /// In en, this message translates to:
+  /// **'Undid: {label}'**
+  String ember2264ByokUndid(String label);
+
+  /// No description provided for @ember2264ByokUndoAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo all'**
+  String get ember2264ByokUndoAll;
+
+  /// No description provided for @ember2264ByokUndidCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Undid {count} change(s).'**
+  String ember2264ByokUndidCount(String count);
+
+  /// No description provided for @ember2264UpdateNeedsSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough free space to update safely: about {required} free is needed (the download plus Android unpacking it), but only {free} is free. Free some space, then try again — a partial download is kept and will resume.'**
+  String ember2264UpdateNeedsSpace(String required, String free);
 }
 
 class _AppLocalizationsDelegate

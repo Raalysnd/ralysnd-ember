@@ -1246,15 +1246,17 @@ void main() {
       expect(
         run,
         contains(
-          '_dpiLabRunning = true; '
-          '_dpiLabRunStartedAtMs = DateTime.now().millisecondsSinceEpoch; '
           "_labProgressCandidateId = ''; "
           "_labProgressPhase = ''; "
           '_labHeldCandidateIds.clear(); '
           '_labMarkerHeartbeat?.cancel(); '
           '_labMarkerHeartbeat = Timer.periodic('
           'const Duration(seconds: 60), (_) { '
-          'if (!_dpiLabRunning) return; '
+          'if (!_dpiLabRunning || '
+          '!dpiLabGenerationCurrent( '
+          'runGeneration: runGen, '
+          'activeGeneration: _dpiLabActiveGen, '
+          ')) { return; } '
           'unawaited(AndroidCore.setDpiLabRunning(true, heartbeat: true)); '
           '});',
         ),
@@ -1312,13 +1314,18 @@ void main() {
       expect(
         run,
         contains(
-          '} finally { _labMarkerHeartbeat?.cancel(); '
+          '} finally { if (dpiLabGenerationCurrent( '
+          'runGeneration: runGen, '
+          'activeGeneration: _dpiLabActiveGen, '
+          ')) { _labMarkerHeartbeat?.cancel(); '
           '_labMarkerHeartbeat = null; '
           '_labEngineBaseline.clear(); '
           '_labExternalStatesAtRunStart = const {}; '
           '_dpiLabRunning = false; '
           '_dpiLabRunStartedAtMs = 0; '
           "_labConcordSuppressedProfileId = ''; "
+          '_dpiLabRunClock = null; '
+          '_dpiLabActiveGen = 0; '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false; '
           "_labProgressCandidateId = ''; "
@@ -1334,13 +1341,13 @@ void main() {
           '} catch (e) { diagnostics.add( '
           "'zapret', 'Lab Zapret stop failed (run end): \$e', "
           'ok: false, ); } } '
-          'await AndroidCore.setDpiLabRunning(false); }',
+          'await AndroidCore.setDpiLabRunning(false); } }',
         ),
       );
       // Declaration + re-arm cancel + arm + finally
       // cancel + null — a second arm site or a deleted
       // cancel breaks the exact count.
-      expect(_count(flat, '_labMarkerHeartbeat'), 5);
+      expect(_count(flat, '_labMarkerHeartbeat'), 7);
       expect(flat, contains('Timer? _labMarkerHeartbeat;'));
     });
   });
@@ -3287,16 +3294,17 @@ void main() {
           'noteLabNotificationStop(context) }',
         ),
       );
-      for (final name in [
-        'LanternVpnService.kt',
-        'OpenVpnService.kt',
-        'PsiphonVpnService.kt',
-        'UrVpnService.kt',
+      for (final (name, engine) in [
+        ('LanternVpnService.kt', 'lantern'),
+        ('OpenVpnService.kt', 'openvpn'),
+        ('PsiphonVpnService.kt', 'psiphon'),
+        ('UrVpnService.kt', 'urnetwork'),
       ]) {
         expect(
           kt(name),
           contains(
             'override fun onRevoke() { '
+            'CrashLog.breadcrumb(this, "onRevoke:$engine") '
             'ConnectWidget.noteLabRevokeStop(this) '
             'stopTunnel()',
           ),
@@ -3314,6 +3322,7 @@ void main() {
         kt('BridgeVpnService.kt'),
         contains(
           'override fun onRevoke() { '
+          'CrashLog.breadcrumb(this, "onRevoke:bridge") '
           'ConnectWidget.noteLabRevokeStop(this)',
         ),
       );
@@ -3336,6 +3345,7 @@ void main() {
         kt('QeliVpnService.kt'),
         contains(
           'override fun onRevoke() { '
+          'CrashLog.breadcrumb(this, "onRevoke:qeli") '
           'ConnectWidget.noteLabRevokeStop(this) '
           'thread(name = "qeli-revoke")',
         ),
@@ -3346,6 +3356,7 @@ void main() {
         kt('ZurvanVpnService.kt'),
         contains(
           'override fun onRevoke() { '
+          'CrashLog.breadcrumb(this, "onRevoke:zurvan") '
           'ConnectWidget.noteLabRevokeStop(this) '
           'thread(name = "zurvan-revoke")',
         ),
@@ -3565,13 +3576,13 @@ void main() {
       // as singbox/sudoku; plain literal names).
       expect(
         _treeRegexCount(dartTree, r'\bMethodChannel\s*\('),
-        35, // PIN UPDATED 2260: +1 MethodChannel('app/android') for smartBatteryLevel
+        36, // PIN UPDATED 2264: +1 MethodChannel('app/android') updater freeSpaceBytes; 2260: +1 MethodChannel('app/android') for smartBatteryLevel
       ); // +1 Concord; +1 Qeli platform (2209); +1 Zurvan platform (2228)
       // 2260: +1 smartBatteryLevel read-only 'batteryStatus' invokeMapMethod on 'app/android' (smart_features_2260.dart, feature 4 battery-per-GB, gated smartBatteryPerGb, 5-min cadence; existing MainActivity handler).
-      expect(_treeCount(dartTree, "'app/android'"), 30); // +1 Qeli; +1 Zurvan; +1 smartBatteryLevel (2260)
+      expect(_treeCount(dartTree, "'app/android'"), 31); // 2264 +updater // +1 Qeli; +1 Zurvan; +1 smartBatteryLevel (2260)
       expect(
         _treeRegexCount(dartTree, r'\binvokeMethod\b'),
-        132,
+        133,
       ); // PIN UPDATED 2262: +2 vault checked load/delete; 2233: +ownApkPath; +setBatteryReportEnabled (2205); +2 Qeli (2209); +3 Zurvan (2228);
       // +copySensitive (2215, sensitive clipboard)
     });
@@ -3819,8 +3830,8 @@ void main() {
       // +_stateStrict invokeMapMethod(method) helper.
       // 2209: +5 Qeli platform invokes (2 invokeMethod
       // + 3 invokeMapMethod, plain literal names).
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 195); // +2 vault checked load/delete (2262), +copySensitive (2215), +secretList (2216), +5 Zurvan platform invokes (2228), +ownApkPath (2233 batch-1), +smartBatteryLevel 'batteryStatus' (2260)
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 132); // +2 vault checked load/delete (2262), +copySensitive (2215); +3 Zurvan (2228); +ownApkPath (2233)
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 196); // 2264 +freeSpaceBytes // +2 vault checked load/delete (2262), +copySensitive (2215), +secretList (2216), +5 Zurvan platform invokes (2228), +ownApkPath (2233 batch-1), +smartBatteryLevel 'batteryStatus' (2260)
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 133); // +2 vault checked load/delete (2262), +copySensitive (2215); +3 Zurvan (2228); +ownApkPath (2233)
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 4); // +secretList (2216)
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -4447,13 +4458,13 @@ void main() {
       // 2215: +1 copySensitive plain-literal invoke.
       // 2216: +1 secretList plain-literal invoke.
       // 2228: +5 Zurvan plain-literal invokes.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 195); // PIN UPDATED 2262: +2 vault checked load/delete; 2233: +ownApkPath invoke; 2260: +smartBatteryLevel 'batteryStatus' invokeMapMethod
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 196); // 2264 +freeSpaceBytes // PIN UPDATED 2262: +2 vault checked load/delete; 2233: +ownApkPath invoke; 2260: +smartBatteryLevel 'batteryStatus' invokeMapMethod
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        194, // +2 vault checked load/delete plain literals (2262), +copySensitive (2215), +secretList (2216), +5 Zurvan (2228), +ownApkPath (2233), +smartBatteryLevel 'batteryStatus' plain literal (2260)
+        195, // 2264 +freeSpaceBytes plain literal; +2 vault checked load/delete plain literals (2262), +copySensitive (2215), +secretList (2216), +5 Zurvan (2228), +ownApkPath (2233), +smartBatteryLevel 'batteryStatus' plain literal (2260)
       );
       expect(
         _treeRegexCount(
@@ -4989,7 +5000,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        194, // 2262: +2 vault checked load/delete; 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; 2260: +smartBatteryLevel 'batteryStatus'; _stateStrict(method) is the one non-literal
+        195, // 2264 +freeSpaceBytes plain literal; 2262: +2 vault checked load/delete; 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; 2260: +smartBatteryLevel 'batteryStatus'; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5356,7 +5367,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        194, // 2262: +2 vault checked load/delete; 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; 2260: +smartBatteryLevel 'batteryStatus'; _stateStrict(method) is the one non-literal
+        195, // 2264 +freeSpaceBytes plain literal; 2262: +2 vault checked load/delete; 2233: +ownApkPath; 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; 2260: +smartBatteryLevel 'batteryStatus'; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -7929,7 +7940,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2263',
+        'top/version: 2.2.0+2264',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

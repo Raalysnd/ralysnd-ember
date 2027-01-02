@@ -516,6 +516,8 @@ class CoreService : VpnService() {
 
     /** Another VPN took over, or the user ended this one in the settings. */
     override fun onRevoke() {
+        // Build 2264 (A-L2): journal the revoke by engine name.
+        CrashLog.breadcrumb(this, "onRevoke:mozilla")
         // Build 2191 (R2191-1 round 5): a revoke-class
         // death of a borrowed session advances the Lab
         // sequence (marker-gated) so the run cancels

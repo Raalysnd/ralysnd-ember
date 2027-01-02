@@ -126,7 +126,7 @@ void main() {
         src.indexOf('String _exitLine'),
       );
       expect(picker, contains('ListView.builder('));
-      expect(picker, contains('itemCount: profiles.length + 1'));
+      expect(picker, contains('itemCount: profiles.length'));
     });
 
     test('dpi lab config picker is a builder', () {
@@ -182,7 +182,7 @@ void main() {
     test('L5 Mozilla location row announces the ping band word', () {
       final src = _src('lib/ui/ember/ember_servers.dart');
       final row = src.substring(src.indexOf('class _LocationRow'));
-      expect(row, contains('pingBandWord(ms)'));
+      expect(row, contains('pingBandWord(l, ms)'));
     });
 
     test('L7 Image.memory decodes at display size', () {

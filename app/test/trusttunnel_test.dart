@@ -297,7 +297,10 @@ void main() {
           },
         },
       ]);
-      expect(cfg['route'], {'final': 'proxy'});
+      expect(cfg['route'], {
+        'final': 'proxy',
+        'default_domain_resolver': {'server': 'dns-local-bootstrap'},
+      });
       expect(cfg['experimental'], {
         'monitoring': {'interval': '24h'},
       });

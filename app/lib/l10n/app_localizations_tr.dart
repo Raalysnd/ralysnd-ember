@@ -16360,4 +16360,363 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get ember2260PageSubHealEmpty =>
       'No healed refresh yet. On failure the refresh retries via the mirror address, then through the running tunnel.';
+
+  @override
+  String get ember2264PingBandGood => 'good ping';
+
+  @override
+  String get ember2264PingBandFair => 'fair ping';
+
+  @override
+  String get ember2264PingBandPoor => 'poor ping';
+
+  @override
+  String get ember2264PingBandNone => 'no ping';
+
+  @override
+  String get ember2264ChainExitTitle => 'CHANGE EXIT COUNTRY / IP';
+
+  @override
+  String get ember2264ChainExitWarp => 'Exit through WARP';
+
+  @override
+  String get ember2264ChainSelectWgFirst =>
+      'Select a WireGuard profile first. You → WireGuard → WARP (exit).';
+
+  @override
+  String ember2264ChainYouWgWarp(String name) {
+    return 'You → $name → WARP (exit). Applies to the next connection.';
+  }
+
+  @override
+  String get ember2264ChainWarpCountry => 'WARP country';
+
+  @override
+  String get ember2264ChainWarpCountrySub =>
+      'Pick the exit country (same picker as the WARP page).';
+
+  @override
+  String get ember2264ChainExitProfile => 'Exit through a profile';
+
+  @override
+  String ember2264ChainYouWgProfile(String wg, String exit) {
+    return 'You → $wg → $exit (exit). Tap to change; the exit profile becomes selected.';
+  }
+
+  @override
+  String get ember2264ChainPickProfileSub =>
+      'Pick a proxy profile as the second exit; WireGuard stays the entry hop.';
+
+  @override
+  String get ember2264ChainRemoveExit => 'Remove profile exit';
+
+  @override
+  String get ember2264ChainWgAlone => 'Back to WireGuard alone.';
+
+  @override
+  String get ember2264ChainExitUnproven =>
+      'Exit IP: not proven yet — connect, then check here.';
+
+  @override
+  String ember2264ChainExitLine(String line) {
+    return 'Exit: $line';
+  }
+
+  @override
+  String get ember2264ChainAwgRefusal =>
+      'This profile carries AmneziaWG parameters — chaining needs plain WireGuard in this build, so the exit options above are off for it.';
+
+  @override
+  String get ember2264ChainExitNote =>
+      'Shown only from a proven through-tunnel check, never guessed from the picker. Mozilla/Lantern cannot be a second exit yet (no local exit leg).';
+
+  @override
+  String get ember2264ChainPickTitle =>
+      'Exit profile (You → WireGuard → this profile)';
+
+  @override
+  String get ember2264BlindLimits =>
+      'The relay sees your address, the foreign server address, timing and byte counts. It does not see destinations, DNS names or content — those ride inside the foreign config\'s own encryption. This is the detour chain with an encryption audit, not a new protocol: a plain foreign config is refused.';
+
+  @override
+  String get ember2264BlindOff =>
+      'Blind relay is OFF — turn it on in Settings (New features 2247) first.';
+
+  @override
+  String get ember2264NoConfigSelected => 'No config selected.';
+
+  @override
+  String ember2264BlindForeign(String name, String protocol) {
+    return 'Foreign config: $name ($protocol)';
+  }
+
+  @override
+  String ember2264BlindPath(String path) {
+    return 'Path: $path';
+  }
+
+  @override
+  String get ember2264BlindPool =>
+      'Relay pool (in-country configs, in order). Tick the relays; the first ticked relay is applied to the selected config.';
+
+  @override
+  String ember2264BlindLegOk(String protocol) {
+    return '$protocol · encrypted leg OK';
+  }
+
+  @override
+  String get ember2264BlindApply => 'Apply first relay to selected config';
+
+  @override
+  String ember2264BlindApplied(String path) {
+    return 'Blind relay applied: $path. The relay carries only the foreign config\'s ciphertext.';
+  }
+
+  @override
+  String ember2264RefuseDetour(String who, String protocol) {
+    return '$who ($protocol) cannot ride the detour chain — blind relay needs TCP configs the Xray core serves.';
+  }
+
+  @override
+  String ember2264RefuseNoCredential(String who) {
+    return '$who has no credential stored — its encryption key is missing.';
+  }
+
+  @override
+  String ember2264RefusePlainVless(String who, String security) {
+    return '$who is plain VLESS (security \"$security\") — the relay would read destinations and content. Pick a TLS, REALITY or VLESS-encryption config.';
+  }
+
+  @override
+  String ember2264RefusePlainProxy(String who, String protocol) {
+    return '$who is a plain $protocol proxy — it forwards destinations in the clear, so the relay would see them. Pick an encrypted config.';
+  }
+
+  @override
+  String ember2264RefuseNotLeg(String who, String protocol) {
+    return '$who ($protocol) is not a blind-relay leg this build can audit.';
+  }
+
+  @override
+  String ember2264RefuseNoRelay(String name) {
+    return 'No relay is set for $name — pick an in-country relay first; a blind session never dials direct.';
+  }
+
+  @override
+  String ember2264RefuseSharedKey(String name) {
+    return 'Relay $name shares a credential with another leg — per-relay keys must be distinct, or one key opens the whole chain.';
+  }
+
+  @override
+  String ember2264RefuseSameEndpoint(String name) {
+    return 'Relay $name is the same endpoint as the foreign config — that is not a relay.';
+  }
+
+  @override
+  String get ember2264RefuseForeignWho => 'The foreign config';
+
+  @override
+  String ember2264RefuseRelayWho(String name) {
+    return 'Relay $name';
+  }
+
+  @override
+  String ember2264EvasionLimits(String max) {
+    return 'The agent probes only when you start it: DNS, TCP, TLS, HTTP and UDP/443 reachability to the selected config\'s server, then at most $max DPI Lab strategies, stopping at the first one the Lab confirms carries traffic. UDP/443 is reachability only, not a QUIC handshake. Nothing is applied until you tap \"Remember winner\".';
+  }
+
+  @override
+  String get ember2264EvasionOff =>
+      'The agent is OFF — turn it on in Settings first.';
+
+  @override
+  String ember2264EvasionIneligible(String name) {
+    return '$name cannot be graded by the DPI Lab (sidecar/UDP/gateway profile) — pick a TCP Xray-core config.';
+  }
+
+  @override
+  String ember2264EvasionProbing(String name) {
+    return 'Probing the filter around $name (bounded)…';
+  }
+
+  @override
+  String ember2264EvasionTesting(String count) {
+    return 'Testing $count strategies in adaptive order, stopping at the first confirmed win…';
+  }
+
+  @override
+  String get ember2264EvasionStopped => 'Stopped by you.';
+
+  @override
+  String ember2264EvasionTrying(String label) {
+    return 'Trying $label…';
+  }
+
+  @override
+  String get ember2264EvasionLabNoStart => 'The Lab run did not start.';
+
+  @override
+  String ember2264EvasionVerdict(String label, String verdict) {
+    return '$label: $verdict';
+  }
+
+  @override
+  String ember2264EvasionConfirmed(String label) {
+    return 'Confirmed: $label carries traffic on this network.';
+  }
+
+  @override
+  String get ember2264EvasionNoWin =>
+      'No tested strategy carried traffic on this network.';
+
+  @override
+  String ember2264EvasionSelected(String name) {
+    return 'Selected config: $name';
+  }
+
+  @override
+  String get ember2264EvasionStart => 'Start discovery';
+
+  @override
+  String get ember2264Stop => 'Stop';
+
+  @override
+  String get ember2264EvasionRemember => 'Remember winner';
+
+  @override
+  String ember2264EvasionRemembered(String label) {
+    return 'Remembered $label for this network.';
+  }
+
+  @override
+  String get ember2264ProbeAnswered => 'answered';
+
+  @override
+  String get ember2264ProbeBlocked => 'blocked/failed';
+
+  @override
+  String get ember2264ProbeInconclusive => 'inconclusive';
+
+  @override
+  String get ember2264ByokOff =>
+      'The AI assistant is OFF — turn it on in Settings first.';
+
+  @override
+  String get ember2264ByokOffSettings =>
+      'The AI assistant is OFF — turn it on in Settings (New features 2247) first.';
+
+  @override
+  String get ember2264ByokBaseUrl => 'Base URL must be https (or empty).';
+
+  @override
+  String get ember2264ByokSaveKeyFirst =>
+      'Save your API key first (vault only).';
+
+  @override
+  String ember2264ByokHttp(String status) {
+    return 'Provider answered HTTP $status. Check the key, model and base URL.';
+  }
+
+  @override
+  String get ember2264ByokReplyBad => 'The provider reply was not understood.';
+
+  @override
+  String ember2264ByokDropped(String count) {
+    return '$count proposed action(s) were outside what the app allows and were dropped.';
+  }
+
+  @override
+  String get ember2264ByokFailed => 'The request failed (network or timeout).';
+
+  @override
+  String get ember2264AreYouSure => 'Are you sure?';
+
+  @override
+  String get ember2264Cancel => 'Cancel';
+
+  @override
+  String get ember2264Apply => 'Apply';
+
+  @override
+  String ember2264ByokNoConfigNamed(String name) {
+    return 'No config named $name.';
+  }
+
+  @override
+  String get ember2264ByokIntro =>
+      'Your key stays in the vault and is sent only to your provider. Settings context is an allowlist; journal and your message are scrubbed of secrets before sending. Proposed changes appear as cards — nothing applies without your tap, destructive cards ask again.';
+
+  @override
+  String get ember2264ByokOpenAiCompat => 'OpenAI-compatible';
+
+  @override
+  String get ember2264ByokKeySavedLabel =>
+      'API key (saved in vault — enter to replace)';
+
+  @override
+  String get ember2264ByokKeyLabel => 'API key (stored in vault only)';
+
+  @override
+  String get ember2264ByokSaveKey => 'Save key';
+
+  @override
+  String get ember2264ByokKeySaved => 'Key saved in the vault.';
+
+  @override
+  String get ember2264ByokVaultRefused => 'The vault refused the key.';
+
+  @override
+  String get ember2264ByokDeleteKey => 'Delete key';
+
+  @override
+  String get ember2264ByokKeyDeleted => 'Key deleted from the vault.';
+
+  @override
+  String get ember2264ByokModelLabel => 'Model (empty = provider default)';
+
+  @override
+  String get ember2264ByokBaseLabel =>
+      'Base URL (https, empty = provider default)';
+
+  @override
+  String get ember2264ByokApplied => 'Applied — Undo is available below.';
+
+  @override
+  String get ember2264ByokDestructive => 'Destructive — will ask again.';
+
+  @override
+  String get ember2264ByokProposed => 'Proposed change — not applied yet.';
+
+  @override
+  String get ember2264Dismiss => 'Dismiss';
+
+  @override
+  String get ember2264ByokAskLabel => 'Ask about your settings or connection…';
+
+  @override
+  String get ember2264ByokWaiting => 'Waiting…';
+
+  @override
+  String get ember2264Send => 'Send';
+
+  @override
+  String get ember2264ByokUndoLast => 'Undo last';
+
+  @override
+  String ember2264ByokUndid(String label) {
+    return 'Undid: $label';
+  }
+
+  @override
+  String get ember2264ByokUndoAll => 'Undo all';
+
+  @override
+  String ember2264ByokUndidCount(String count) {
+    return 'Undid $count change(s).';
+  }
+
+  @override
+  String ember2264UpdateNeedsSpace(String required, String free) {
+    return 'Not enough free space to update safely: about $required free is needed (the download plus Android unpacking it), but only $free is free. Free some space, then try again — a partial download is kept and will resume.';
+  }
 }

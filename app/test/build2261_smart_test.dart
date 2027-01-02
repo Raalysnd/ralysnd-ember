@@ -20,8 +20,8 @@ String src(String rel) => File(rel).readAsStringSync();
 
 void main() {
   test('version pin 2261 + smart gates still default OFF', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2263'));
-    expect(src('lib/app_info.dart'), contains("defaultValue: '2263'"));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2264'));
+    expect(src('lib/app_info.dart'), contains("defaultValue: '2264'"));
     expect(XraySettings().anySmart2260, isFalse);
   });
 

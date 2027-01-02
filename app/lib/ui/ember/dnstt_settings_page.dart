@@ -436,7 +436,7 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                   // end hidden — it expands, and it can be copied,
                   // like the app's other log surfaces.
                   Text(
-                    localizeEngineMessage(
+                    localizeLogDump(
                       AppLocalizations.of(context),
                       (_state.logTail),
                     ),

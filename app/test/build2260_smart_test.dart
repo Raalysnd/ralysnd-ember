@@ -30,8 +30,8 @@ ProfileDna dnaWith(List<({bool ok, int ping})> events, {int startMs = 0}) {
 
 void main() {
   test('version pin 2261 (2260 pin advanced)', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2263'));
-    expect(src('lib/app_info.dart'), contains("defaultValue: '2263'"));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2264'));
+    expect(src('lib/app_info.dart'), contains("defaultValue: '2264'"));
   });
 
   test('all 15 smart gates default OFF + round-trip + anySmart2260', () {

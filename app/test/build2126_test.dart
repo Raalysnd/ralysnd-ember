@@ -584,7 +584,7 @@ void main() {
       final src = kt('XrayVpnService.kt');
       final at = src.indexOf('override fun onRevoke');
       expect(at, greaterThan(0));
-      expect(src.substring(at, at + 400), contains('userStopped = true'));
+      expect(src.substring(at, at + 700), contains('userStopped = true'));
     });
 
     test('A26-09 + A26-29: claim failure journals; tmp orphans sweep', () {
@@ -821,12 +821,16 @@ void main() {
           {'action': 'route-options', 'tls_fragment': true},
         ],
         'final': 'proxy',
+        'default_domain_resolver': {'server': 'dns-local-bootstrap'},
       });
     });
 
     test('OFF: the 2125 route section, exactly', () {
       final cfg = buildSingBoxConfig(hy2());
-      expect(cfg['route'], {'final': 'proxy'});
+      expect(cfg['route'], {
+        'final': 'proxy',
+        'default_domain_resolver': {'server': 'dns-local-bootstrap'},
+      });
     });
   });
 

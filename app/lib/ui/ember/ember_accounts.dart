@@ -1645,9 +1645,15 @@ class _SubBandState extends State<_SubBand> {
                       style: Ember.caption,
                     ),
                     const SizedBox(height: 10),
-                    Flexible(
+                    // Build 2264 (B-M3): bounded viewport,
+                    // no shrinkWrap — rows build lazily.
+                    SizedBox(
+                      height: pickerListHeight(
+                        maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.6,
+                        count: eligible.length,
+                        rowHeight: 72,
+                      ),
                       child: ListView.builder(
-                        shrinkWrap: true,
                         itemCount: eligible.length,
                         itemBuilder: (_, i) {
                           final p = eligible[i];

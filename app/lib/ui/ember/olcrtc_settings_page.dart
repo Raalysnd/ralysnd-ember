@@ -720,7 +720,7 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                   if (_state.logTail.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      localizeEngineMessage(
+                      localizeLogDump(
                         AppLocalizations.of(context),
                         (_state.logTail),
                       ),

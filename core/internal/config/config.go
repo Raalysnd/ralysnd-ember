@@ -348,12 +348,31 @@ type Logging struct {
 
 // DefaultDNSServers is the "Automatic" choice for the program's own
 // lookups: DNS over HTTPS, so a filtering network cannot hijack the names
-// of Mozilla's and Firefox Accounts' servers (dns.fallback_to_system still
-// uses the system's DNS when none answers).
+// of Mozilla's and Firefox Accounts' servers. When none answers, the
+// system resolver is used only if dns.fallback_to_system is on — on
+// Android it defaults off (see defaultFallbackToSystem), so a filtering
+// network cannot force the fallback by blocking DoH.
 var DefaultDNSServers = []string{
 	"https://1.1.1.1/dns-query",
 	"https://8.8.8.8/dns-query",
 	"https://9.9.9.9/dns-query",
+}
+
+// defaultFallbackToSystem is the dns.fallback_to_system value a new
+// config starts with (build 2264, scan M16). On Android it is false:
+// the system resolver there is the physical network's, so falling
+// back to it when every DoH server fails would send Mozilla's and
+// Firefox Accounts' hostnames to the ISP in plaintext — and a
+// filtering network could force exactly that by blocking DoH. The
+// app's settings toggle still writes dns.fallback_to_system
+// explicitly, and Load pre-fills from Default before decoding, so
+// an explicit stored true is honoured and only an omitted/new
+// value takes this default. Desktop keeps the historical true.
+// The Android flag reaches this code as runtime.GOOS: the mobile
+// core is built for GOOS=android, the desktop core is not; there
+// is no separate platform field in config.json to consult.
+func defaultFallbackToSystem(goos string) bool {
+	return goos != "android"
 }
 
 // Default returns the configuration written for a new data directory.
@@ -386,7 +405,7 @@ func Default() Config {
 		},
 		DNS: DNS{
 			Servers:          append([]string(nil), DefaultDNSServers...),
-			FallbackToSystem: true,
+			FallbackToSystem: defaultFallbackToSystem(runtime.GOOS),
 			IPVersion:        "auto",
 		},
 		// Proxy only until the user chooses the system proxy; the choice is

@@ -48,6 +48,38 @@ class UnderlyingNetworkWatch(
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var current: Network? = null
     private var lost = false
+    // Build 2264 (M2): debounce/coalesce network flaps. A
+    // Wi-Fi<->mobile flap storm used to fire onChanged per
+    // callback, rotating the Xray core each time. The TUN
+    // re-point (setUnderlyingNetworks) stays immediate; only
+    // the core-rotate signal is debounced: it fires once,
+    // after the network has been stable for the window, and
+    // a flap back to the last-notified network cancels it.
+    private val handler = Handler(Looper.getMainLooper())
+    private var notified: Network? = null
+    private var pending: Runnable? = null
+
+    private fun scheduleChanged() {
+        pending?.let { handler.removeCallbacks(it) }
+        val r = Runnable {
+            pending = null
+            if (callback == null) return@Runnable
+            val now = current
+            if (now != null && now == notified) return@Runnable
+            notified = now
+            try {
+                onChanged()
+            } catch (e: Throwable) {
+                Log.w(tag, "network-change handler failed", e)
+            }
+        }
+        pending = r
+        handler.postDelayed(r, DEBOUNCE_MS)
+    }
+
+    private companion object {
+        const val DEBOUNCE_MS = 2_500L
+    }
 
     /** Registers the callback (idempotent). Never throws. */
     fun start() {
@@ -71,6 +103,9 @@ class UnderlyingNetworkWatch(
                 }
                 val changed = (current != null && current != network) ||
                     (current == null && lost)
+                if (current == null && !lost && notified == null) {
+                    notified = network
+                }
                 current = network
                 lost = false
                 try {
@@ -78,13 +113,7 @@ class UnderlyingNetworkWatch(
                 } catch (e: Exception) {
                     Log.w(tag, "setUnderlyingNetworks failed", e)
                 }
-                if (changed) {
-                    try {
-                        onChanged()
-                    } catch (e: Throwable) {
-                        Log.w(tag, "network-change handler failed", e)
-                    }
-                }
+                if (changed) scheduleChanged()
             }
 
             override fun onLost(network: Network) {
@@ -127,6 +156,9 @@ class UnderlyingNetworkWatch(
 
     /** Unregisters the callback if registered. Never throws. */
     fun stop() {
+        pending?.let { handler.removeCallbacks(it) }
+        pending = null
+        notified = null
         val cb = callback ?: return
         callback = null
         current = null

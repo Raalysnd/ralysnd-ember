@@ -27,6 +27,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 
 import '../../app_info.dart';
 import '../../app_settings.dart';
@@ -35,6 +36,7 @@ import '../../xray/delta_apply_io.dart';
 import '../../xray/delta_update.dart';
 import '../../xray/sha256.dart';
 import '../../xray/sub_fetcher.dart' show drainDiscardedBodyBounded;
+import 'ember_format.dart' show fmtBytes;
 
 /// The release feed: the latest release of the app's own repo.
 const emberUpdateFeedUrl =
@@ -498,6 +500,35 @@ enum EmberUpdateState {
 
 /// The updater's observable state machine. One instance per
 /// app run, created by [EmberUpdater.start] from runAndroid.
+/// Build 2264 (Lane B M1): free space an update needs
+/// before download / delta-apply / install starts — the
+/// APK (~279 MB) plus Android unpacking it (~794 MB)
+/// plus headroom. The owner's 2263 install failed three
+/// times on a full phone with no warning from the app.
+const int updaterRequiredFreeBytes = 1100 * 1024 * 1024;
+
+/// Pure guard: unknown free space (null — no native
+/// answer) never blocks; a known shortfall does.
+bool updaterSpaceSufficient(int? freeBytes) =>
+    freeBytes == null || freeBytes >= updaterRequiredFreeBytes;
+
+/// Build 2264 (B-M7): an error state must not hide the
+/// way forward. A kept partial still offers Resume and
+/// a downloaded file still offers Install, error or not.
+bool updaterShowsResume(
+  EmberUpdateState state,
+  int resumableBytes,
+  double progress,
+) =>
+    state == EmberUpdateState.available ||
+    state == EmberUpdateState.uncomparable ||
+    (state == EmberUpdateState.error &&
+        (resumableBytes > 0 || (progress > 0 && progress < 1)));
+
+bool updaterShowsInstall(EmberUpdateState state, String? downloadedPath) =>
+    downloadedPath != null &&
+    (state == EmberUpdateState.downloaded || state == EmberUpdateState.error);
+
 class EmberUpdater extends ChangeNotifier {
   /// Set by the pages that render this updater's state, so
   /// its status/error copy follows the app locale. Null =
@@ -533,6 +564,50 @@ class EmberUpdater extends ChangeNotifier {
   /// Android platform. Always null in production — the real
   /// check is [_signingCertMatches] over AndroidCore.
   Future<bool> Function(String apkPath)? certCheckOverride;
+
+  /// Build 2264 (Lane B M1): free bytes on the data
+  /// volume, or null when unknown. Defaults to the
+  /// 'app/android' channel's freeSpaceBytes method; a
+  /// platform without it (desktop, tests, older native)
+  /// answers null and the guard stands down — it must
+  /// never block an update on a guess. Test seam like
+  /// [certCheckOverride].
+  Future<int?> Function()? freeSpaceResolver;
+
+  static const _androidChannel = MethodChannel('app/android');
+
+  Future<int?> _freeBytes() async {
+    try {
+      final resolve = freeSpaceResolver;
+      if (resolve != null) return await resolve();
+      return await _androidChannel
+          .invokeMethod<int>('freeSpaceBytes')
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Build 2264 (Lane B M1): the preflight shared by
+  /// download (covers delta-apply, which runs inside it)
+  /// and install. False = refused, error state set with
+  /// the required/free amounts named.
+  Future<bool> _spacePreflight() async {
+    final free = await _freeBytes();
+    if (updaterSpaceSufficient(free)) return true;
+    errorText =
+        l10n?.ember2264UpdateNeedsSpace(
+          fmtBytes(updaterRequiredFreeBytes),
+          fmtBytes(free!),
+        ) ??
+        'Not enough free space to update safely: about '
+            '${fmtBytes(updaterRequiredFreeBytes)} free is needed '
+            '(the download plus Android unpacking it), but only '
+            '${fmtBytes(free!)} is free. Free some space, then try '
+            'again — a partial download is kept and will resume.';
+    _set(EmberUpdateState.error);
+    return false;
+  }
 
   /// Build 2098 (post-2097 audit L30): the idle limit for
   /// the feed streams — a response that connects and then
@@ -1474,6 +1549,13 @@ class EmberUpdater extends ChangeNotifier {
       _set(EmberUpdateState.error);
       return;
     }
+    // Build 2264 (Lane B M1): free-space preflight
+    // before any byte moves (the delta apply inside
+    // this call needs the same room). Busy first, so a
+    // second tap during the await cannot start a twin
+    // download; a refusal lands in the error state.
+    _set(EmberUpdateState.downloading);
+    if (!await _spacePreflight()) return;
     // Build 2097 (post-2096 audit L-l): the channel this
     // download belongs to — checked again before the file
     // is offered as ready.
@@ -1812,6 +1894,12 @@ class EmberUpdater extends ChangeNotifier {
   Future<void> install() async {
     final path = downloadedPath;
     if (path == null) return;
+    // Build 2264 (Lane B M1): Android unpacks the APK
+    // beside the download — refuse before handing it
+    // over when the volume is known to be short. The
+    // downloaded file is kept (B-M7 keeps Install
+    // visible in the error state for the retry).
+    if (!await _spacePreflight()) return;
     // Build 2125 (audit A25-58 / P-62): the file is
     // re-verified against the feed's digest at INSTALL
     // time. The download-time check (build 2116) proved

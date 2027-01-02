@@ -810,7 +810,7 @@ class OpenVpnHomePage extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       SelectableText(
-                        localizeEngineMessage(
+                        localizeLogDump(
                           AppLocalizations.of(context),
                           (state.logTail
                               .skip(

@@ -3496,12 +3496,49 @@ class MainActivity : FlutterActivity() {
                 "ownSigningCertSha256" -> {
                     result.success(signingCertSha256(archive = null))
                 }
+                "freeSpaceBytes" -> {
+                    // Build 2264 (LaneB M1): free space on the
+                    // app-files volume, so the Dart updater can
+                    // refuse BEFORE downloading/applying a delta
+                    // it cannot install.
+                    result.success(
+                        try {
+                            android.os.StatFs(filesDir.absolutePath)
+                                .availableBytes
+                        } catch (e: Exception) {
+                            null
+                        },
+                    )
+                }
                 "installApk" -> {
                     val path = call.argument<String>("path") ?: ""
                     try {
                         val file = java.io.File(path)
+                        // Build 2264 (LaneB M1): the installer
+                        // needs roughly the unpacked APK size
+                        // again (~1.1 GB for current builds);
+                        // handing off without it failed silently
+                        // on the phone. Refuse here, naming the
+                        // requirement and what is available.
+                        val freeBytes = try {
+                            android.os.StatFs(filesDir.absolutePath)
+                                .availableBytes
+                        } catch (e: Exception) {
+                            Long.MAX_VALUE
+                        }
                         if (!file.isFile) {
                             result.error("apk_missing", "the downloaded file is gone", null)
+                        } else if (freeBytes < 1_100_000_000L) {
+                            result.error(
+                                "insufficient_storage",
+                                "Not enough free space to install " +
+                                    "the update: about 1.1 GB free " +
+                                    "is required, " +
+                                    "${freeBytes / 1_000_000} MB is " +
+                                    "available. Free some space " +
+                                    "and try again.",
+                                null,
+                            )
                         } else {
                             val uri = androidx.core.content.FileProvider
                                 .getUriForFile(this, "$packageName.fileprovider", file)

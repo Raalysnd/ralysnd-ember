@@ -549,7 +549,7 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                           ? SingleChildScrollView(
                               controller: _scroll,
                               child: SelectableText(
-                                localizeEngineMessage(
+                                localizeLogDump(
                                   AppLocalizations.of(context),
                                   (text),
                                 ),
@@ -567,7 +567,7 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                               child: SingleChildScrollView(
                                 controller: _scroll,
                                 child: SelectableText(
-                                  localizeEngineMessage(
+                                  localizeLogDump(
                                     AppLocalizations.of(context),
                                     (text),
                                   ),

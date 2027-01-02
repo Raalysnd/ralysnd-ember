@@ -3180,7 +3180,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberSettingsL3BridgeOnlyWireguardTailscale =>
-      'فقط وایرگارد / تیلسکیل — ترافیک TUN را در لایهٔ ۳ هدایت می‌کند، بدون هاپ SOCKS';
+      'فقط وایرگارد / تیلسکیل — ترافیک TUN را در لایهٔ 3 هدایت می‌کند، بدون هاپ SOCKS';
 
   @override
   String get emberSettingsRotateTlsFingerprint => 'چرخش اثر انگشت TLS';
@@ -10093,7 +10093,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get cloudflareUsage => 'مصرف';
 
   @override
-  String get cloudflareNoUsage => 'مصرفی در ۷ روز گذشته ثبت نشده است.';
+  String get cloudflareNoUsage => 'مصرفی در 7 روز گذشته ثبت نشده است.';
 
   @override
   String get cloudflareUpdateAvailable => 'به‌روزرسانی موجود است';
@@ -10254,7 +10254,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get ember2230DnsModeSub =>
-      'خودکار (امروز)، رهگیری کامل پورت ۵۳، یا خاموش';
+      'خودکار (امروز)، رهگیری کامل پورت 53، یا خاموش';
 
   @override
   String get ember2230StrictFetch => 'سیاست سخت فچ';
@@ -15814,14 +15814,14 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get ember2246AutoPingSub =>
-      'بعد از پینگ خودکار، کانفیگ‌های بی‌جواب یک بار بعد از ۱۰ ثانیه دوباره بررسی می‌شوند؛ پینگ دستی هرگز لغو نمی‌شود';
+      'بعد از پینگ خودکار، کانفیگ‌های بی‌جواب یک بار بعد از 10 ثانیه دوباره بررسی می‌شوند؛ پینگ دستی هرگز لغو نمی‌شود';
 
   @override
   String get ember2246Poisoned => 'بازنشستگی اتصال مسموم';
 
   @override
   String get ember2246PoisonedSub =>
-      'سقوط زودهنگام دانلود به حدود ۲۰٪ خط مبنا همراه با پروب اثباتِ ناموفق، اتصال تازه باز می‌کند';
+      'سقوط زودهنگام دانلود به حدود 20٪ خط مبنا همراه با پروب اثباتِ ناموفق، اتصال تازه باز می‌کند';
 
   @override
   String get ember2246ExitProven => 'خروجی · از داخل تونل ثابت شده';
@@ -16157,7 +16157,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String ember2260PageGraveyardNote(String threshold) {
-    return 'بعد از $threshold تست ناموفق پی‌درپی قرنطینه می‌شود؛ هر ۶ ساعت بازبینی و با موفقیت زنده می‌شود. کانفیگ‌های قرنطینه از انتخاب خودکار کنار گذاشته می‌شوند.';
+    return 'بعد از $threshold تست ناموفق پی‌درپی قرنطینه می‌شود؛ هر 6 ساعت بازبینی و با موفقیت زنده می‌شود. کانفیگ‌های قرنطینه از انتخاب خودکار کنار گذاشته می‌شوند.';
   }
 
   @override
@@ -16189,7 +16189,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get ember2260PageCallSafeNoHistory =>
-      'امن تماس: هنوز هیچ کانفیگی سابقهٔ پینگ کافی برای اندازه‌گیری جیتر ندارد (به ۳+ تست موفق نیاز است).';
+      'امن تماس: هنوز هیچ کانفیگی سابقهٔ پینگ کافی برای اندازه‌گیری جیتر ندارد (به 3+ تست موفق نیاز است).';
 
   @override
   String ember2260PageCallSafePick(String name, String jitter) {
@@ -16205,7 +16205,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String ember2260PageGameLockLocked(String name, String ping, String when) {
-    return 'قفل پینگ بازی: $name روی $ping قفل شده ($when). فقط وقتی افت از ۱٫۵ برابر + ۵۰ میلی‌ثانیه بیشتر شود بازبینی می‌کند.';
+    return 'قفل پینگ بازی: $name روی $ping قفل شده ($when). فقط وقتی افت از 1.5 برابر + 50 میلی‌ثانیه بیشتر شود بازبینی می‌کند.';
   }
 
   @override
@@ -16279,7 +16279,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get ember2260PageVaultTooShort =>
-      'رمز عبور گاوصندوق باید دست‌کم ۸ نویسه باشد.';
+      'رمز عبور گاوصندوق باید دست‌کم 8 نویسه باشد.';
 
   @override
   String get ember2260PageVaultMismatch => 'رمزهای عبور گاوصندوق یکی نیستند.';
@@ -16322,4 +16322,363 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get ember2260PageSubHealEmpty =>
       'هنوز رفرش ترمیم‌شده‌ای نیست. هنگام شکست، رفرش با آدرس آینه و بعد از تونل در حال اجرا دوباره تلاش می‌کند.';
+
+  @override
+  String get ember2264PingBandGood => 'پینگ خوب';
+
+  @override
+  String get ember2264PingBandFair => 'پینگ متوسط';
+
+  @override
+  String get ember2264PingBandPoor => 'پینگ ضعیف';
+
+  @override
+  String get ember2264PingBandNone => 'بدون پینگ';
+
+  @override
+  String get ember2264ChainExitTitle => 'تغییر کشور / IP خروجی';
+
+  @override
+  String get ember2264ChainExitWarp => 'خروجی از راه WARP';
+
+  @override
+  String get ember2264ChainSelectWgFirst =>
+      'اول یک پروفایل WireGuard انتخاب کنید. شما ← WireGuard ← WARP (خروجی).';
+
+  @override
+  String ember2264ChainYouWgWarp(String name) {
+    return 'شما ← $name ← WARP (خروجی). از اتصال بعدی اعمال می‌شود.';
+  }
+
+  @override
+  String get ember2264ChainWarpCountry => 'کشور WARP';
+
+  @override
+  String get ember2264ChainWarpCountrySub =>
+      'کشور خروجی را انتخاب کنید (همان انتخاب‌گر صفحهٔ WARP).';
+
+  @override
+  String get ember2264ChainExitProfile => 'خروجی از راه یک پروفایل';
+
+  @override
+  String ember2264ChainYouWgProfile(String wg, String exit) {
+    return 'شما ← $wg ← $exit (خروجی). برای تغییر بزنید؛ پروفایل خروجی انتخاب می‌شود.';
+  }
+
+  @override
+  String get ember2264ChainPickProfileSub =>
+      'یک پروفایل پروکسی را خروجی دوم کنید؛ WireGuard گام ورودی می‌ماند.';
+
+  @override
+  String get ember2264ChainRemoveExit => 'حذف خروجی پروفایلی';
+
+  @override
+  String get ember2264ChainWgAlone => 'بازگشت به WireGuard تنها.';
+
+  @override
+  String get ember2264ChainExitUnproven =>
+      'IP خروجی: هنوز ثابت نشده — وصل شوید و بعد اینجا بررسی کنید.';
+
+  @override
+  String ember2264ChainExitLine(String line) {
+    return 'خروجی: $line';
+  }
+
+  @override
+  String get ember2264ChainAwgRefusal =>
+      'این پروفایل پارامترهای AmneziaWG دارد — زنجیره در این نسخه WireGuard ساده می‌خواهد، پس گزینه‌های خروجی بالا برای آن خاموش‌اند.';
+
+  @override
+  String get ember2264ChainExitNote =>
+      'فقط از بررسی ثابت‌شدهٔ داخل تونل نشان داده می‌شود، هرگز از روی انتخاب‌گر حدس زده نمی‌شود. Mozilla/Lantern هنوز نمی‌توانند خروجی دوم باشند (گام خروجی محلی ندارند).';
+
+  @override
+  String get ember2264ChainPickTitle =>
+      'پروفایل خروجی (شما ← WireGuard ← این پروفایل)';
+
+  @override
+  String get ember2264BlindLimits =>
+      'رله نشانی شما، نشانی سرور خارجی، زمان‌بندی و شمار بایت‌ها را می‌بیند. مقصدها، نام‌های DNS یا محتوا را نمی‌بیند — آن‌ها داخل رمزنگاری خود کانفیگ خارجی می‌روند. این همان زنجیرهٔ انحرافی با ممیزی رمزنگاری است، نه پروتکل تازه: کانفیگ خارجی ساده رد می‌شود.';
+
+  @override
+  String get ember2264BlindOff =>
+      'رلهٔ کور خاموش است — اول در تنظیمات (قابلیت‌های جدید 2247) روشنش کنید.';
+
+  @override
+  String get ember2264NoConfigSelected => 'کانفیگی انتخاب نشده است.';
+
+  @override
+  String ember2264BlindForeign(String name, String protocol) {
+    return 'کانفیگ خارجی: $name ($protocol)';
+  }
+
+  @override
+  String ember2264BlindPath(String path) {
+    return 'مسیر: $path';
+  }
+
+  @override
+  String get ember2264BlindPool =>
+      'مخزن رله (کانفیگ‌های داخل کشور، به ترتیب). رله‌ها را تیک بزنید؛ اولین رلهٔ تیک‌خورده روی کانفیگ انتخابی اعمال می‌شود.';
+
+  @override
+  String ember2264BlindLegOk(String protocol) {
+    return '$protocol · گام رمزنگاری‌شده درست است';
+  }
+
+  @override
+  String get ember2264BlindApply => 'اعمال اولین رله روی کانفیگ انتخابی';
+
+  @override
+  String ember2264BlindApplied(String path) {
+    return 'رلهٔ کور اعمال شد: $path. رله فقط متن رمز‌شدهٔ کانفیگ خارجی را حمل می‌کند.';
+  }
+
+  @override
+  String ember2264RefuseDetour(String who, String protocol) {
+    return '$who ($protocol) نمی‌تواند روی زنجیرهٔ انحرافی برود — رلهٔ کور کانفیگ TCP می‌خواهد که هستهٔ Xray سرویس می‌دهد.';
+  }
+
+  @override
+  String ember2264RefuseNoCredential(String who) {
+    return '$who هیچ اعتباری ذخیره ندارد — کلید رمزنگاری‌اش گم است.';
+  }
+
+  @override
+  String ember2264RefusePlainVless(String who, String security) {
+    return '$who VLESS ساده است (امنیت «$security») — رله مقصدها و محتوا را می‌خواند. کانفیگ TLS، REALITY یا رمزنگاری VLESS انتخاب کنید.';
+  }
+
+  @override
+  String ember2264RefusePlainProxy(String who, String protocol) {
+    return '$who پروکسی سادهٔ $protocol است — مقصدها را آشکار می‌فرستد و رله آن‌ها را می‌بیند. کانفیگ رمزنگاری‌شده انتخاب کنید.';
+  }
+
+  @override
+  String ember2264RefuseNotLeg(String who, String protocol) {
+    return '$who ($protocol) گام رلهٔ کوری نیست که این نسخه بتواند ممیزی کند.';
+  }
+
+  @override
+  String ember2264RefuseNoRelay(String name) {
+    return 'برای $name رله‌ای تنظیم نشده — اول یک رلهٔ داخل کشور انتخاب کنید؛ نشست کور هرگز مستقیم شماره نمی‌گیرد.';
+  }
+
+  @override
+  String ember2264RefuseSharedKey(String name) {
+    return 'رلهٔ $name با گام دیگری اعتبار مشترک دارد — کلید هر رله باید جدا باشد، وگرنه یک کلید کل زنجیره را باز می‌کند.';
+  }
+
+  @override
+  String ember2264RefuseSameEndpoint(String name) {
+    return 'رلهٔ $name همان نقطهٔ پایانی کانفیگ خارجی است — این رله نیست.';
+  }
+
+  @override
+  String get ember2264RefuseForeignWho => 'کانفیگ خارجی';
+
+  @override
+  String ember2264RefuseRelayWho(String name) {
+    return 'رلهٔ $name';
+  }
+
+  @override
+  String ember2264EvasionLimits(String max) {
+    return 'عامل فقط وقتی شروعش کنید کاوش می‌کند: دسترسی DNS، TCP، TLS، HTTP و UDP/443 به سرور کانفیگ انتخابی، بعد حداکثر $max راهبرد آزمایشگاه DPI، با توقف در اولین موردی که آزمایشگاه تأیید کند ترافیک می‌برد. UDP/443 فقط دسترسی است، نه دست‌دادن QUIC. تا «برنده را به یاد بسپار» را نزنید چیزی اعمال نمی‌شود.';
+  }
+
+  @override
+  String get ember2264EvasionOff =>
+      'عامل خاموش است — اول در تنظیمات روشنش کنید.';
+
+  @override
+  String ember2264EvasionIneligible(String name) {
+    return '$name را آزمایشگاه DPI نمی‌تواند درجه‌بندی کند (پروفایل سایدکار/UDP/دروازه) — کانفیگ TCP هستهٔ Xray انتخاب کنید.';
+  }
+
+  @override
+  String ember2264EvasionProbing(String name) {
+    return 'کاوش فیلتر پیرامون $name (محدود)…';
+  }
+
+  @override
+  String ember2264EvasionTesting(String count) {
+    return 'آزمایش $count راهبرد به ترتیب تطبیقی، با توقف در اولین برد تأییدشده…';
+  }
+
+  @override
+  String get ember2264EvasionStopped => 'به دست شما متوقف شد.';
+
+  @override
+  String ember2264EvasionTrying(String label) {
+    return 'در حال آزمودن $label…';
+  }
+
+  @override
+  String get ember2264EvasionLabNoStart => 'اجرای آزمایشگاه شروع نشد.';
+
+  @override
+  String ember2264EvasionVerdict(String label, String verdict) {
+    return '$label: $verdict';
+  }
+
+  @override
+  String ember2264EvasionConfirmed(String label) {
+    return 'تأیید شد: $label روی این شبکه ترافیک می‌برد.';
+  }
+
+  @override
+  String get ember2264EvasionNoWin =>
+      'هیچ راهبرد آزموده‌شده‌ای روی این شبکه ترافیک نبرد.';
+
+  @override
+  String ember2264EvasionSelected(String name) {
+    return 'کانفیگ انتخابی: $name';
+  }
+
+  @override
+  String get ember2264EvasionStart => 'شروع کشف';
+
+  @override
+  String get ember2264Stop => 'توقف';
+
+  @override
+  String get ember2264EvasionRemember => 'برنده را به یاد بسپار';
+
+  @override
+  String ember2264EvasionRemembered(String label) {
+    return '$label برای این شبکه به یاد سپرده شد.';
+  }
+
+  @override
+  String get ember2264ProbeAnswered => 'پاسخ داد';
+
+  @override
+  String get ember2264ProbeBlocked => 'مسدود/ناموفق';
+
+  @override
+  String get ember2264ProbeInconclusive => 'نامشخص';
+
+  @override
+  String get ember2264ByokOff =>
+      'دستیار هوش مصنوعی خاموش است — اول در تنظیمات روشنش کنید.';
+
+  @override
+  String get ember2264ByokOffSettings =>
+      'دستیار هوش مصنوعی خاموش است — اول در تنظیمات (قابلیت‌های جدید 2247) روشنش کنید.';
+
+  @override
+  String get ember2264ByokBaseUrl => 'نشانی پایه باید https باشد (یا خالی).';
+
+  @override
+  String get ember2264ByokSaveKeyFirst =>
+      'اول کلید API خود را ذخیره کنید (فقط گاوصندوق).';
+
+  @override
+  String ember2264ByokHttp(String status) {
+    return 'ارائه‌دهنده HTTP $status پاسخ داد. کلید، مدل و نشانی پایه را بررسی کنید.';
+  }
+
+  @override
+  String get ember2264ByokReplyBad => 'پاسخ ارائه‌دهنده فهمیده نشد.';
+
+  @override
+  String ember2264ByokDropped(String count) {
+    return '$count اقدام پیشنهادی بیرون از اجازهٔ برنامه بود و حذف شد.';
+  }
+
+  @override
+  String get ember2264ByokFailed => 'درخواست ناموفق بود (شبکه یا پایان زمان).';
+
+  @override
+  String get ember2264AreYouSure => 'مطمئنید؟';
+
+  @override
+  String get ember2264Cancel => 'لغو';
+
+  @override
+  String get ember2264Apply => 'اعمال';
+
+  @override
+  String ember2264ByokNoConfigNamed(String name) {
+    return 'کانفیگی به نام $name نیست.';
+  }
+
+  @override
+  String get ember2264ByokIntro =>
+      'کلید شما در گاوصندوق می‌ماند و فقط به ارائه‌دهنده‌تان فرستاده می‌شود. زمینهٔ تنظیمات فهرست مجاز است؛ دفتر و پیام شما پیش از ارسال از رازها پاک می‌شوند. تغییرات پیشنهادی کارت می‌شوند — بدون ضربهٔ شما چیزی اعمال نمی‌شود و کارت‌های ویرانگر دوباره می‌پرسند.';
+
+  @override
+  String get ember2264ByokOpenAiCompat => 'سازگار با OpenAI';
+
+  @override
+  String get ember2264ByokKeySavedLabel =>
+      'کلید API (در گاوصندوق ذخیره است — برای جایگزینی وارد کنید)';
+
+  @override
+  String get ember2264ByokKeyLabel => 'کلید API (فقط در گاوصندوق ذخیره می‌شود)';
+
+  @override
+  String get ember2264ByokSaveKey => 'ذخیرهٔ کلید';
+
+  @override
+  String get ember2264ByokKeySaved => 'کلید در گاوصندوق ذخیره شد.';
+
+  @override
+  String get ember2264ByokVaultRefused => 'گاوصندوق کلید را رد کرد.';
+
+  @override
+  String get ember2264ByokDeleteKey => 'حذف کلید';
+
+  @override
+  String get ember2264ByokKeyDeleted => 'کلید از گاوصندوق حذف شد.';
+
+  @override
+  String get ember2264ByokModelLabel => 'مدل (خالی = پیش‌فرض ارائه‌دهنده)';
+
+  @override
+  String get ember2264ByokBaseLabel =>
+      'نشانی پایه (https، خالی = پیش‌فرض ارائه‌دهنده)';
+
+  @override
+  String get ember2264ByokApplied => 'اعمال شد — بازگشت در پایین در دسترس است.';
+
+  @override
+  String get ember2264ByokDestructive => 'ویرانگر — دوباره می‌پرسد.';
+
+  @override
+  String get ember2264ByokProposed => 'تغییر پیشنهادی — هنوز اعمال نشده است.';
+
+  @override
+  String get ember2264Dismiss => 'رد کردن';
+
+  @override
+  String get ember2264ByokAskLabel => 'دربارهٔ تنظیمات یا اتصال بپرسید…';
+
+  @override
+  String get ember2264ByokWaiting => 'در انتظار…';
+
+  @override
+  String get ember2264Send => 'ارسال';
+
+  @override
+  String get ember2264ByokUndoLast => 'بازگردانی آخرین';
+
+  @override
+  String ember2264ByokUndid(String label) {
+    return 'بازگردانده شد: $label';
+  }
+
+  @override
+  String get ember2264ByokUndoAll => 'بازگردانی همه';
+
+  @override
+  String ember2264ByokUndidCount(String count) {
+    return '$count تغییر بازگردانده شد.';
+  }
+
+  @override
+  String ember2264UpdateNeedsSpace(String required, String free) {
+    return 'فضای آزاد برای به‌روزرسانی امن کافی نیست: حدود $required فضای آزاد لازم است (دانلود به‌علاوهٔ باز کردن آن توسط اندروید)، ولی فقط $free آزاد است. کمی فضا آزاد کنید و دوباره بیازمایید — دانلود ناتمام نگه داشته می‌شود و ادامه پیدا می‌کند.';
+  }
 }

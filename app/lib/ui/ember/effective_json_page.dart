@@ -159,7 +159,7 @@ class _EffectiveJsonPageState extends State<EffectiveJsonPage> {
                 border: Border.all(color: Ember.line),
               ),
               child: SelectableText(
-                localizeEngineMessage(
+                localizeLogDump(
                   AppLocalizations.of(context),
                   (prettyJson(shown)),
                 ),

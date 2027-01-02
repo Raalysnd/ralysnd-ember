@@ -478,6 +478,8 @@ class BridgeVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        // Build 2264 (A-L2): journal the revoke by engine name.
+        CrashLog.breadcrumb(this, "onRevoke:bridge")
         ConnectWidget.noteLabRevokeStop(this)
         // The system tore the interface down; the held dup is
         // dead with it — close it and release the claim.

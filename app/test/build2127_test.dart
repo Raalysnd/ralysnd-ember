@@ -412,7 +412,10 @@ void main() {
 
     test('OFF identity: no rules ⇒ the 2126 route section exactly', () {
       final cfg = buildSingBoxConfig(ss());
-      expect(cfg['route'], {'final': 'proxy'});
+      expect(cfg['route'], {
+        'final': 'proxy',
+        'default_domain_resolver': {'server': 'dns-local-bootstrap'},
+      });
       final withEmpty = buildSingBoxConfig(ss(), sniSpoofRules: const []);
       expect(jsonEncode(withEmpty), jsonEncode(cfg));
     });
@@ -454,7 +457,10 @@ void main() {
         ss(),
         sniSpoofRules: [SniSpoofRule(id: 'r1', domain: '', spoof: 'x.net')],
       );
-      expect(cfg['route'], {'final': 'proxy'});
+      expect(cfg['route'], {
+        'final': 'proxy',
+        'default_domain_resolver': {'server': 'dns-local-bootstrap'},
+      });
     });
 
     test('the rule model is defensive and persists with the settings', () {

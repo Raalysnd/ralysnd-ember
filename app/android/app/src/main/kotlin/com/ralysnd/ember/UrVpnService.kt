@@ -1526,6 +1526,8 @@ class UrVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        // Build 2264 (A-L2): journal the revoke by engine name.
+        CrashLog.breadcrumb(this, "onRevoke:urnetwork")
         ConnectWidget.noteLabRevokeStop(this)
         stopTunnel()
         super.onRevoke()

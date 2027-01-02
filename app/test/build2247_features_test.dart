@@ -35,8 +35,8 @@ Profile prof(
 
 void main() {
   test('version pin 2247', () {
-    expect(src('pubspec.yaml'), contains('version: 2.2.0+2263'));
-    expect(src('lib/app_info.dart'), contains("defaultValue: '2263'"));
+    expect(src('pubspec.yaml'), contains('version: 2.2.0+2264'));
+    expect(src('lib/app_info.dart'), contains("defaultValue: '2264'"));
   });
 
   test('all 2247 gates default OFF + round-trip', () {
@@ -378,8 +378,8 @@ void main() {
       final page = src('lib/ui/ember/features_2247_pages.dart');
       expect(page, contains('SecretStore.store(byokVaultKey'));
       expect(page, contains('action.destructive'));
-      expect(page, contains('Undo last'));
-      expect(page, contains('Undo all'));
+      expect(page, contains('ember2264ByokUndoLast'));
+      expect(page, contains('ember2264ByokUndoAll'));
       expect(page, contains('scrubSecrets'));
     });
   });
