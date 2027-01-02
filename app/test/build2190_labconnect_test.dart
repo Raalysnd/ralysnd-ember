@@ -3841,7 +3841,8 @@ void main() {
       // the controller total drops by one.
       expect(
         _count(flat, 'XrayPlatform.state()'),
-        15, // 2264 H3: poll reads stateStrict
+        14, // 2264 H3: poll + refreshState read stateStrict
+        // (CI 53234292684: raw acting points only shrink)
       ); // 2205: one raw read converted to strict/fresh
       final regions = <String, (String, String, int)>{
         'per-probe': (
