@@ -19,7 +19,7 @@ assert(!/1440 \* s|scaledW/.test(app.split('function fitStage()')[1].split('func
 assert(css.includes('grid-template-columns:repeat(6,minmax(0,1fr))'), 'nav 6-column grid');
 assert(css.includes('width:min(80.5vw,1560px)'), 'nav spread width');
 // version + brand
-assert(pkg.emberBuild === 2108, 'emberBuild 2108');
+assert(pkg.emberBuild === 2109, 'emberBuild 2109 (2108 shape, stamp bumped)');
 for (const [k, v] of Object.entries(tpl)) {
   assert(!v.includes('v2104') && !v.includes('BUILD 2104'), k + ' no stale 2104 brand');
 }

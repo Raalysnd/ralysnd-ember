@@ -653,7 +653,7 @@ function createSvcRouter(deps) {
     };
     switch (method) {
       case 'sysproxy.set': return run('set', { server: ownServer(p.server) });
-      case 'sysproxy.restore': return run('restore', { server: ownServer(p.server) });
+      case 'sysproxy.restore': return run('restore', { server: ownServerState(p.server) }); /* BUILD 2109 M-ENG3 restore accepts bare Mozilla form; set stays socks=-only */
       case 'sysproxy.clear': return run('clear');
       case 'sysproxy.state': return run('state', { server: ownServerState(p.server) });
       default: throw new Error('unknown sysproxy method ' + String(method));
@@ -757,7 +757,12 @@ function buildConvergeDeps(deps) {
     }
     if (deps.procManager && typeof deps.procManager.states === 'function') {
       const pm = deps.procManager;
-      out.ownedPids = () => new Set(pm.states().filter((s) => s.running && s.pid > 0).map((s) => s.pid));
+      out.ownedPids = () => { /* BUILD 2109 M-ENG1 union with driver/ping registry */
+        const { ownedPids: registryOwnedPids } = require('./owned-pids');
+        const set = registryOwnedPids();
+        for (const s of pm.states()) if (s.running && s.pid > 0) set.add(s.pid);
+        return set;
+      };
     }
   }
   /* Step 2 — REAL (FIX ROUND 1, B-5), narrowly: detect-and-

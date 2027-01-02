@@ -721,7 +721,7 @@
         var snap2 = H.sessionSnapshot();
         return routeChain({ chainName: snap2.chainName, pool: snap2.pool,
           engine: snap2.engineLabel, profileName: sel ? sel.name : '',
-          exitCountry: sel ? H.countryCodeOf(sel) : '', exitIp: snap2.exitIp })
+          exitCountry: (snap2.engineLabel && snap2.exitIp && sel) ? H.countryCodeOf(sel) : '', exitIp: snap2.engineLabel ? snap2.exitIp : null })
           .map(function (h) { return h.label; }).join(' → ');
       }
       if (id === 'rescueQr') return sel ? 'Selected: "' + sel.name + '" — QR carries its credentials; show it only to your own device.'
@@ -941,13 +941,14 @@
         var act = actionFor(f.id);
         if (act) {
           var btn = document.createElement('span');
-          btn.className = 'btn btn-ghost'; btn.textContent = act.label; btn.style.cursor = 'pointer';
+          btn.className = 'btn btn-ghost'; btn.textContent = act.label; btn.style.cursor = 'pointer'; btn.dataset.emberWired = '1';
           btn.onclick = function () { try { act.fn(); } catch (e) { H.showSvcError(e); } };
           right.appendChild(btn);
         }
       }
       var tgl = document.createElement('span');
       tgl.className = 'tgl' + (on ? ' on' : '');
+      tgl.dataset.emberWired = '1'; /* BUILD 2109 H-UI1 painter-owned */
       tgl.style.cursor = 'pointer';
       tgl.setAttribute('role', 'switch');
       tgl.setAttribute('aria-checked', on ? 'true' : 'false');

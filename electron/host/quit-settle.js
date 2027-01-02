@@ -146,7 +146,11 @@ class QuitSettle {
       // idempotent; session-end sync path cannot await SCM, so
       // there converge observes it at next launch (named).
       if (!abandoned && this.tun && typeof this.tun.serviceStop === 'function') {
-        try { await this.tun.serviceStop(); result.tunServiceStopped = true; } catch {}
+        try { const r = await this.tun.serviceStop();
+          result.tunServiceStopped = !(r && r.ok === false);
+          if (r && r.ok === false) this._log('ember-host: quit settle: TUN service stop FAILED: ' + (r.error || 'not proven') + ' — service may be left running; converge/uninstall backstop');
+        } catch (e) { result.tunServiceStopped = false;
+          this._log('ember-host: quit settle: TUN service stop threw: ' + String((e && e.message) || e)); }
       }
       // (3) BUILD 2062 (H-3): disarm the kill switch LAST — the
       // block held while the tunnels came down; nothing is left

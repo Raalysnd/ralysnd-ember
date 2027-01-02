@@ -444,7 +444,17 @@ function createCleanup(deps) {
       const i = bin.toLowerCase().indexOf('.exe');
       if (i >= 0) bin = bin.slice(0, i + 4);
     }
-    return isPathUnderDir(bin, deps.installRoot);
+    /* BUILD 2109 M-ENG6: canonical TUN roots, same set as
+     * win-service.tunServiceOwnedRoots (install root +
+     * Program Files\Ralysnd Ember[\TunService]) — a service
+     * installed in the canonical TunService folder was judged
+     * foreign here and left behind at uninstall. Local copy:
+     * win-service requires this module (circular). */
+    const pfRaw = process.env.ProgramW6432 || process.env.ProgramFiles || '';
+    const pf = /^[A-Za-z]:\\/.test(pfRaw) ? pfRaw.replace(/\\+$/, '') : 'C:\\Program Files';
+    const roots = [deps.installRoot, pf + '\\Ralysnd Ember', pf + '\\Ralysnd Ember\\TunService']
+      .filter(Boolean);
+    return roots.some((r) => isPathUnderDir(bin, r));
   }
 
   async function removeAWGTunnels(failures) {
@@ -526,7 +536,7 @@ function createCleanup(deps) {
         String((probe.error && probe.error.message) || probe.error) +
         ') — attempting the system proxy restore anyway');
     }
-    const servers = ['socks=127.0.0.1:10808', 'socks=127.0.0.1:20862'];
+    const servers = ['socks=127.0.0.1:10808', 'socks=127.0.0.1:20862', '127.0.0.1:10810']; /* BUILD 2109 M-ENG3 bare Mozilla form */
     const configured = await configuredSocksServer();
     if (configured && !servers.includes(configured)) servers.push(configured);
     for (const server of servers) {

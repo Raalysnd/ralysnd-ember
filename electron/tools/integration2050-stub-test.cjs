@@ -237,8 +237,8 @@ function sectionMainPins() {
    * inline `killswitchRun: createKillswitchRun(` shape is retired
    * by design; the seam's substance (one run fn, router + settle)
    * is what this pins now. */
-  ok(main.includes('createSvcRouter({') && main.includes('const killswitchRun = createKillswitchRun(')
-    && main.includes('killswitchRun,') && main.includes("killswitch: { disarm: () => killswitchRun('disarm')"),
+  ok(main.includes('createSvcRouter({') && main.includes('const killswitchRunRaw = createKillswitchRun(')
+    && main.includes('killswitchRun,') && main.includes('killswitchSealed2109 = true'),
     'D: main constructs the router with the killswitch helper seam (one shared run fn: router + quit settle)');
   {
     /* Exact-shape pin: the managers object literal is

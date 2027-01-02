@@ -346,7 +346,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
     'W-7/2069: no Servers page/template/rail item — V2Ray is one page');
   ok(tpl.v2ray.includes('class="search"') &&
      tpl.v2ray.includes('data-act="filter"') && tpl.v2ray.includes('data-act="addsub"') &&
-     tpl.v2ray.includes('>Add config<') && tpl.v2ray.includes('id="v2ray-connect-chip"') /* BUILD 2108: title-row duplicate Connect retired, wired chip is the V2Ray connect */,
+     tpl.v2ray.includes('>Add config<') && tpl.v2ray.includes('id="v2ray-connect-chip"') /* BUILD 2109: title-row duplicate Connect retired, wired chip is the V2Ray connect */,
     'W-7/2070 sample2: merged V2Ray page carries search/Filter/Add subscription/Add config/Connect');
   ok(appSrc.includes("if (h === 'servers') return 'v2ray';") &&
      !appSrc.includes("location.hash = '#/servers'") &&

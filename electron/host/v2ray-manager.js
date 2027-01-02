@@ -50,6 +50,7 @@ const nodeFs = require('fs');
 const nodeOs = require('os');
 const nodePath = require('path');
 const { spawn: nodeSpawn } = require('child_process');
+const { registerOwnedChild } = require('./owned-pids'); // BUILD 2109 M-ENG1
 const nodeCrypto = require('crypto');
 
 const DELAY_TEST_URL = 'https://www.google.com/generate_204';
@@ -123,6 +124,7 @@ function socks5Connect(netImpl, tlsImpl, socksHost, socksPort, destHost, destPor
     socket.on('data', (chunk) => {
       buf.push(chunk);
       const all = Buffer.concat(buf);
+      if (all.length > 4096) return fail(new Error('SOCKS proxy sent an oversized handshake reply')); /* L-ENG3 */
       if (stage === 0 && all.length >= 2) {
         if (all[0] !== 0x05 || all[1] !== 0x00) return fail(new Error('SOCKS proxy refused the connection (no-auth method not accepted)'));
         buf.length = 0;
@@ -174,6 +176,7 @@ function httpsViaSocks(deps, socksHost, socksPort, url, timeoutMs) {
         bytes += chunk.length;
         if (!status) {
           head = Buffer.concat([head, chunk]);
+          if (head.length > 16384) { try { tlsSocket.destroy(); } catch {} return; } /* L-ENG3 */
           const m = /^HTTP\/\S+\s+(\d{3})/.exec(head.toString('latin1'));
           if (m) status = Number(m[1]);
         }
@@ -335,6 +338,7 @@ function createV2rayManager(deps) {
    * tempFiles for the quit/boot sweep. */
   function assignToJob(child) {
     allChildren.add(child);
+    registerOwnedChild(child); /* BUILD 2109 M-ENG1 reap/converge spare ping cores */
     if (child && typeof child.once === 'function') {
       child.once('exit', () => allChildren.delete(child));
     }
@@ -629,6 +633,20 @@ function createV2rayManager(deps) {
     }
     throw lastErr || new Error('subscription fetch failed');
   }
+  /* BUILD 2109 L-ENG1: subscription fetch refuses private/
+   * loopback/link-local targets (SSRF into LAN services via a
+   * crafted sub URL or redirect). Literal hosts only — DNS
+   * names resolving private are the resolver's answer, named
+   * as residual; literal LAN addresses are refused outright. */
+  function refusePrivateSubHost2109(hostname) {
+    const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    const bad = h === 'localhost' || h.endsWith('.local') || h === '::1' ||
+      /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h) ||
+      /^0\./.test(h) || /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h);
+    if (bad) throw new Error('subscription fetch refused: ' + h +
+      ' is a private/loopback address — subscriptions are fetched from public hosts only');
+  }
   async function fetchSubscriptionOnce(url, pin, headers) {
     /* BUILD 2063 (NEW-5): validation accepted http(s) but the
      * fetch always used the HTTPS impl, so an http primary/
@@ -649,6 +667,7 @@ function createV2rayManager(deps) {
         throw new Error('subscription fetch refused: a certificate pin cannot be checked over plain http (' +
           new URL(current).hostname + ') — use the https URL or clear the pin');
       }
+      refusePrivateSubHost2109(new URL(current).hostname);
       const impl = isHttps ? httpsImpl : httpImpl;
       const res = await new Promise((resolve, reject) => {
         const req = impl.get(current, { timeout: FETCH_TIMEOUT_MS, headers }, resolve);

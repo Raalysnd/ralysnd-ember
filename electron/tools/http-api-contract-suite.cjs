@@ -1846,7 +1846,8 @@ test('T13 mozilla data + sign-in view — prepare/adopt/view/long-poll', async (
    * close() never resolved in 10 s; tracked-socket destroy
    * resolves at once). */
   const dummySockets = new Set();
-  const dummy = net.createServer((s) => { dummySockets.add(s); s.on('close', () => dummySockets.delete(s)); s.on('error', () => {}); });
+  const dummy = http.createServer((req, res) => { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not a dashboard'); }); /* BUILD 2109 M-ENG4: proven-foreign = HTTP answer that is not the dashboard */
+  dummy.on('connection', (s) => { dummySockets.add(s); s.on('close', () => dummySockets.delete(s)); s.on('error', () => {}); });
   await new Promise((resolve, reject) => { dummy.once('error', reject); dummy.listen(10820, '127.0.0.1', resolve); });
   try {
     const prepMove = await api('POST', '/api/mozilla/prepare-data', {});

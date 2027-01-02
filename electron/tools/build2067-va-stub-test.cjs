@@ -82,7 +82,7 @@ const region = (src) =>
 const paintRegion = (src) =>
   'function paintGroups(S, store) {\n' +
   sliceOf(src, '  const persistedSubs = store.subscriptions',
-    '  const picker = S.getPicker();') +
+    '  let picker = S.getPicker();') +
   '  return groups;\n}\n';
 
 const prof = (id, opts) => ({ id, name: id, engine: 'v2ray',

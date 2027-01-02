@@ -745,3 +745,33 @@ h1,.poster-h1{font-size:var(--h1)}
 /* BUILD 2108: scrollbar invisible until hover (Poster6 has none) */
 .poster-scroll::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{background:transparent}
 .poster-scroll:hover::-webkit-scrollbar-thumb,.scroll:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.20)}
+
+/* ===== BUILD 2109 layout fixes (principled flaws only) ===== */
+/* M-LAY1: every scroller is bounded by its flex parent (min-height:0
+ * chain) so content scrolls inside Poster instead of pushing the
+ * Connect bar off-window; Connect stays sticky at the bottom. */
+.app,.main{min-height:0}
+.poster-scroll{max-height:100%;overscroll-behavior:contain;scrollbar-gutter:stable}
+.poster-bottombar{position:sticky;bottom:8px;z-index:6;grid-row:1/4;align-self:end}
+.poster-home>*,.poster-v2ray>*,.poster-engine>*,.v2ray-grid .col{min-width:0;min-height:0}
+.poster-engine .poster-ringwrap{max-height:calc(100vh - 196px);overflow-y:auto;overscroll-behavior:contain}
+.poster-features{position:sticky;top:0;max-height:calc(100vh - 196px);overflow-y:auto;overscroll-behavior:contain}
+.svcbar{max-width:min(46vw,520px)}
+#v2ray-connect-chip{position:sticky;bottom:8px;z-index:6}
+/* M-LAY2: scrolling panels opaque (map no longer repaints through
+ * translucent cards on scroll); NO backdrop-filter/GPU re-enable. */
+.panel,.gcard,.setcard,.poster-bottombar,#smart-banner{background:#0D0D10;box-shadow:none}
+.poster-auto-row{background:#141416}
+#smart-banner{flex:none}
+/* L-LAY2: dialogs never exceed the window. */
+.ember-dialog-wrap{padding:16px;box-sizing:border-box}
+.ember-dialog{max-height:min(86vh,760px);display:flex;flex-direction:column;max-width:min(560px,calc(100vw - 32px));box-sizing:border-box}
+.ember-dialog-msg{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+.ember-dialog-input,.ember-dialog-row{flex:none}
+.ember-menu{max-height:calc(100vh - 24px);overflow-y:auto}
+/* L-LAY5: long names ellipsize inside their row (title set in JS). */
+.krow .t,.srow>div,.srvrow .t,.poster-feat>div,.poster-setrow>div{min-width:0}
+.krow .nm,.srvrow .nm,.poster-bottom-name,.grouphead .nm,.nitem .lb,.poster-feat .t,.poster-auto-row .t,.setcard .srow .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-width:0}
+.poster-bottom-main{min-width:0}
+.setcard .srow .val{max-width:55%;overflow:hidden;text-overflow:ellipsis}
+.kv .v{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

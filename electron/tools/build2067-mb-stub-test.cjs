@@ -379,7 +379,7 @@ const SERVER = 'socks=127.0.0.1:10808';
           restoreSync: () => ctx.__restoreSync() } });
       const res = await qs.settleForQuit();
       ok(res.timedOut === true && res.syncFinished === true &&
-         P.order.join(',') === 'set,restoreSync',
+         P.order.join(',') === 'set,restoreSync,restoreSync',
         'MB-5a deadline fired; sync restore ran while the set helper was still held',
         'order=' + P.order.join(','));
       await sleep(600); // past the helper's would-be write
@@ -418,8 +418,8 @@ const SERVER = 'socks=127.0.0.1:10808';
       const { ctx, raw } = makeHost(P, { writeDelayMs: 20 });
       ok(raw.terminateInFlightSync() === true && raw.inFlightCount() === 0,
         'MB-7a terminate with no helper in flight is a true no-op');
-      ok(ctx.__restoreSync() === true && P.order.length === 0,
-        'MB-7b sync restore with nothing set is a true no-op');
+      ok(ctx.__restoreSync() === true && P.order.join(',') === 'restoreSync',
+        'MB-7b/2109 sync restore with nothing tracked still attempts the bare Mozilla proxy restore (helper no-ops on foreign)');
     }
     {
       const P = { proxy: null, order: [] };

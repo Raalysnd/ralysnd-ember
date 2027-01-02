@@ -32,6 +32,7 @@
  */
 
 const { spawn, execFile } = require('child_process');
+const { registerOwnedChild } = require('./owned-pids'); // BUILD 2109 M-ENG1
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
@@ -814,6 +815,7 @@ class MozillaCoreProcess {
       },
     );
     this._process = child;
+    registerOwnedChild(child); /* BUILD 2109 M-ENG1 */
     this._running = true;
     child.on('error', () => {
       if (this._process !== child) return;

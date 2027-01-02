@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2099 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /BUILD 2108/.test(src('renderer/templates.json')) && /BUILD 2108</.test(src('renderer/templates.json')) && /2108 · Windows|BUILD 2102/.test(src('renderer/templates.json')) && /Poster<\/div>/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
+check('APP-A version stamps are 2099 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /BUILD 2109/.test(src('renderer/templates.json')) && /BUILD 2109</.test(src('renderer/templates.json')) && /Windows · 2109|BUILD 2109/.test(src('renderer/templates.json')) && /Poster<\/div>/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
   check('SCAN M-1 the build stamp is 2099 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
-    /\$BuildNumber = 2108/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2108/.test(src('../.github/workflows/windows.yml')));
+    /\$BuildNumber = 2109/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2109/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2099 (templates + app.js) [re-pinned BUILD 2086;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2108/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2108/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2109/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2109/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the
@@ -966,7 +966,7 @@ function loadSubs(stub) {
   check('H-3 disarm failure is logged, never throws the settle', /kill-switch disarm FAILED/.test(qsSrc));
   const khSrc = src('host/killswitch-helper.js');
   check('H-3 killswitchDisarmSync exported', khSrc.includes('killswitchDisarmSync') && /module\.exports = \{[^}]*killswitchDisarmSync/.test(khSrc));
-  check('H-3 main.js wires one shared run fn into the settle + router', /const killswitchRun = createKillswitchRun/.test(mainSrc) && /killswitch: \{ disarm:/.test(mainSrc) && /killswitchRun,/.test(mainSrc));
+  check('H-3 main.js wires one shared run fn into the settle + router', /const killswitchRunRaw = createKillswitchRun/.test(mainSrc) && /killswitch: \{ disarm:/.test(mainSrc) && /killswitchRun,/.test(mainSrc));
   check('H-3 Lantern gap warning REMOVED because Lantern is covered (BUILD 2063 W-E)', !/function warnLanternKillSwitchGap/.test(appSrc));
   check('H-3 Lantern IS in the kill-switch coverage (BUILD 2063 W-E)', /KILLSWITCH_ENGINES = \['v2ray', 'mozilla', 'lantern'\]/.test(appSrc));
   // killswitchDisarmSync functional: fake helper exes that print the real JSON shape

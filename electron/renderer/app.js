@@ -242,7 +242,7 @@ const SETTING_DEFAULTS = {
   // BUILD 2095 (scan Low 5): duplicate autoConnect/localDns keys removed.
   dnsPreset: 'google', dnsTransport: 'doh',
   listenAddress: '127.0.0.1', lanSharing: false, lanAuthUser: '',
-  dpiLabEnabled: false,
+  dpiLabEnabled: false, dpiLabStrategy: '',
   // UI-S-B2 keys (mirror main.js DEFAULT_STATE.settings).
   trafficAccounting: true, sessionBudgetMb: 0,
   subscriptionAutoUpdate: false, subRefreshHours: 24, hwid: '',
@@ -1093,7 +1093,7 @@ function isInFlightWord(word) {
  * ONLY for a re-render of the same screen — a navigation to a
  * different screen still starts at the top, as it should. */
 function captureScrollState() {
-  const c = document.querySelector('#app .scroll, #app .content');
+  const c = emberScroller2109();
   return {
     screen: currentScreen,
     top: c ? c.scrollTop : 0,
@@ -1102,7 +1102,7 @@ function captureScrollState() {
 }
 function restoreScrollState(saved) {
   if (!saved || saved.screen !== currentScreen || !saved.top) return false;
-  const c = document.querySelector('#app .scroll, #app .content');
+  const c = emberScroller2109();
   if (!c) return false;
   c.scrollTop = saved.top;
   return true;
@@ -1131,7 +1131,8 @@ function disableWithReason(el, reason) {
 function enableBound(el) {
   if (!el) return;
   el.classList.remove('dis');
-  if (el.removeAttribute) el.removeAttribute('title'); else el.title = '';
+  if (el.removeAttribute) { el.removeAttribute('title'); el.removeAttribute('aria-disabled'); el.removeAttribute('aria-label'); } else el.title = '';
+  if (el.getAttribute && el.getAttribute('tabindex') === '-1') el.setAttribute('tabindex', '0');
   el.style.cursor = 'pointer';
   if (el.dataset) el.dataset.emberWired = '1';
 }
@@ -2049,10 +2050,21 @@ function pickQrImageFile() {
 
 /* ---------- small popup menu (kebab / import) ---------- */
 function closeMenu() { const m = document.getElementById('ember-menu'); if (m) m.remove(); }
-function showMenu(anchor, items) {
+function showMenu(anchor, items, opts2109) {
   closeMenu();
   const m = document.createElement('div');
   m.className = 'ember-menu'; m.id = 'ember-menu';
+  if (opts2109 && opts2109.searchable) {
+    const search2109 = document.createElement('input');
+    search2109.className = 'fieldbox ember-menu-search'; search2109.type = 'search';
+    search2109.placeholder = opts2109.placeholder || 'Search…'; search2109.setAttribute('aria-label', search2109.placeholder);
+    search2109.style.cssText = 'width:100%;box-sizing:border-box;margin-bottom:6px';
+    search2109.onclick = ev => ev.stopPropagation();
+    search2109.oninput = () => { const q = search2109.value.trim().toLowerCase();
+      m.querySelectorAll('.ember-menu-item').forEach(d => { d.style.display = !q || d.textContent.toLowerCase().includes(q) ? '' : 'none'; }); };
+    m.appendChild(search2109);
+    setTimeout(() => { try { search2109.focus(); } catch {} }, 0);
+  }
   for (const it of items) {
     const d = document.createElement('div');
     d.className = 'ember-menu-item'; d.textContent = it.label;
@@ -2226,7 +2238,7 @@ function railHTML(active) {
     item('settings', '05', 'Settings', null) + item('account', '06', 'Account', null) +
     '</nav><div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2108</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2109</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2300,7 +2312,7 @@ function accountHTML() {
 <div class="poster-title-row"><h1 class="poster-h1">ACCOUNT</h1></div>
 <section class="panel poster-account">
  <div class="poster-acctrow" data-action="account-open-mozilla"><div><div class="t">Mozilla account</div><div class="d" id="acct-moz-title">Account state unknown</div></div><span class="pill" id="acct-moz-pill"><span class="dot"></span><span id="acct-moz-pill-txt">Unknown</span></span><span class="poster-chev">&rsaquo;</span></div>
- <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2108</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
+ <div class="poster-acctrow" data-action="account-about"><div><div class="t">About Ralysnd Ember</div><div class="d">Version <span id="acct-ver">2109</span> &middot; Windows</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-credits"><div><div class="t">Credits</div><div class="d">patterniha</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-privacy"><div><div class="t">Privacy</div><div class="d">No telemetry &middot; no activity logging</div></div><span class="poster-chev">&rsaquo;</span></div>
  <div class="poster-acctrow" data-action="account-licences"><div><div class="t">Licences</div><div class="d">Open-source components</div></div><span class="poster-chev">&rsaquo;</span></div>
@@ -2334,7 +2346,7 @@ function accountHTML() {
   </div>
   <div class="panel">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2108</span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; 2109</span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2532,6 +2544,9 @@ function decorateA11y2095(roots2099) {
         (el.classList.contains('on') || el.classList.contains('sel')) ? 'true' : 'false');
     }
     if (el.getAttribute('aria-disabled') === 'true') el.setAttribute('tabindex', '-1');
+    if (!el.hasAttribute('title') && el.scrollWidth > el.clientWidth + 2 && el.textContent.trim()) {
+      el.setAttribute('title', el.textContent.replace(/\s+/g, ' ').trim());
+    }
     if (!el.hasAttribute('aria-label')) {
       const row = el.closest('.srow');
       const label = (isSwitch && row)
@@ -3141,7 +3156,13 @@ async function paintV2raySubsNow() {
       best: measured.length ? { name: measured[0].name, ms: measured[0].ms } : null,
     });
   });
-  const picker = S.getPicker();
+  let picker = S.getPicker();
+  /* BUILD 2109 H-UI3: Poster has no picker strip mount, so a
+   * persisted non-'all' filter had no clear control and hid
+   * every other subscription forever. Without the strip the
+   * filter cannot stand — reset it (persisted) to All. */
+  if (!pickerMount && picker !== 'all') { try { S.setPicker('all'); } catch {} picker = 'all'; }
+  if (picker !== 'all' && !groups.some(g => g.id === picker)) { try { S.setPicker('all'); } catch {} picker = 'all'; }
   const sel = selectedProfile();
   const fmtTime = (ts) => {
     if (!ts) return 'never';
@@ -4788,9 +4809,7 @@ function paintPoster2102(eng) {
   if (country) country.textContent = p
     ? cityCountryOf(p) + ' · ' + (ENGINE_LABEL[eng] || eng)
     : 'Pick an engine and connect';
-  const pingHtml = ms != null && ms > 0
-    ? '<span class="pingplain ' + (Math.round(ms) <= 120 ? 'ping-good' : Math.round(ms) < 400 ? 'ping-mid' : 'ping-bad') + '">' + Math.round(ms) + ' <small>ms</small></span>'
-    : '<span class="pingplain ping-none">—</span>';
+  const pingHtml = pingChipHtml(ms != null && ms > 0 ? ms : null); /* BUILD 2109 L-UI1 one ping style */
   const bigPing = document.getElementById('poster-home-ping');
   if (bigPing) bigPing.innerHTML = pingHtml + ' <small>ping</small>';
   const bottomPing = document.getElementById('poster-home-bottom-ping');
@@ -5080,7 +5099,7 @@ function togglePerAppPanel(row, paintSummary) {
     panel.innerHTML =
       '<div class="srow" style="justify-content:space-between;border-top:none"><div><div class="t">Per-app routing</div>' +
       '<div class="d note">Applies on the next V2Ray or Mozilla connect. Lantern is not per-app routed (its daemon owns its tunnel).</div></div>' +
-      '<span class="tgl' + (on ? ' on' : '') + '" id="per-app-toggle" style="cursor:pointer"></span></div>' +
+      '<span class="tgl' + (on ? ' on' : '') + '" id="per-app-toggle" data-ember-wired="1" style="cursor:pointer"></span></div>' +
       '<div class="pchips">' +
       '<span class="pchip' + (mode === 'exclude' ? ' sel' : '') + '" data-per-app-mode="exclude" style="cursor:pointer">Listed apps bypass</span>' +
       '<span class="pchip' + (mode === 'include' ? ' sel' : '') + '" data-per-app-mode="include" style="cursor:pointer">Only listed apps</span></div>' +
@@ -5267,7 +5286,7 @@ function injectPoolChainRow() {
     panel.innerHTML =
       '<div class="srow" style="justify-content:space-between;border-top:none"><div><div class="t">Balancer pool</div>' +
       '<div class="d note">Fastest measured Xray configs of the source subscription. Health probes run through each member (leastPing every 3 min, leastLoad burst every 5 min).</div></div>' +
-      '<span class="tgl' + (poolOn ? ' on' : '') + '" id="pool-toggle" style="cursor:pointer"></span></div>' +
+      '<span class="tgl' + (poolOn ? ' on' : '') + '" id="pool-toggle" data-ember-wired="1" style="cursor:pointer"></span></div>' +
       '<div class="pchips">' + stratChip('leastPing') + stratChip('leastLoad') + stratChip('random') + stratChip('roundRobin') + '</div>' +
       '<div class="kv"><span class="k">Pool size</span><span class="v" id="pool-count" style="cursor:pointer">up to ' + count + ' ›</span></div>' +
       '<div class="kv"><span class="k">Pool source</span><span class="v" id="pool-source" style="cursor:pointer">' +
@@ -5277,7 +5296,7 @@ function injectPoolChainRow() {
       '<span class="tgl' + (settingGet('poolCatchAll') !== false ? ' on' : '') + '" id="pool-catchall" style="cursor:pointer"></span></div>' +
       '<div class="srow" style="justify-content:space-between"><div><div class="t">Proxy chain</div>' +
       '<div class="d note">Dial the selected config (and pool members) through one hop config first.</div></div>' +
-      '<span class="tgl' + (chainOn ? ' on' : '') + '" id="chain-toggle" style="cursor:pointer"></span></div>' +
+      '<span class="tgl' + (chainOn ? ' on' : '') + '" id="chain-toggle" data-ember-wired="1" style="cursor:pointer"></span></div>' +
       '<div class="kv"><span class="k">Hop config</span><span class="v" id="chain-hop" style="cursor:pointer">' +
         esc(hop ? hop.name : 'Not chosen') + ' ›</span></div>' +
       '<div class="note" style="margin-top:8px">Applies on the next V2Ray connect. Rules with a balancer tag resolve to this pool. ' +
@@ -5311,12 +5330,12 @@ function injectPoolChainRow() {
     };
     panel.querySelector('#chain-hop').onclick = e => {
       /* BUILD 2064 (M-1): custom profiles are never hop candidates. */
-      const candidates = (store.profiles || []).filter(x => x && x.engine !== 'singbox' && !EP.isCustomProfile(x) && !x.quarantined).slice(0, 40);
+      const candidates = (store.profiles || []).filter(x => x && x.engine !== 'singbox' && !EP.isCustomProfile(x) && !x.quarantined);
       if (!candidates.length) { showSvcError(new Error('No Xray configs available to be the hop — import one on the V2Ray page first.')); return; }
       showMenu(e.currentTarget, candidates.map(x => ({
         label: x.name + ' (' + (x.protocol || '?') + ')',
-        fn: async () => { await persistSetting('chainProfileId', x.id); rerender(); },
-      })));
+        fn: async () => { try { await persistSetting('chainProfileId', x.id); rerender(); } catch (err) { showSvcError(err); rerender(); } },
+      })), { searchable: true, placeholder: 'Search hop configs…' });
     };
   };
   row.style.cursor = 'pointer';
@@ -5353,7 +5372,7 @@ function renderRoutingPanel(panel, paintSummary) {
       '<div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13px">' +
       esc(r.name || ('Rule ' + (i + 1))) + (on ? '' : ' <span style="color:var(--faint)">(off)</span>') + '</div>' +
       '<div class="note" style="font-size:11.5px;word-break:break-all">' + esc(routingRuleSummary(r)) + '</div></div>' +
-      '<span class="tgl' + (on ? ' on' : '') + '" data-cr-toggle="' + i + '" title="Enable / disable" style="cursor:pointer"></span>' +
+      '<span class="tgl' + (on ? ' on' : '') + '" data-cr-toggle="' + i + '" data-ember-wired="1" title="Enable / disable" style="cursor:pointer"></span>' +
       '<span class="v" data-cr-up="' + i + '" title="Move up" style="cursor:pointer' + (i === 0 ? ';opacity:.3' : '') + '">↑</span>' +
       '<span class="v" data-cr-down="' + i + '" title="Move down" style="cursor:pointer' + (i === list.length - 1 ? ';opacity:.3' : '') + '">↓</span>' +
       '<span class="v" data-cr-edit="' + i + '" style="cursor:pointer;color:var(--orange)">Edit</span>' +
@@ -5814,11 +5833,17 @@ function wirePosterCustomToggle2102(tgl, kind) {
     try {
       if (kind === 'routingRules') await persistSetting('routingPreset', on ? 'bypass-lan' : 'global');
       else await persistSetting('dnsTransport', on ? 'doh' : 'tcp');
-    } catch (err) { tgl.classList.toggle('on', !on); throw err; }
+    } catch (err) { tgl.classList.toggle('on', !on); showSvcError(err); }
   };
 }
 function wireToggles() {
   document.querySelectorAll('#app .tgl').forEach(tgl => {
+    /* BUILD 2109 H-UI1: painter-owned toggles (Smart15, DPI/
+     * shortcut makeToggle, per-app/pool/chain, routing) carry
+     * data-ember-wired from creation. A same-screen re-render
+     * keeps the live DOM, so this sweep must never strip their
+     * .on or disableWithReason over their live handler. */
+    if (tgl.dataset && tgl.dataset.emberWired) return;
     // Round-1 F5 painting rule: a template-baked 'on' class must
     // NEVER survive a render. Strip first; the binding below then
     // applies the live state (key-bound toggles), the derived state
@@ -5862,7 +5887,7 @@ function wireToggles() {
        * failed persist repaints the old state. */
       syncTogglesForKey(b.key, on);
       try { await persistSetting(b.key, on); }
-      catch (e) { syncTogglesForKey(b.key, !on); throw e; }
+      catch (e) { syncTogglesForKey(b.key, !on); showSvcError(e); return; } /* BUILD 2109 M-UI2 toast+repaint, no silent throw */
       // BUILD 2055 (WS3): the kill-switch toggle takes effect at
       // flip time, not just at the next connect — ON arms for a
       // live covered session, OFF disarms (user intent).
@@ -6164,6 +6189,7 @@ function fieldboxInput(labelRe) {
 function makeToggle(valEl, key) {
   const t = document.createElement('span');
   t.className = 'tgl' + (settingGet(key) ? ' on' : '');
+  t.dataset.emberWired = '1'; /* BUILD 2109 H-UI1 */
   t.style.cursor = 'pointer';
   // FIX-ROUND3: capture the settings row BEFORE replaceWith
   // detaches valEl, then give the whole row the toggle's behaviour
@@ -6175,9 +6201,10 @@ function makeToggle(valEl, key) {
   valEl.replaceWith(t);
   t.onclick = async e => {
     if (e && e.stopPropagation) e.stopPropagation();
-    const on = !t.classList.contains('on');
+    const on = !settingGet(key);
     t.classList.toggle('on', on);
-    await persistSetting(key, on);
+    try { await persistSetting(key, on); }
+    catch (err) { t.classList.toggle('on', !on); showSvcError(err); return; }
     render();
   };
   bindSrowToggleRow(srow, t);
@@ -6431,6 +6458,14 @@ function paintMozillaSignInVerify() {
  * so a configured donor prepares through the frozen bootstrap
  * handoff, single-flight-joined with any connect prepare. */
 let mozillaPingInFlight = false;
+function emberScroller2109() {
+  /* BUILD 2109 M-LAY4: the real Poster scroller is .poster-scroll;
+   * .scroll/.content are legacy shapes. One resolver, used by
+   * capture/restore and async paints, so scroll state is read
+   * from and written to the same element (banner excluded). */
+  return document.querySelector('#app .poster-scroll, #app .scroll, #app .content');
+}
+
 let mozillaPingRunId = 0;
 let mozillaPingAbort = null; // Moz-4: Stop aborts the live stream
 let mozillaChosenCountry = null; // Moz-3: null = unknown, '' = Recommended
@@ -6603,7 +6638,30 @@ function setMozillaPanelSigningOut(panel, disabled) {
   }
   if (panel.style) panel.style.pointerEvents = disabled ? 'none' : '';
 }
-async function paintMozillaLocations(opts) {
+/* BUILD 2109 M-UI4: coalesce concurrent location paints.
+ * Render + status poll + header refresh could each start a
+ * paint (and its core fetch) over the same panel; plain
+ * repaints now join the in-flight one, and a freshTest/intent
+ * arriving mid-flight queues exactly one follow-up instead of
+ * racing a second fetch. */
+let mozillaPaintInFlight2109 = null, mozillaPaintQueued2109 = null;
+function paintMozillaLocations(opts) {
+  const wantsFresh2109 = !!(opts && (opts.freshTest || opts.intent));
+  if (mozillaPaintInFlight2109) {
+    if (wantsFresh2109) mozillaPaintQueued2109 = opts;
+    return mozillaPaintInFlight2109;
+  }
+  mozillaPaintInFlight2109 = (async () => {
+    try { return await paintMozillaLocationsNow2109(opts); }
+    finally {
+      mozillaPaintInFlight2109 = null;
+      if (mozillaPaintQueued2109) { const q = mozillaPaintQueued2109; mozillaPaintQueued2109 = null;
+        paintMozillaLocations(q).catch(() => {}); }
+    }
+  })();
+  return mozillaPaintInFlight2109;
+}
+async function paintMozillaLocationsNow2109(opts) {
   /* BUILD 2066 FB (M-1): no paint (header Refresh, render,
    * status poll) may fetch/start a ping over the panel while
    * the account delete is in flight; sign-out's own repaint
@@ -6716,7 +6774,7 @@ async function paintMozillaLocations(opts) {
     if (!paintCurrent()) return;
     /* Moz-4: streamed repaints rebuild innerHTML per record —
      * keep the reader's scroll position across the rebuild. */
-    const scroller = document.querySelector('#app .scroll, #app .content');
+    const scroller = emberScroller2109();
     const scrollTop = scroller ? scroller.scrollTop : null;
     const rec = current.find(isRec) || null;
     const countries = window.EmberControllers.sortMozillaLocationsByPing(current.filter(l => !isRec(l)));
@@ -8609,6 +8667,11 @@ async function scanDpiStrategies(onLine) {
 
 /* ---------- DPI Lab card (task 7) ---------- */
 function wireDpiLabCard(card) {
+  /* BUILD 2109 H-UI2: same-screen re-render keeps the DOM and
+   * wireSettingsPage re-runs — replace any prior lab wrap by
+   * id instead of appending a duplicate card every render. */
+  const priorWrap2109 = card.querySelector('#dpi-lab-wrap');
+  if (priorWrap2109) priorWrap2109.remove();
   const rows = [...card.querySelectorAll('.srow')];
   const first = rows.find(r => rowLabelOf(r) === 'DPI Strategy Lab');
   if (first) { const val = first.querySelector('.val'); if (val) makeToggle(val, 'dpiLabEnabled'); }
@@ -8616,6 +8679,7 @@ function wireDpiLabCard(card) {
   // they are the strategy scan's entry point, wired below once
   // the scan UI exists.
   const wrap = document.createElement('div');
+  wrap.id = 'dpi-lab-wrap'; wrap.dataset.emberWired = '1';
   wrap.className = 'srow';
   wrap.style.display = 'block';
   wrap.innerHTML = '<div class="t">Strategy</div>' +
@@ -8629,14 +8693,19 @@ function wireDpiLabCard(card) {
     '<div style="margin-top:8px"><button class="chipbtn o" data-action="dpi-scan">Run strategy scan</button> ' +
     '<button class="chipbtn" data-action="dpi-scan-cancel" style="display:none">Cancel scan</button></div>';
   card.appendChild(wrap);
-  let selected = (ZAPRET_STRATEGIES[0] || {}).id || null;
-  wireChipGroup(wrap.querySelector('#dpi-strats'), name => {
+  let selected = ZAPRET_STRATEGIES.some(s => s.id === settingGet('dpiLabStrategy'))
+    ? settingGet('dpiLabStrategy') : ((ZAPRET_STRATEGIES[0] || {}).id || null);
+  wrap.querySelectorAll('#dpi-strats .pchip').forEach(c => {
+    const s = ZAPRET_STRATEGIES.find(x => x.id === selected);
+    c.classList.toggle('sel', !!s && c.textContent === s.label);
+  });
+  wireChipGroup(wrap.querySelector('#dpi-strats'), async name => {
     const s = ZAPRET_STRATEGIES.find(x => x.label === name);
-    if (s) selected = s.id;
+    if (s) { selected = s.id; try { await persistSetting('dpiLabStrategy', s.id); } catch (e) { showSvcError(e); } }
   });
   const stateEl = wrap.querySelector('#dpi-state');
   const btn = wrap.querySelector('[data-action="dpi-toggle"]');
-  const enabled = settingGet('dpiLabEnabled') === true;
+  const enabledNow2109 = () => settingGet('dpiLabEnabled') === true; const enabled = enabledNow2109();
   stateEl.textContent = BYEDPI.hopInUse
     ? 'Running as the V2Ray ByeDPI hop — disconnect V2Ray before starting or stopping the DPI Lab.'
     : BYEDPI.running
@@ -8653,7 +8722,8 @@ function wireDpiLabCard(card) {
    * after a scan so the button re-enables in place. */
   const wireToggleBtn = () => {
     btn.classList.remove('dis'); btn.title = ''; btn.style.cursor = '';
-    if (!enabled && !BYEDPI.running) {
+    if (btn.removeAttribute) btn.removeAttribute('aria-disabled');
+    if (!enabledNow2109() && !BYEDPI.running) {
       disableWithReason(btn, 'The DPI Lab is off — turn it on above first (settings.dpiLabEnabled).');
     } else if (BYEDPI.hopInUse) {
       disableWithReason(btn, 'ciadpi is currently the V2Ray ByeDPI hop — disconnect V2Ray before starting or stopping the DPI Lab.');
@@ -8661,6 +8731,7 @@ function wireDpiLabCard(card) {
       disableWithReason(btn, 'The DPI strategy scan is running — cancel the scan before starting or stopping the DPI Lab.');
     } else {
       btn.onclick = async () => {
+        if (!enabledNow2109() && !BYEDPI.running) { showSvcError(new Error('The DPI Lab is off — turn it on above first.')); wireToggleBtn(); return; }
         try {
           await BYEDPI.toggle(selected);
           showSvcNote(BYEDPI.running ? 'DPI Lab running — ciadpi SOCKS on 127.0.0.1:20864.' : 'DPI Lab stopped.');
@@ -8682,14 +8753,17 @@ function wireDpiLabCard(card) {
       if (e && e.ok && typeof e.ms === 'number') {
         const cls = e.ms <= 120 ? 'ping-good' : (e.ms <= 399 ? 'ping-mid' : 'ping-bad');
         return '<div class="dpi-result"><span class="lbl">' + esc(e.label) + ' — works</span>' +
-          '<span class="pingplain ' + cls + '">' + e.ms + ' <small>ms</small></span>' +
+          pingChipHtml(e.ms) +
           '<button class="chipbtn o" data-dpi-use="' + esc(e.id) + '">Use</button></div>';
       }
       return '<div class="dpi-result"><span class="lbl">' + esc(dpiScanResultText(e.label, e)) + '</span></div>';
     }).join('');
     scanResultsEl.querySelectorAll('[data-dpi-use]').forEach(b => {
-      b.onclick = () => {
+      b.onclick = async () => {
         selected = b.getAttribute('data-dpi-use');
+        /* BUILD 2109 M-UI1: Use persists — a re-render/relaunch
+         * keeps the chosen strategy, not the first chip. */
+        try { await persistSetting('dpiLabStrategy', selected); } catch (e) { showSvcError(e); }
         const strat = ZAPRET_STRATEGIES.find(x => x.id === selected);
         wrap.querySelectorAll('#dpi-strats .pchip').forEach(c =>
           c.classList.toggle('sel', !!strat && c.textContent === strat.label));
@@ -8724,11 +8798,11 @@ function wireDpiLabCard(card) {
     btn.textContent = BYEDPI.running ? 'Stop' : 'Start';
     wireToggleBtn(); // ADV8-2: re-enable (or re-disable with reason) after the scan
   };
-  if (!enabled && !BYEDPI.running) {
+  if (!enabledNow2109() && !BYEDPI.running) {
     disableWithReason(scanBtn, 'The DPI Lab is off — turn it on above first (settings.dpiLabEnabled).');
   } else {
     scanBtn.style.cursor = 'pointer';
-    scanBtn.onclick = () => { startScan().catch(() => {}); };
+    scanBtn.onclick = () => { if (!enabledNow2109() && !BYEDPI.running) { showSvcError(new Error('The DPI Lab is off — turn it on above first.')); return; } startScan().catch(e => showSvcError(e)); };
     cancelBtn.style.cursor = 'pointer';
     cancelBtn.onclick = () => {
       dpiScanCancelRequested = true;
@@ -8743,7 +8817,7 @@ function wireDpiLabCard(card) {
     if (/senpai/i.test(rowLabelOf(r))) {
       const v = r.querySelector('.val');
       if (!v) return;
-      if (!enabled && !BYEDPI.running) {
+      if (!enabledNow2109() && !BYEDPI.running) {
         disableWithReason(v, 'The DPI Lab is off — turn it on above first (settings.dpiLabEnabled).');
         return;
       }
@@ -8840,6 +8914,12 @@ function fillLogs() {
         : 'the in-memory ' + logsSource + ' log');
     clearBtn.textContent = lantern ? 'Clear (daemon-owned)' : 'Clear';
   }
+  /* BUILD 2109 M-UI3: Export/Copy name their scope — they used
+   * to always export service.log whatever source was shown. */
+  const exportBtn2109 = document.querySelector('[data-action="logs-export"]');
+  const copyBtn2109 = document.querySelector('[data-action="logs-copy"]');
+  if (exportBtn2109) exportBtn2109.textContent = 'Export ' + logsSource;
+  if (copyBtn2109) copyBtn2109.textContent = 'Copy ' + logsSource;
   const count0 = document.getElementById('logs-count');
   if (logsSource === 'service.log' || logsSource === 'lantern') {
     const c = logsFileCache[logsSource];
@@ -8886,22 +8966,39 @@ function wireLogsPage() {
    * returns a scrubbed copy (destinations/credentials removed,
    * host-log.js); Export saves it where he picks (Downloads
    * by default), Copy puts the scrubbed tail on the clipboard. */
+  const displayedLogText2109 = () => {
+    const view = document.getElementById('logs-view');
+    return scrubAccessLines2102(view ? view.textContent : '');
+  };
   const exportBtn = document.querySelector('[data-action="logs-export"]');
   if (exportBtn) exportBtn.onclick = async () => {
     try {
-      const r = await apiPost('/api/logs/export', {});
+      if (logsSource !== 'service.log') {
+        const r = await apiPost('/api/logs/export', { source: logsSource, text: displayedLogText2109() });
+        if (r && r.cancelled) return;
+        if (r && r.ok) showSvcNote(logsSource + ' log exported to ' + r.path + ' (' + r.lines + ' lines, scrubbed).');
+        else showSvcNote('Log export failed: ' + ((r && r.error) || 'no answer from the host'));
+        return;
+      }
+      const r = await apiPost('/api/logs/export', { source: 'service.log' });
       if (r && r.cancelled) return;
-      if (r && r.ok) showSvcNote('Service log exported to ' + r.path + ' (' + r.lines + ' lines, scrubbed).');
+      if (r && r.ok) showSvcNote('service.log exported to ' + r.path + ' (' + r.lines + ' lines, scrubbed).');
       else showSvcNote('Log export failed: ' + ((r && r.error) || 'no answer from the host'));
     } catch (e) { showSvcNote('Log export failed: ' + (e.message || e)); }
   };
   const copyBtn = document.querySelector('[data-action="logs-copy"]');
   if (copyBtn) copyBtn.onclick = async () => {
     try {
-      const r = await apiPost('/api/logs/export', { mode: 'text' });
+      if (logsSource !== 'service.log') {
+        const text = displayedLogText2109();
+        await navigator.clipboard.writeText(text);
+        showSvcNote(logsSource + ' log copied (' + text.split('\n').length + ' lines, scrubbed as shown).');
+        return;
+      }
+      const r = await apiPost('/api/logs/export', { mode: 'text', source: 'service.log' });
       if (!r || !r.ok) { showSvcNote('Copy log failed: ' + ((r && r.error) || 'no answer from the host')); return; }
       await navigator.clipboard.writeText(r.text);
-      showSvcNote('Service log copied (' + r.lines + ' lines, scrubbed) — paste it anywhere to send it.');
+      showSvcNote('service.log copied (' + r.lines + ' lines, scrubbed) — paste it anywhere to send it.');
     } catch (e) { showSvcNote('Copy log failed: ' + (e.message || e)); }
   };
   const clear = document.querySelector('[data-action="logs-clear"]');
@@ -9437,9 +9534,20 @@ function wireSettingsPage() {
       go(() => { location.hash = '#/v2ray'; showSvcNote('Quarantined configs are badged on the V2Ray page — restore one from its ⋮ menu.'); });
     }
     else if (/run sni scan/.test(l)) {
-      // BUILD 2047 (item 11): the real scan is the DPI Lab's
-      // strategy scan (Senpai) — this row opens that card.
-      go(() => gotoSettingsCard('DPI Lab'));
+      /* BUILD 2109 L-UI2: the row says Run — it runs. Opens the
+       * DPI Lab card and starts its strategy scan; if the Lab
+       * is off it says so instead of silently just navigating. */
+      go(() => {
+        gotoSettingsCard('DPI Lab');
+        setTimeout(() => {
+          const scanBtn2109 = document.querySelector('[data-action="dpi-scan"]');
+          if (settingGet('dpiLabEnabled') !== true) {
+            showSvcError(new Error('The DPI Lab is off — turn it on in the DPI Lab card, then tap Run SNI scan again. Nothing was scanned.'));
+            return;
+          }
+          if (scanBtn2109) scanBtn2109.click();
+        }, 350);
+      });
     }
     else if (/ralysnd ember for windows/.test(l)) { if (meta.version) val.textContent = meta.version; }
     else if (val.querySelector('.chev') || /›/.test(val.textContent)) dis('Nothing to open here in this build.');
@@ -10893,7 +11001,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2108');
+  lines.push('Build: 2109');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -12073,7 +12181,7 @@ function wireAccountPage() {
    * report + save-dialog path as the problem report. */
   bind('account-export-diag', async () => { await exportDiagnostics(); });
   /* BUILD 2102 Poster Account rows: real dialogs, real text. */
-  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build ' + (meta.build || 2108) + '. Engines: V2Ray (Xray by patterniha), Mozilla, Lantern. Full orange means traffic is proven; amber means unproven.', false); });
+  bind('account-about', async () => { await emberDialog('Ralysnd Ember — Windows build ' + (meta.build || 2109) + '. Engines: V2Ray (Xray by patterniha), Mozilla, Lantern. Full orange means traffic is proven; amber means unproven.', false); });
   bind('account-credits', async () => { await emberDialog('Source: patterniha. Ember shell and service are original work.', false); });
   bind('account-privacy', async () => { await emberDialog('Privacy: no telemetry, no analytics, no activity logging. Logs stay on this device unless you export a problem report yourself. Secrets live in the Windows DPAPI vault. After quit: no live tunnel, no resident service, no persistent firewall rule, no auto-connect.', false); });
   bind('account-licences', async () => { await emberDialog('Licences: Xray-core (MPL-2.0, patterniha fork), sing-box (GPL-3.0), Lantern Radiance (Apache-2.0), Mozilla Firefox VPN client components by armanlife, Electron (MIT), Chromium (BSD). Full notices ship in the licences folder beside the app; components whose upstream licence could not be verified are named there as unverified, never guessed.', false); });
@@ -12148,6 +12256,16 @@ async function paintAccountMozilla() {
   }
 }
 
+/* BUILD 2109 M-UI2: async click handlers that persist without
+ * their own catch used to die as silent unhandled rejections —
+ * the toggle looked flipped, nothing saved, no word. Surface
+ * them as an error toast (specific handlers repaint first). */
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('unhandledrejection', ev => {
+    const reason = ev && ev.reason;
+    if (reason) { try { showSvcError(reason instanceof Error ? reason : new Error(String(reason))); } catch {} }
+  });
+}
 function wireControls() {
   // The engine section must be rebuilt BEFORE wireToggles so its
   // toggles get their per-engine bindings.

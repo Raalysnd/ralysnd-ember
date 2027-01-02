@@ -77,7 +77,7 @@ const region = (src) =>
 const paintRegion = (src) =>
   'function paintGroups(S, store) {\n' +
   sliceOf(src, '  const persistedSubs = store.subscriptions',
-    '  const picker = S.getPicker();') +
+    '  let picker = S.getPicker();') +
   '  return groups;\n}\n';
 /* Real editor-save region: store map + edited-copy
  * dedupe + swapProfileRef wiring, verbatim from the

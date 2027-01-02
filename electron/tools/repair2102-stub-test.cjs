@@ -5,7 +5,7 @@ const css = R('renderer/app.css'), app = R('renderer/app.js'), main = R('main.js
 const idx = R('renderer/index.html');
 const t = JSON.parse(R('renderer/templates.json'));
 const pkg = JSON.parse(R('package.json'));
-assert.strictEqual(pkg.emberBuild, 2108, 'emberBuild 2108'); /* BUILD 2108 pin */
+assert.strictEqual(pkg.emberBuild, 2109, 'emberBuild 2109'); /* BUILD 2109 pin */
 // Real Poster DOM, not a CSS layer
 assert(t.home.includes('poster-city') && t.home.includes('poster-ring') && t.home.includes('poster-bottombar'), 'home giant city + ring + bottom bar');
 assert(t.v2ray.includes('XRAY FEATURES') && t.v2ray.includes('poster-features'), 'v2ray third column');
@@ -35,7 +35,7 @@ assert(app.includes('__emberRehydratePromise'), 'decrypt deferred behind first p
 assert(app.includes('aria-modal') && app.includes('focus trap'), 'dialog focus trap');
 assert(app.includes('ariaObserver2102'), 'aria follows class');
 // Scale floor + scroll
-assert(app.includes('the stage IS the window') /* BUILD 2108: letterbox retired, fluid stage */, 'fitStage fluid, no letterbox');
+assert(app.includes('the stage IS the window') /* BUILD 2109: letterbox retired, fluid stage */, 'fitStage fluid, no letterbox');
 // Security
 assert(main.includes("parsedPath === '/api/locations/ping'"), 'mozilla dashboard allowlist');
 assert(main.includes('key class not allowed in bulk read'), 'vault bulk allowlist');

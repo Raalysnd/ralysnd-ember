@@ -616,15 +616,12 @@ class TunManager {
     return { ok: true };
   }
   async serviceStop() {
-    /* REPAIR 2091 (Medium 5): ownership only — a live session
-     * of ours on a service that was already running does not
-     * make that service ours to stop. */
     if (!this._serviceOurs) {
-      this._log('ember-service: tun: service-stop skipped — FirefoxVPNTun was not started by this host');
+      this._log('ember-service: tun: service-stop skipped — FirefoxVPNTun is not Ember-owned/adopted');
       return { ok: true, skipped: 'not-ours' };
     }
-    await this._stopTunServiceBestEffort();
-    return { ok: true };
+    const r = await this._stopTunServiceBestEffort();
+    return r && r.ok === false ? r : { ok: true }; /* BUILD 2109 M-ENG5 surface failure */
   }
   /* REPAIR 2091 (Medium 18): synchronous ownership-gated stop
    * for the quit sync settle (session-end / deadline), where
@@ -700,10 +697,13 @@ class TunManager {
     if (r.error) {
       return { error: 'the TUN service (FirefoxVPNTun) did not start: ' + r.error };
     }
-    if (r.started) {
-      this._serviceOurs = true;
-      this._log('ember-service: tun: FirefoxVPNTun started on demand (was stopped)');
-    }
+    /* BUILD 2109 M-ENG5: an already-running Ember-owned service
+     * is adopted as stop-owed — ownership was proven above, and
+     * leaving it running after disconnect/quit is a resident
+     * service left behind. Foreign was refused earlier. */
+    this._serviceOurs = true;
+    if (r.started) this._log('ember-service: tun: FirefoxVPNTun started on demand (was stopped)');
+    else this._log('ember-service: tun: FirefoxVPNTun already running (Ember-owned) — adopted, stop owed at session end');
     return {};
   }
 
@@ -719,8 +719,8 @@ class TunManager {
      * quit) inherits it — a pre-existing/foreign service is
      * never stopped by this host. */
     if (!this._serviceOurs) {
-      this._log('ember-service: tun.stop: FirefoxVPNTun left running — it was not started by this host');
-      return;
+      this._log('ember-service: tun.stop: FirefoxVPNTun left running — not Ember-owned/adopted');
+      return { ok: true, skipped: 'not-ours' };
     }
     try {
       /* REPAIR 2092 (A-M1): ownership re-proven inside
@@ -731,11 +731,15 @@ class TunManager {
       if (r && (r.stopped || r.foreign)) this._serviceOurs = false;
       if (r && r.error) {
         this._log('ember-service: tun.stop: FirefoxVPNTun did not stop (' + r.error + ') — left running; converge step 4 will observe it at the next launch');
-      } else if (r && r.stopped && !r.alreadyStopped) {
+        return { ok: false, error: r.error };
+      }
+      if (r && r.stopped && !r.alreadyStopped) {
         this._log('ember-service: tun.stop: FirefoxVPNTun stopped (demand-start — no resident service left behind)');
       }
+      return { ok: !!(r && (r.stopped || r.foreign || r.alreadyStopped)), error: r && !r.stopped && !r.foreign ? 'stop not proven' : undefined };
     } catch (e) {
       this._log('ember-service: tun.stop: FirefoxVPNTun stop attempt failed (' + String((e && e.message) || e) + ') — left running; converge step 4 will observe it at the next launch');
+      return { ok: false, error: String((e && e.message) || e) };
     }
   }
 

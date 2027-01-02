@@ -75,9 +75,39 @@ async function main() {
     }
     return null;
   };
-  const koffiNode = findNode(path.join(unpacked, 'node_modules', '@koromix')) || findNode(path.join(unpacked, 'node_modules', 'koffi'));
-  if (koffiNode) ok('koffi native unpacked: ' + path.basename(koffiNode));
-  else fail('koffi .node missing under resources/app.asar.unpacked/node_modules/@koromix — engines would refuse to start');
+  /* BUILD 2109 H-LAY1: koffi must be the SPECIFIC native binary
+   * and must actually LOAD — any stray .node used to pass. */
+  const findAllNode = (dir, acc) => {
+    acc = acc || [];
+    if (!fs.existsSync(dir)) return acc;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const q = path.join(dir, e.name);
+      if (e.isDirectory()) findAllNode(q, acc);
+      else if (e.name.endsWith('.node')) acc.push(q);
+    }
+    return acc;
+  };
+  const koffiNodes = findAllNode(path.join(unpacked, 'node_modules', '@koromix'))
+    .concat(findAllNode(path.join(unpacked, 'node_modules', 'koffi')))
+    .filter(q => /koffi/i.test(q));
+  if (!koffiNodes.length) {
+    fail('koffi native binary missing under resources/app.asar.unpacked/node_modules/@koromix|koffi — engines would refuse to start');
+  } else {
+    ok('koffi native unpacked: ' + koffiNodes.map(q => path.relative(unpacked, q)).join(', '));
+    /* Load through the PACKAGED binary (Electron ABI), not the
+     * runner Node: ELECTRON_RUN_AS_NODE + a real kernel32 call. */
+    const koffiLoad = spawnSync(exe, ['-e',
+      "const k=require(process.argv[1]);const lib=k.load('kernel32.dll');" +
+      "const pid=lib.func('uint32 __stdcall GetCurrentProcessId()')();" +
+      "if(!(pid>0))process.exit(2);console.log('koffi pid',pid)",
+      path.join(unpacked, 'node_modules', 'koffi')],
+      { encoding: 'utf8', timeout: 15000,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    if (koffiLoad.status === 0 && /koffi pid/.test(koffiLoad.stdout || ''))
+      ok('koffi loads via packaged exe (kernel32 GetCurrentProcessId)');
+    else fail('koffi failed to load via packaged exe status=' + koffiLoad.status +
+      ' ' + String(koffiLoad.stderr || koffiLoad.stdout || '').slice(-300));
+  }
 
   const debugPort = 19222;
   const child = spawn(exe, ['--remote-debugging-port=' + debugPort], {
@@ -115,12 +145,23 @@ async function main() {
     ok('first render painted, boot splash cleared');
 
     const screens = ['home', 'v2ray', 'mozilla', 'lantern', 'settings', 'account'];
+    /* BUILD 2109 H-LAY1: layout was only ever checked at the
+     * runner's default window size — clipping at 1100x700 (min
+     * window) or 150%-scaling sizes shipped unseen. Every
+     * screen is now checked across the resize matrix via CDP
+     * device-metrics override (real layout viewport). */
+    const sizes2109 = [[1100, 700], [1280, 688], [1366, 728], [1440, 900], [1920, 1080]];
+    try { await client.call('Emulation.enable'); } catch {}
     const inventory = {};
+    for (const [w2109, h2109] of sizes2109) {
+      await client.call('Emulation.setDeviceMetricsOverride',
+        { width: w2109, height: h2109, deviceScaleFactor: 1, mobile: false });
+      await sleep(350);
     for (const s of screens) {
       await evaluate(`location.hash = '#/${s}'`);
-      await sleep(900);
+      await sleep(650);
       const shot = await client.call('Page.captureScreenshot', { format: 'png' });
-      fs.writeFileSync(path.join(outDir, 'screen-' + s + '.png'), Buffer.from(shot.data, 'base64'));
+      fs.writeFileSync(path.join(outDir, 'screen-' + s + '-' + w2109 + 'x' + h2109 + '.png'), Buffer.from(shot.data, 'base64'));
       const info = await evaluate(`(() => {
         const q = (sel) => Array.from(document.querySelectorAll(sel));
         const vis = (el) => { const r = el.getBoundingClientRect(); const st = getComputedStyle(el);
@@ -136,16 +177,55 @@ async function main() {
           hOverflow: document.documentElement.scrollWidth > innerWidth + 2,
           buttons: q('button,[data-action],[role=button]').filter(vis).map(el =>
             (el.getAttribute('data-action') || el.id || el.textContent.trim().slice(0, 40))),
+          /* BUILD 2109 H-LAY1 per-container overflow + controls
+           * in-viewport/unoccluded (elementFromPoint centre). */
+          containerOverflow: q('.poster-scroll,.scroll,.content,.main,.rail,.poster-v2ray,.poster-engine,.grid,.poster-home,.poster-features')
+            .filter(el => el.scrollWidth > el.clientWidth + 2 &&
+              getComputedStyle(el).overflowX !== 'auto' && getComputedStyle(el).overflowX !== 'scroll')
+            .map(el => (el.className || el.tagName) + ' ' + el.scrollWidth + '>' + el.clientWidth),
+          primaryOut: q('#route-connect,#v2ray-connect-chip,.poster-connect,.nitem,#win-controls .winbtn')
+            .filter(vis).filter(el => { const r = el.getBoundingClientRect();
+              return r.left < -2 || r.top < -2 || r.right > innerWidth + 2 || r.bottom > innerHeight + 2; })
+            .map(el => el.id || el.className),
+          occluded: q('button,[data-action],[role=button],.tgl,.chipbtn,.nitem')
+            .filter(vis).filter(el => { const r = el.getBoundingClientRect();
+              const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+              if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) return false;
+              const hit = document.elementFromPoint(cx, cy);
+              if (!hit || hit === el || el.contains(hit) || hit.contains(el)) return false;
+              /* Sticky Connect bar / toast / menu legitimately
+               * overlay scrollable content beneath them. */
+              if (hit.closest && hit.closest('.poster-bottombar,#svcbar,.ember-menu,.ember-dialog-wrap,#win-controls,.rail')) return false;
+              return true; })
+            .map(el => (el.getAttribute('data-action') || el.id || el.textContent.trim().slice(0, 30))),
+          hClipped: q('button,[data-action],[role=button],.tgl,.chipbtn')
+            .filter(vis).filter(el => { const r = el.getBoundingClientRect();
+              return r.left < -2 || r.right > innerWidth + 2; })
+            .map(el => (el.getAttribute('data-action') || el.id || el.textContent.trim().slice(0, 30))),
+          viewport: innerWidth + 'x' + innerHeight,
           bodyText: document.body.innerText.slice(0, 200),
         }; })()`);
-      inventory[s] = info;
-      if (info.navItems !== 6) fail(s + ': expected 6 nav items, saw ' + info.navItems);
-      if (info.winButtons !== 3) fail(s + ': expected 3 window buttons, saw ' + info.winButtons);
-      if (!info.brandVisible) fail(s + ': brand not visible');
-      if (info.hOverflow) fail(s + ': horizontal overflow (frame/clipping)');
-      if (info.svcbarVisible) fail(s + ': error bar visible on clean launch');
-      if (!info.buttons.length) fail(s + ': no controls found (dead screen)');
+      inventory[s + '@' + w2109 + 'x' + h2109] = info;
+      if (s === 'home' && w2109 === 1440) inventory.home = info;
+      const tag2109 = s + '@' + w2109 + 'x' + h2109;
+      if (info.navItems !== 6) fail(tag2109 + ': expected 6 nav items, saw ' + info.navItems);
+      if (info.winButtons !== 3) fail(tag2109 + ': expected 3 window buttons, saw ' + info.winButtons);
+      if (!info.brandVisible) fail(tag2109 + ': brand not visible');
+      if (info.hOverflow) fail(tag2109 + ': horizontal overflow (frame/clipping)');
+      if (info.containerOverflow && info.containerOverflow.length)
+        fail(tag2109 + ': container overflow ' + info.containerOverflow.slice(0, 4).join('; '));
+      if (info.primaryOut && info.primaryOut.length)
+        fail(tag2109 + ': primary controls out of viewport ' + info.primaryOut.slice(0, 4).join(', '));
+      if (info.hClipped && info.hClipped.length)
+        fail(tag2109 + ': controls clipped horizontally ' + info.hClipped.slice(0, 4).join(', '));
+      if (info.occluded && info.occluded.length)
+        fail(tag2109 + ': controls occluded at centre ' + info.occluded.slice(0, 4).join(', '));
+      if (info.svcbarVisible) fail(tag2109 + ': error bar visible on clean launch');
+      if (!info.buttons.length) fail(tag2109 + ': no controls found (dead screen)');
     }
+    }
+    try { await client.call('Emulation.clearDeviceMetricsOverride'); } catch {}
+    ok('resize matrix layout checked: ' + sizes2109.map(z => z.join('x')).join(', '));
     fs.writeFileSync(path.join(outDir, 'control-inventory.json'), JSON.stringify(inventory, null, 1));
     ok('screenshots + control inventory for ' + screens.length + ' screens');
     if (!inventory.home.connectPresent) fail('home: route-connect pill missing');

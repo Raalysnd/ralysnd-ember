@@ -62,7 +62,7 @@ ok(D(false, true, 3) === false, 'due: no verdict (live) -> no alert');
 ok(D(false, false, 3) === false, 'due: no verdict (fallback) -> no alert');
 ok(blockedAlertDue(null) === false, 'due: null input -> no alert');
 
-// ---- fitStage fluid (BUILD 2108: stage IS the window) ----
+// ---- fitStage fluid (BUILD 2109: stage IS the window) ----
 const fitSrc = appSrc.match(/function fitStage\(\) \{[\s\S]*?\n\}/)[0];
 /* REPAIR 2092 (lane C): fitStage memoises on fitStageLast2092. */
 const fitDecl = appSrc.match(/let fitStageLast2092 = '';/);
@@ -81,9 +81,9 @@ const run = (w, h) => {
 for (const [w, h] of [[1440, 900], [1280, 720], [1920, 1080], [1000, 1000], [3840, 2160]]) {
   const st = run(w, h);
   ok(st.transform === '' && st.left === '' && st.top === '',
-    'fitStage ' + w + 'x' + h + ': BUILD 2108 fluid, no scale/letterbox offset');
+    'fitStage ' + w + 'x' + h + ': BUILD 2109 fluid, no scale/letterbox offset');
 }
-ok(!/1440 \* s|scaledW/.test(fitSrc), 'fitStage carries no letterbox math (BUILD 2108)');
+ok(!/1440 \* s|scaledW/.test(fitSrc), 'fitStage carries no letterbox math (BUILD 2109)');
 
 /* ---------- part 2: the real controllers.js ---------- */
 (async () => {

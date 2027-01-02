@@ -170,8 +170,8 @@ async function main() {
     await tm.serviceStart();
     const r = await tm.serviceStop();
     const r2 = tm.serviceStopSync();
-    check('M5 pre-existing TUN service is never stopped (async or sync)',
-      r.skipped === 'not-ours' && r2.skipped === 'not-ours' && calls.length === 0);
+    check('M5/2109 pre-existing Ember-owned TUN service is adopted and stopped once',
+      r.ok === true && r2.skipped === 'not-ours' && calls.join() === 'stop');
   }
   {
     const { tm, calls } = mkTun({ started: true, absent: false });

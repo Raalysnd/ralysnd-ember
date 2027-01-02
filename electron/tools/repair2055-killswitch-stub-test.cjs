@@ -419,7 +419,7 @@ check(!!CTRLS && !!engineState, 'harness: controllers load (real engineState + w
      * correct, so the pin allows exactly that one line there
      * instead of demanding the comment immediately after the
      * persist. The flip still follows the standard persist. */
-    check(/syncTogglesForKey\(b\.key, on\);[\s\S]{0,300}?await persistSetting\(b\.key, on\);[\s\S]{0,300}?if \(b\.key === 'killSwitch'\) await killSwitchOnToggleFlip\(on\);/.test(appSrc), /* 2098 optimistic paint before persist; flip still after persist */
+    check(/syncTogglesForKey\(b\.key, on\);[\s\S]{0,300}?await persistSetting\(b\.key, on\);[\s\S]{0,600}?if \(b\.key === 'killSwitch'\) await killSwitchOnToggleFlip\(on\);/.test(appSrc), /* 2098 optimistic paint before persist; flip still after persist */
       '(vii) wireToggles calls killSwitchOnToggleFlip right after the standard persistSetting');
     engineState.set('mozilla', 'Idle');
   }

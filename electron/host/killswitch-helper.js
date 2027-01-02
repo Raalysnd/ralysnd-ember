@@ -55,7 +55,12 @@ function createKillswitchRun(opts) {
   const exePath = o.exePath || (o.corePaths ? killswitchExePath(o.corePaths) : null);
   const execFileImpl = o.execFileImpl || execFile;
   const timeoutMs = o.timeoutMs || KILLSWITCH_TIMEOUT_MS;
-  return function killswitchRun(verb, target) {
+  /* BUILD 2109 M-ENG2 (mirror sysproxy ADV8-3): track in-flight
+   * helper children so quit can terminate a held arm before
+   * its sync disarm — an arm landing after quit left WFP
+   * rules armed with no app to disarm them. */
+  const inFlight = new Set();
+  function killswitchRun(verb, target) {
     return new Promise((resolve, reject) => {
       if (!exePath) {
         reject(new Error('killswitch: the kill switch helper path is not wired in this build'));
@@ -71,8 +76,10 @@ function createKillswitchRun(opts) {
           ' (want arm, arm-pending, disarm or state)'));
         return;
       }
-      execFileImpl(exePath, args, { timeout: timeoutMs, windowsHide: true },
+      let child = null;
+      child = execFileImpl(exePath, args, { timeout: timeoutMs, windowsHide: true },
         (err, stdout, stderr) => {
+          if (child) inFlight.delete(child);
           if (err) {
             const text = String(stderr || '').replace(/[\r\n]+$/, '');
             if (text) { reject(new Error(text)); return; }
@@ -111,8 +118,32 @@ function createKillswitchRun(opts) {
             reject(new Error('ember-killswitch: ' + verb + ' printed an unreadable result: ' + line.trim()));
           }
         });
+      if (child && typeof child.kill === 'function') inFlight.add(child);
     });
+  }
+  killswitchRun.terminateInFlightSync = function terminateInFlightSync(waitMs) {
+    try {
+      const bound = waitMs != null ? waitMs : 1000;
+      const children = [...inFlight];
+      if (!children.length) return true;
+      for (const child of children) { try { child.kill(); } catch {} }
+      const dead = (child) => {
+        if (child.exitCode != null || child.signalCode != null) return true;
+        if (!child.pid) return true;
+        try { process.kill(child.pid, 0); return false; }
+        catch (e) { return !!(e && e.code === 'ESRCH'); }
+      };
+      const deadline = Date.now() + bound;
+      for (;;) {
+        if (children.every(dead)) { for (const c of children) inFlight.delete(c); return true; }
+        if (Date.now() >= deadline) return false;
+        try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); }
+        catch { const until = Date.now() + 10; while (Date.now() < until) {} }
+      }
+    } catch { return false; }
   };
+  killswitchRun.inFlightCount = function inFlightCount() { return inFlight.size; };
+  return killswitchRun;
 }
 
 /* BUILD 2062 (H-3): the synchronous disarm for the session-end

@@ -49,6 +49,7 @@ const { spawn } = require('child_process');
 const { spawnGuard } = require('./manager-boundary');
 const { canonical } = require('./core-paths');
 const { scrubChildLineForDisk, isAccessLogLine } = require('./host-log');
+const { ownedPids: registryOwnedPids } = require('./owned-pids'); // BUILD 2109 M-ENG1
 
 const MAX_LINE = 8192;            // exec_launcher.go maxLine
 const SCAN_MAX = MAX_LINE + 1024; // the Go scanner's buffer cap
@@ -440,7 +441,7 @@ class ProcManager {
     // host does not own must not hold the engine's ports or
     // identity. Owned children are never touched.
     if (this.reaper) {
-      const owned = new Set();
+      const owned = registryOwnedPids(); /* BUILD 2109 M-ENG1 union */
       for (const rec of this.procs.values()) {
         if (rec.state.running && rec.state.pid > 0) owned.add(rec.state.pid);
       }

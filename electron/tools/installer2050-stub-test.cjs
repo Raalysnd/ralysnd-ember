@@ -154,7 +154,8 @@ async function sectionCleanup() {
     ok(JSON.stringify(sysproxyCalls) === JSON.stringify([
       ['restore', '--server', 'socks=127.0.0.1:10808'],
       ['restore', '--server', 'socks=127.0.0.1:20862'],
-    ]), 'B/2090: sysproxy restore argv is [restore, --server, <server>] for both Ember SOCKS ports',
+      ['restore', '--server', '127.0.0.1:10810'],
+    ]), 'B/2090+2109: sysproxy restore argv is [restore, --server, <server>] for both Ember SOCKS ports + bare Mozilla proxy',
       JSON.stringify(sysproxyCalls));
   }
 
@@ -186,7 +187,7 @@ async function sectionCleanup() {
       pollMs: 1, stopTimeoutMs: 20, goneTimeoutMs: 20,
     });
     const r = await c.runCleanup({ deleteData: false });
-    ok(!r.ok && r.failures.length === 3 &&
+    ok(!r.ok && r.failures.length === 4 &&
       r.failures.every((f) => f.includes('restore the system proxy') && f.includes('takes no positional')),
       'B/2090: failing sysproxy restore aggregates named failures with helper output',
       JSON.stringify(r.failures));
@@ -1128,7 +1129,7 @@ function sectionPins() {
        flat.includes('is EMPTY (or unreadable)'),
       'U: 2091 CI fix 4 — RemoveSecureTree logs the surviving path AND its contents (named file vs empty/ACL-stranded folder)');
   }
-  ok(/\[int\]\$BuildNumber = 2108/.test(build), 'I: BuildNumber default is 2094 (re-pinned per build, BUILD 2089)');
+  ok(/\[int\]\$BuildNumber = 2109/.test(build), 'I: BuildNumber default is 2094 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');
   ok(build.includes("'foundation2050-stub-test.cjs'") && build.includes("'installer2050-stub-test.cjs'"),

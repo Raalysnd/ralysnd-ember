@@ -264,7 +264,23 @@ const lanternManager = new LanternManager({ corePaths, log: hostLog, procManager
  * the same helper, so a quit always disarms through the shipped
  * path (never a parallel one). */
 const killswitchExe = killswitchExePath(corePaths);
-const killswitchRun = createKillswitchRun({ exePath: killswitchExe });
+const killswitchRunRaw = createKillswitchRun({ exePath: killswitchExe });
+/* BUILD 2109 M-ENG2 (mirror sysproxy seal): arm verbs serialize
+ * on one chain and seal at quit — an arm queued/held at quit
+ * must never land WFP rules after the disarm. Execution-time
+ * recheck covers arms queued before the seal. */
+let killswitchChain2109 = Promise.resolve();
+let killswitchSealed2109 = false;
+async function killswitchRun(verb, target) {
+  const isArm = verb === 'arm' || verb === 'arm-pending';
+  if (isArm && killswitchSealed2109) return { armed: false, pending: false, interfaceIndex: 0, sealed: true };
+  const run = killswitchChain2109.then(() => {
+    if (isArm && killswitchSealed2109) return { armed: false, pending: false, interfaceIndex: 0, sealed: true };
+    return killswitchRunRaw(verb, target);
+  });
+  killswitchChain2109 = run.then(() => {}, () => {});
+  return run;
+}
 /* BUILD 2062 (H-7): one shared system-proxy run function —
  * the svcRouter's sysproxy verbs AND the quit settle's
  * restore use the same helper, so a quit always restores
@@ -398,8 +414,19 @@ const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, 
    * the whole quit inside that grace; a helper that cannot
    * finish in 1.5 s is the converge/uninstall-cleanup backstop's
    * job, not a hung quit's. */
-  killswitch: { disarm: () => killswitchRun('disarm'), disarmSync: () => killswitchDisarmSync(killswitchExe, { timeoutMs: 1000 }) },
-  sysproxy: { restore: () => { sysproxySealed = true; return sysproxyServer ? sysproxyRun('restore', { server: sysproxyServer }) : Promise.resolve({ restored: true, ours: false }); },
+  killswitch: { disarm: () => { killswitchSealed2109 = true; return killswitchRun('disarm'); },
+    disarmSync: () => { killswitchSealed2109 = true;
+      try { killswitchRunRaw.terminateInFlightSync(500); } catch {}
+      return killswitchDisarmSync(killswitchExe, { timeoutMs: 1000 }); } },
+  sysproxy: { restore: async () => { sysproxySealed = true;
+      /* BUILD 2109 M-ENG3: the Mozilla core writes the BARE
+       * 127.0.0.1:10810 form itself; a sync-killed core never
+       * restores it. Restore that exact form too (helper only
+       * acts while current == named, foreign untouched). */
+      let r = { restored: true, ours: false };
+      if (sysproxyServer) r = await sysproxyRun('restore', { server: sysproxyServer });
+      try { await sysproxyRun('restore', { server: '127.0.0.1:10810' }); } catch {}
+      return r; },
     /* BUILD 2067 fix ADV8-3 (adversarial round-8 Low): the
      * deadline/session-end sync path was unsealed against
      * an in-flight helper — set helper held past the 10 s
@@ -422,10 +449,14 @@ const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, 
     restoreSync: () => {
       sysproxySealed = true;
       try { sysproxyRunRaw.terminateInFlightSync(500); } catch {}
-      if (!sysproxyServer) return true;
-      const ok = sysproxyRestoreSync(sysproxyExe, sysproxyServer, { timeoutMs: 1000 });
-      if (ok) sysproxyServer = null;
-      return ok;
+      let ok = true;
+      if (sysproxyServer) {
+        ok = sysproxyRestoreSync(sysproxyExe, sysproxyServer, { timeoutMs: 1000 });
+        if (ok) sysproxyServer = null;
+      }
+      /* BUILD 2109 M-ENG3: bare Mozilla form, sync path too. */
+      const okBare = sysproxyRestoreSync(sysproxyExe, '127.0.0.1:10810', { timeoutMs: 1000 });
+      return ok && okBare;
     } } });
 installUncaughtPolicy({ log: hostLog, settle: () => { try { quitSettle.syncSettle(); } catch {} } });
 
@@ -704,7 +735,10 @@ function mozillaLogEmitChunked(lines, gen) {
   step();
 }
 function startMozillaLogPoll(api) {
-  if (mozillaLogPollTimer) return;
+  /* BUILD 2109 L-ENG2: a running poller adopts the fresh api
+   * (port move / token rotation) instead of polling the stale
+   * endpoint forever; cursor/seed state is preserved. */
+  if (mozillaLogPollTimer) { mozillaLogPollApi = api; return; }
   mozillaLogPollApi = api;
   mozillaLogAfter = 0;
   mozillaLogPollSeeded = false;
@@ -729,7 +763,7 @@ function startMozillaLogPoll(api) {
     }
     mozillaLogTickInFlight = true;
     try {
-      const entries = await api.logs(mozillaLogAfter);
+      const entries = await mozillaLogPollApi.logs(mozillaLogAfter);
       if (gen !== mozillaLogPollGen) return;
       /* M11: retain only what this tick can emit (seed 50 /
        * steady 200); total still counts every entry for the
@@ -1392,6 +1426,7 @@ const DEFAULT_STATE = {
     lanSharing: false,          // consumer: profiles.js buildXrayConfig (inbound listen 0.0.0.0 + optional auth)
     lanAuthUser: '',            // consumer: profiles.js buildXrayConfig (SOCKS accounts when lanSharing). The LAN PASSWORD is a credential: it lives ONLY in the safeStorage vault under the secret key 'lanAuthPass' (secret:set/get bridge) and is deliberately NOT a settings key.
     dpiLabEnabled: false,       // consumer: controllers.js ByeDpiController (gates ciadpi start)
+    dpiLabStrategy: '',         // BUILD 2109 M-UI1: persisted DPI Lab strategy choice (renderer)
     // 2042 Phase 3 UI-S-B2 keys. Ember-added features stay DEFAULT
     // OFF; the one exception is trafficAccounting, which defaults
     // TRUE because it matches v2rayNG/Android behaviour (the
@@ -2574,7 +2609,20 @@ function downloadUpdate(params) {
  *   settings.closeToTray → honoured by the window 'close' handler below. */
 function applySettingsSideEffects() {
   const st = (loadState().settings) || {};
-  try { app.setLoginItemSettings({ openAtLogin: !!st.startOnBoot }); } catch {}
+  /* BUILD 2109 L-ENG4: autostart failure is surfaced, never
+   * swallowed — verify the login item actually matches. */
+  try {
+    app.setLoginItemSettings({ openAtLogin: !!st.startOnBoot });
+    const got = app.getLoginItemSettings ? app.getLoginItemSettings() : null;
+    if (got && !!got.openAtLogin !== !!st.startOnBoot) {
+      hostLog.log('ember-host: autostart (startOnBoot=' + !!st.startOnBoot +
+        ') did NOT take effect — Windows reports openAtLogin=' + !!got.openAtLogin);
+      emitSvcEvent({ v: 1, event: 'autostart.failed', data: { wanted: !!st.startOnBoot, got: !!got.openAtLogin } });
+    }
+  } catch (e) {
+    hostLog.log('ember-host: autostart apply FAILED: ' + String((e && e.message) || e));
+    try { emitSvcEvent({ v: 1, event: 'autostart.failed', data: { wanted: !!st.startOnBoot, error: String((e && e.message) || e) } }); } catch {}
+  }
   applyShortcut(); // settings.globalShortcut (UI-S-B2 task 9)
 }
 
@@ -2745,11 +2793,29 @@ function createWindow() {
   let wa;
   try { wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize; }
   catch { wa = screen.getPrimaryDisplay().workAreaSize; }
-  const width = Math.min(1440, wa.width);
-  const height = Math.min(900, wa.height);
+  /* BUILD 2109 M-LAY3: restore persisted window bounds (clamped
+   * to the current work area; off-screen/oversized saved values
+   * fall back to the centred default, never off-screen). */
+  const savedBounds2109 = (() => {
+    try {
+      const b = loadState().windowBounds;
+      if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null;
+      const width = Math.max(900, Math.min(Math.round(b.width), wa.width));
+      const height = Math.max(600, Math.min(Math.round(b.height), wa.height));
+      const disp = screen.getDisplayNearestPoint({ x: b.x, y: b.y });
+      const area = (disp && disp.workArea) || null;
+      if (!area) return null;
+      const x = Math.max(area.x, Math.min(Math.round(b.x), area.x + area.width - 200));
+      const y = Math.max(area.y, Math.min(Math.round(b.y), area.y + area.height - 100));
+      return { x, y, width, height, maximized: b.maximized === true };
+    } catch { return null; }
+  })();
+  const width = savedBounds2109 ? savedBounds2109.width : Math.min(1440, wa.width);
+  const height = savedBounds2109 ? savedBounds2109.height : Math.min(900, wa.height);
   win = new BrowserWindow({
     width, height, useContentSize: true,
-    minWidth: Math.min(1100, width), minHeight: Math.min(700, height),
+    ...(savedBounds2109 ? { x: savedBounds2109.x, y: savedBounds2109.y } : {}),
+    minWidth: Math.min(1100, width), minHeight: Math.min(688, height), /* BUILD 2109: 1280x688 scaling floor */
     // Frameless (owner requirement C — unified custom top bar): the
     // renderer draws the titlebar; window control goes through the
     // /api/window/* HTTP routes (host/http-api.js).
@@ -2782,7 +2848,29 @@ function createWindow() {
     hostLog.log('ember-host: window unresponsive — reloading renderer');
     try { win.webContents.reload(); } catch {}
   });
-  win.center();
+  if (!savedBounds2109) win.center();
+  if (savedBounds2109 && savedBounds2109.maximized) { try { win.maximize(); } catch {} }
+  /* BUILD 2109 M-LAY3: persist bounds debounced (resize/move/
+   * maximize/close) into state; quit flush already syncs state. */
+  let boundsTimer2109 = null;
+  const persistBounds2109 = () => {
+    if (boundsTimer2109) clearTimeout(boundsTimer2109);
+    boundsTimer2109 = setTimeout(() => {
+      boundsTimer2109 = null;
+      try {
+        if (!win || win.isDestroyed() || win.isMinimized()) return;
+        const b = win.isMaximized() ? win.getNormalBounds() : win.getBounds();
+        loadState().windowBounds = { x: b.x, y: b.y, width: b.width, height: b.height,
+          maximized: win.isMaximized() };
+        saveState();
+      } catch {}
+    }, 400);
+    if (boundsTimer2109.unref) boundsTimer2109.unref();
+  };
+  win.on('resize', persistBounds2109);
+  win.on('move', persistBounds2109);
+  win.on('maximize', persistBounds2109);
+  win.on('unmaximize', persistBounds2109);
   /* Maximized-state changes for the renderer's maximize/restore
    * glyph swap: 'win:maximized' carries the new boolean state. */
   const sendMaximized = () => {
@@ -3753,6 +3841,7 @@ function socksHttpsGet(opts) {
     sock.on('data', (d) => {
       if (stage === 2) return; // TLS owns the socket now
       buf = Buffer.concat([buf, d]);
+      if (buf.length > 4096) return finishT({ ok: false, error: 'SOCKS proxy sent an oversized handshake reply.' }); /* L-ENG3 */
       if (stage === 0) {
         if (buf.length < 2) return;
         if (buf[0] !== 5 || (buf[1] !== 0 && buf[1] !== 2)) {
@@ -3964,6 +4053,26 @@ async function saveTextFile(opts) {
  * only, nothing leaves the machine (privacy law). */
 async function exportServiceLog(opts) {
   const mode = opts && opts.mode === 'text' ? 'text' : 'file';
+  /* BUILD 2109 M-UI3: export the SELECTED log source. Non-service
+   * sources arrive as displayed text (already destination-scrubbed
+   * in the renderer; scrubbed again here), capped, saved through
+   * the host dialog — renderer downloads are denied by design. */
+  const source2109 = opts && typeof opts.source === 'string' ? opts.source : 'service.log';
+  if (source2109 !== 'service.log') {
+    const raw2109 = String((opts && opts.text) || '').slice(0, 2 * 1024 * 1024);
+    const text2109 = await scrubLogTextAsync(raw2109);
+    const lines2109 = text2109 ? text2109.split('\n').length : 0;
+    if (mode === 'text') return { ok: true, text: text2109, lines: lines2109, source: source2109 };
+    let downloads2109 = '';
+    try { downloads2109 = app.getPath('downloads'); } catch {}
+    const safe2109 = source2109.replace(/[^a-z0-9._-]/gi, '_');
+    const dlg2109 = await dialog.showSaveDialog(win, { title: 'Export ' + source2109 + ' log',
+      defaultPath: downloads2109 ? path.join(downloads2109, 'ember-' + safe2109 + '-log.txt') : 'ember-' + safe2109 + '-log.txt',
+      filters: [{ name: 'Text', extensions: ['txt'] }] });
+    if (dlg2109.canceled || !dlg2109.filePath) return { ok: false, cancelled: true };
+    try { fs.writeFileSync(dlg2109.filePath, text2109); return { ok: true, path: dlg2109.filePath, lines: lines2109, source: source2109 }; }
+    catch (e) { return { ok: false, error: String(e.message || e) }; }
+  }
   /* BUILD 2084 (freeze): async scrub — the sync export froze
    * the main process (Not Responding) for tens of seconds on
    * a real log. */
@@ -4720,7 +4829,7 @@ function mozillaRecordedListen() {
  * 200 with it, or 401/403 without a valid one — any of those
  * proves a dashboard is live at that listen (the same rule
  * prepareMozillaData's live-core check uses). */
-async function mozillaProbeListen(listen) {
+async function mozillaProbeListenDetail2109(listen) {
   try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 1500);
@@ -4729,8 +4838,18 @@ async function mozillaProbeListen(listen) {
     if (token) headers['x-local-token'] = token;
     const res = await fetch('http://' + listen + '/api/status', { signal: ctl.signal, headers });
     clearTimeout(timer);
-    return !!res && (res.status === 200 || res.status === 401 || res.status === 403);
-  } catch { return false; }
+    if (res && (res.status === 200 || res.status === 401 || res.status === 403))
+      return { live: true, foreign: false, status: res.status };
+    /* An HTTP answer that is not a dashboard = proven foreign. */
+    return { live: false, foreign: !!res, status: res ? res.status : null };
+  } catch (e) {
+    /* Timeout/reset/refused is INCONCLUSIVE, never foreign proof:
+     * a busy live core can time out its own probe. */
+    return { live: false, foreign: false, error: String((e && e.message) || e) };
+  }
+}
+async function mozillaProbeListen(listen) {
+  return (await mozillaProbeListenDetail2109(listen)).live;
 }
 /* Mozilla data-dir preparation (BUILD 2044, F2): before the core
  * is spawned with -app -data-dir, ensure <dataDir>/config.json
@@ -4745,7 +4864,17 @@ async function mozillaProbeListen(listen) {
  * process's own dashboard calls use the ACTUAL port. When
  * every candidate is taken the prepare fails honestly rather
  * than spawning a core whose dashboard can never bind. */
+/* BUILD 2109 M-ENG4: single-flight — concurrent ensure/prepare
+ * calls join one run instead of racing config.json writes. */
+let prepareMozillaInFlight2109 = null;
 async function prepareMozillaData() {
+  if (!prepareMozillaInFlight2109) {
+    prepareMozillaInFlight2109 = prepareMozillaDataImpl2109()
+      .finally(() => { prepareMozillaInFlight2109 = null; });
+  }
+  return prepareMozillaInFlight2109;
+}
+async function prepareMozillaDataImpl2109() {
   try {
     const dir = mozillaDataDir();
     fs.mkdirSync(dir, { recursive: true });
@@ -4780,10 +4909,26 @@ async function prepareMozillaData() {
      * core's local token; a dashboard answers 200 with it, or
      * 401/403 without a valid one — any of those proves a
      * dashboard is live at that listen. */
-    const liveThere = await mozillaProbeListen(configured);
-    if (liveThere) {
+    let probe2109 = await mozillaProbeListenDetail2109(configured);
+    if (probe2109.live) {
       currentMozillaListen = configured;
       return { ok: true, dataDir: dir, listen: configured };
+    }
+    /* BUILD 2109 M-ENG4: occupied != foreign. If the configured
+     * port is taken but the probe was inconclusive (timeout/
+     * reset), retry the probe — moving the listen away from a
+     * live-but-busy core strands it. Move ONLY on proven
+     * foreign (HTTP non-dashboard answer) or a free port. */
+    const configuredPort2109 = mozillaPortOf(configured);
+    if (configuredPort2109 && !(await mozillaPortIsFree(configuredPort2109)) && !probe2109.foreign) {
+      for (let attempt2109 = 0; attempt2109 < 3 && !probe2109.live && !probe2109.foreign; attempt2109++) {
+        await new Promise(r => setTimeout(r, 400));
+        probe2109 = await mozillaProbeListenDetail2109(configured);
+      }
+      if (probe2109.live || !probe2109.foreign) {
+        currentMozillaListen = configured;
+        return { ok: true, dataDir: dir, listen: configured, occupiedUnproven: !probe2109.live };
+      }
     }
     const chosen = await mozillaChooseListen(configured, mozillaPortIsFree);
     if (chosen === null) {

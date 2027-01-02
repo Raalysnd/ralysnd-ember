@@ -188,6 +188,10 @@
       var pk = window.localStorage.getItem(PICKER_KEY);
       if (pk) picker = pk;
     } catch (e) { /* picker stays 'all' */ }
+    /* BUILD 2109 H-UI3: a persisted picker naming a deleted
+     * subscription filters the list to nothing with no clear
+     * path — validate against the live registry on load. */
+    if (picker !== 'all' && !findSubscription(picker)) { picker = 'all'; savePicker(); }
   }
   function saveRegistry() {
     try { window.localStorage.setItem(SUBS_KEY, JSON.stringify(userSubs)); } catch (e) { /* storage unavailable: registry stays in memory */ }

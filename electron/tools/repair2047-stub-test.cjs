@@ -239,9 +239,10 @@ check('Quarantine list row opens the V2Ray list, not a mislabelled toggle',
     /* ================= 9 — DPI strategy scan ================= */
     check('Senpai disabled-with-reason text is gone from app.js',
       !appSrc.includes('The Senpai scanner does not ship on Windows'));
-    check('Run SNI scan row opens the DPI Lab card (not disabled)',
+    check('Run SNI scan row opens the DPI Lab card and runs the scan (BUILD 2109 L-UI2)',
       sliceOf(appSrc, 'function wireSettingsPage()', '/* ---------- problem report')
-        .includes("else if (/run sni scan/.test(l)) {\n      // BUILD 2047 (item 11)"));
+        .includes("else if (/run sni scan/.test(l)) {") &&
+      appSrc.includes("scanBtn2109.click()"));
     const R11 = {};
     await (async function harness11() {
       const scanChunk = sliceOf(appSrc, 'const DPI_SCAN_URL', '/* ---------- DPI Lab card');

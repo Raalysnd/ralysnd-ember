@@ -265,9 +265,10 @@ async function main() {
     ok(logs.some((l) => /did not stop.*converge step 4/.test(l)), 'C6: the failed service stop is logged for converge step 4');
   }
   {
-    // C6b (REPAIR 2091 Medium 5): a service already RUNNING
-    // before our session is not ours — tun.stop must leave it
-    // running and must not even issue sc stop.
+    // C6b (BUILD 2109 M-ENG5): an Ember-OWNED service already
+    // RUNNING before our session is adopted as stop-owed —
+    // tun.stop stops it (no resident service left behind).
+    // Foreign services are still refused/untouched.
     const scm = fakeScm({ FirefoxVPNTun: { state: 4, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"' } });
     const svc = fastWinService(scm);
     const proc = fakeProc();
@@ -277,10 +278,10 @@ async function main() {
     await mgr.start({ name: 'mozilla', socksPort: 10808 });
     const st = await mgr.stop();
     ok(st.state === 'idle', 'C6b: tun.stop succeeds with a pre-existing RUNNING service');
-    ok(scm.services.get('FirefoxVPNTun').state === 4 && !scm.calls.includes('stop FirefoxVPNTun'),
-      'C6b: the pre-existing service is left running — no sc stop issued (ownership gate)');
-    ok(logs.some((l) => /left running — it was not started by this host/.test(l)),
-      'C6b: leaving the foreign/stranded service running is logged, never silent');
+    ok(scm.calls.includes('stop FirefoxVPNTun'),
+      'C6b: the pre-existing Ember-owned service is adopted and stopped (M-ENG5)');
+    ok(logs.some((l) => /adopted, stop owed/.test(l)),
+      'C6b: adoption is logged, never silent');
   }
   {
     // C7 (BUILD 2059 Phase 4 scan F4): a bridge-spawn failure
