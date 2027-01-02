@@ -200,7 +200,8 @@ void main() {
         isNot(contains('bridgeSessionActive && _xray.state.running')),
       );
       // Shortcut switches through select on a live session.
-      expect(shell, contains('if (_xraySessionLive) {\n      _xray.select'));
+      // PIN UPDATED 2264 (M12): held-or-live superset.
+      expect(shell, contains('if (_xrayHeldOrLive) {\n      _xray.select'));
       // Adoption carries kind/name/proof.
       expect(shell, contains('adoptBridgeSession('));
       expect(shell, contains('bridge.running && bridge.trafficProven'));

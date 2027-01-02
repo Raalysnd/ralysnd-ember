@@ -375,7 +375,15 @@ void main() {
       // localized — ARB key emberSettingsKillSwitch (en
       // text preserved in app_en.arb: 'Kill switch').
       expect(src, contains('emberSettingsKillSwitch'));
-      expect(src, contains('s.killSwitch = v;'));
+      // PIN UPDATED 2264 (M11): both toggle copies route
+      // through the ONE setter — mutate + AndroidCore
+      // mirror + notify + persist. Strictly stronger than
+      // the old inline write: the WARP/MASQUE copy never
+      // updated the Mozilla mirror before.
+      expect(src, contains('xray.settings.killSwitch = value;'));
+      expect(src, contains('AndroidCore.killSwitch.value = value;'));
+      expect(src, contains('setKillSwitch(xray, v, save: xray.save)'));
+      expect(src, contains('save: _saveSection'));
       expect(src, contains('xray.notifySettingsChanged();'));
     });
   });

@@ -72,8 +72,19 @@ void main() {
       // 2207 N1: the predicate moved to the controller
       // (xraySessionLive) and the shell delegates.
       expect(shell, contains('_xray.xraySessionLive;'));
-      // Six stopOtherEngine hooks + stopXray + disconnectMode.
-      expect(_count(shell, '_xraySessionLive'), greaterThanOrEqualTo(9));
+      // PIN UPDATED 2264 (M12): arbitration reads
+      // _xrayHeldOrLive (= _xraySessionLive ||
+      // killSwitchHeld, defined above from the same
+      // predicate) — six stopOtherEngine hooks +
+      // stopXray + disconnectMode + toggles/shortcut.
+      expect(
+        shell,
+        contains(
+          'bool get _xrayHeldOrLive => '
+          '_xraySessionLive || _xray.state.killSwitchHeld;',
+        ),
+      );
+      expect(_count(shell, '_xrayHeldOrLive'), greaterThanOrEqualTo(9));
     });
     test('no arbitration gate reads running/connecting alone', () {
       expect(
@@ -92,8 +103,14 @@ void main() {
     });
     test('running mode and toggles name the adopted Bridge', () {
       expect(shell, contains("bridgeSessionKind == 'wireguard' ? 5 : 1"));
+      // PIN UPDATED 2264 (M12): both toggles read
+      // _xrayHeldOrLive, whose predicate
+      // (xraySessionLive = running || connecting ||
+      // bridgeSessionActive, plus killSwitchHeld) is a
+      // superset of running||bridge — the adopted
+      // Bridge still disconnects from either toggle.
       expect(
-        _count(shell, '_xray.state.running || _xray.bridgeSessionActive'),
+        _count(shell, 'if (_xrayHeldOrLive) {'),
         greaterThanOrEqualTo(2),
       );
     });

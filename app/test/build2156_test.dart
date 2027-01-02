@@ -498,7 +498,16 @@ void main() {
 
     test('the claim family maps the native name to mode 8', () {
       expect(shell, contains("'urnetwork': {8}"));
-      expect(shell, contains("if (_engineActive(8)) return 'urnetwork';"));
+      // PIN UPDATED 2264 (M12): the claim read also
+      // names a kill-switch-held UR tunnel — superset
+      // of the old active-only read.
+      expect(
+        shell,
+        contains(
+          "if (_engineActive(8) || _ur.state.killSwitchHeld) "
+          "return 'urnetwork';",
+        ),
+      );
     });
 
     test('the actors listenable names UR before the MASQUE wildcard',

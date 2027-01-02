@@ -134,7 +134,11 @@ void main() {
       // the same pattern → 54.
       // Build 2261 re-point: the Smart features page is
       // themed like the other pushed pages → 55.
-      expect(count, 55);
+      // Build 2264 re-point: the shared ember2247Page
+      // shell (features_2247_pages) follows the same
+      // pattern — transparent bar, body padded below
+      // it → 56. Exceptions below unchanged.
+      expect(count, 56);
       expect(
         _src('ui/browser_signin_page.dart'),
         isNot(contains('extendBodyBehindAppBar')),

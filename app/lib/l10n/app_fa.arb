@@ -7217,7 +7217,7 @@
   "ember2264EvasionStopped": "به دست شما متوقف شد.",
   "ember2264EvasionTrying": "در حال آزمودن {label}…",
   "ember2264EvasionLabNoStart": "اجرای آزمایشگاه شروع نشد.",
-  "ember2264EvasionVerdict": "{label}: {verdict}",
+  "ember2264EvasionVerdict": "{label} — نتیجه: {verdict}",
   "ember2264EvasionConfirmed": "تأیید شد: {label} روی این شبکه ترافیک می‌برد.",
   "ember2264EvasionNoWin": "هیچ راهبرد آزموده‌شده‌ای روی این شبکه ترافیک نبرد.",
   "ember2264EvasionSelected": "کانفیگ انتخابی: {name}",

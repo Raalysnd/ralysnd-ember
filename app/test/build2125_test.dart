@@ -484,7 +484,17 @@ void main() {
 
     test('A25-27: sidecar supervision checks listener readiness', () {
       expect(xc, contains('_sidecarUnreadyTicks'));
-      expect(xc, contains('its listener stopped'));
+      // PIN UPDATED 2264 (M5): two unready ticks still
+      // recover, now via _recoverDeadSidecarSession —
+      // Concord degrades to the plain dial, an AWG
+      // session is never dual-stopped, the session stop
+      // is only the fallback. Same supervision, safer
+      // recovery than the old unconditional stop.
+      expect(xc, contains('if (++_sidecarUnreadyTicks >= 2)'));
+      expect(
+        xc,
+        contains("_recoverDeadSidecarSession('listener stopped answering')"),
+      );
     });
 
     test('A25-31: Test All progress notifies are throttled', () {

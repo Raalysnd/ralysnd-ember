@@ -16519,7 +16519,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String ember2264EvasionVerdict(String label, String verdict) {
-    return '$label: $verdict';
+    return '$label — نتیجه: $verdict';
   }
 
   @override

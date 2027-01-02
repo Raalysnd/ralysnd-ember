@@ -159,10 +159,21 @@ void main() {
       final kt = src(
         'android/app/src/main/kotlin/com/ralysnd/ember/XrayVpnService.kt',
       );
-      expect(kt, contains('movedUp > 0 && movedDown >= 16_384L'));
-      // The probe + failure budget remain for quiet ticks.
-      expect(kt, contains('else if (probeSocks(sessionPort))'));
-      expect(kt, contains('else if (++probeFails >= 3)'));
+      // PIN UPDATED 2264 (M1): ANY downlink movement
+      // proves the core carried return traffic (a wedged
+      // core's retries move uplink alone), so the
+      // greeting never kills a byte-carrying core; the
+      // old both-ways >=16 KiB skip let a quiet-but-live
+      // core accumulate probe failures. Quiet ticks
+      // still probe — now with one longer-timeout retry
+      // — and the failure budget is 6 ticks (~30 s)
+      // instead of 3: slower dead-core detection, never
+      // a kill over proven traffic.
+      expect(kt, contains('if (movedDown > 0) {'));
+      expect(kt, contains('probeFails = 0'));
+      expect(kt, contains('else if (probeSocks(sessionPort) ||'));
+      expect(kt, contains('probeSocks(sessionPort, timeoutMs = 4_000)'));
+      expect(kt, contains('else if (++probeFails >= 6)'));
     });
 
     test('balancer observatory probes at 60 s in both emitters', () {

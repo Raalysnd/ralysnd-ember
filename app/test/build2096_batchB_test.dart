@@ -369,9 +369,21 @@ void main() {
       final shell = File('lib/ui/ember/ember_shell.dart').readAsStringSync();
       expect(shell.contains('_lantern.connecting'), isTrue);
       expect(shell.contains('_openvpn.connecting'), isTrue);
+      // PIN UPDATED 2264 (M12): the hooks read
+      // _xrayHeldOrLive = _xraySessionLive ||
+      // killSwitchHeld — a superset of the old predicate
+      // (connecting window still covered via
+      // xraySessionLive, plus the held TUN).
+      expect(
+        shell,
+        contains(
+          'bool get _xrayHeldOrLive => '
+          '_xraySessionLive || _xray.state.killSwitchHeld;',
+        ),
+      );
       expect(
         shell
-            .split('if (_xraySessionLive)')
+            .split('if (_xrayHeldOrLive)')
             .length -
             1,
         greaterThanOrEqualTo(6),

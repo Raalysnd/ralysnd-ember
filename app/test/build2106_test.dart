@@ -266,7 +266,11 @@ void main() {
         'Future<void> _watchdogTick',
         'Future<void> _escalateShape',
       );
-      final guardAt = tick.indexOf('if (awgSession) return;');
+      // PIN UPDATED 2264 (M6): the guard is now
+      // _isWireGuardSession (watcherStandsDownForWg:
+      // awgSession || plain/exit WG || WG wstunnel) —
+      // a superset that still returns before the probe.
+      final guardAt = tick.indexOf('if (_isWireGuardSession) {');
       final probeAt = tick.indexOf('XrayPlatform.tunnelCheck');
       expect(guardAt, isNonNegative);
       expect(probeAt, isNonNegative);

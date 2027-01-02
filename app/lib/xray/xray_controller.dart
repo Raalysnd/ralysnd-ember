@@ -12399,32 +12399,42 @@ class XrayController extends ChangeNotifier {
     if (_disposed) return;
     final bridgeUpBefore = state.upBytes;
     final bridgeDownBefore = state.downBytes;
-    final sample = await XrayPlatform.state();
-    if (_disposed) return;
-    // Build 2264 (H3): a FAILED state read (the lenient
-    // read folds a channel error into the stopped
-    // shape) proves nothing — over a running session it
-    // must not clear expectation/identity below as if
-    // the session dropped. Keep the last known state;
-    // the next successful read judges. Outside a Lab
-    // run only: the Lab's own judges read their own
-    // samples and keep their fail-closed shape.
-    if (sample.isFailedSample &&
-        state.running &&
-        !_dpiLabRunning &&
-        !_labRealCheckActive) {
-      if (!_stateReadFailureJournaled) {
-        _stateReadFailureJournaled = true;
-        diagnostics.add(
-          'connect',
-          'A session state read failed; keeping the last '
-              'known session state instead of treating it '
-              'as a drop.',
-          ok: false,
-        );
+    // Build 2264 (H3), CI-fix: STRICT read. The lenient
+    // read folds a channel error into the stopped shape,
+    // and judging that shape by its -1 stop sequences
+    // (isFailedSample) also condemned every REAL sample
+    // carrying one corrupt sequence (a corrupt lab
+    // sequence file reports -1 forever): refresh/poll
+    // then never stamped state again — pause invisible,
+    // drops unacted, session-kind flags stale. Strict
+    // separates the two: a thrown read is the failure
+    // (keep the last known state over a running session;
+    // the next successful read judges), a returned map
+    // is native truth and stamps as read. Outside a Lab
+    // run only: the Lab's own judges keep their
+    // fail-closed shape (_labSampleFailed), and a failed
+    // read mid-run still stamps the stopped shape.
+    XrayState sample;
+    try {
+      sample = await XrayPlatform.stateStrict();
+    } catch (_) {
+      if (_disposed) return;
+      if (state.running && !_dpiLabRunning && !_labRealCheckActive) {
+        if (!_stateReadFailureJournaled) {
+          _stateReadFailureJournaled = true;
+          diagnostics.add(
+            'connect',
+            'A session state read failed; keeping the last '
+                'known session state instead of treating it '
+                'as a drop.',
+            ok: false,
+          );
+        }
+        return;
       }
-      return;
+      sample = XrayState.stopped;
     }
+    if (_disposed) return;
     _stateReadFailureJournaled = false;
     state = _stampVerified(sample);
     // 2208r3 (G1): the Xray sample knows no Bridge
@@ -13216,19 +13226,12 @@ class XrayController extends ChangeNotifier {
       }
       return;
     }
-    if (sample.isFailedSample) {
-      if (!_stateReadFailureJournaled) {
-        _stateReadFailureJournaled = true;
-        diagnostics.add(
-          'connect',
-          'A session state sample was unreadable; '
-              'keeping the last known session state '
-              'instead of treating it as a drop.',
-          ok: false,
-        );
-      }
-      return;
-    }
+    // CI-fix (2264 H3): no isFailedSample veto here — the
+    // strict read above already throws on a failed read,
+    // so a returned map is native truth even when one
+    // stop sequence in it is corrupt (-1); vetoing it
+    // bricked every later tick (pause/drop/kind flags
+    // frozen) until the sequence file healed.
     _stateReadFailureJournaled = false;
     // 2208r2 (A1): the Bridge connected inside this
     // tick's sample read — same exemption, judged on
@@ -13237,10 +13240,19 @@ class XrayController extends ChangeNotifier {
     // Build 2264 (H3): drop debounce — one strict
     // not-running sample never drops a session that
     // was running; two consecutive confirm it (see
-    // [sessionDropConfirmed]). The first false sample
-    // is journaled and the last known state stands, so
-    // a transient native false cannot stop sidecars or
-    // arm a reconnect over a live tunnel.
+    // [sessionDropConfirmed]). CI-fix: the second
+    // sample is read in THIS tick (after a short
+    // settle), not the next poll — waiting a whole
+    // poll left the background heartbeat (30 s) blind
+    // for up to ~60 s before a drop could arm its
+    // reconnect, and froze the stamped state and
+    // session-kind flags on the dead session meanwhile
+    // (builds 2081/2257). The strict read already
+    // removes the channel-error false H3 was built
+    // for; the confirming re-read covers a transient
+    // native false. A failed re-read keeps the last
+    // known state and the next tick judges (its false
+    // sample then confirms at once via the counter).
     if (sample.running) {
       _dropFalseSamples = 0;
     } else {
@@ -13253,15 +13265,37 @@ class XrayController extends ChangeNotifier {
         killSwitchHeld: sample.killSwitchHeld,
       );
       if (!confirmed) {
-        _dropFalseSamples++;
-        diagnostics.add(
-          'connect',
-          'One state sample read not-running for a live '
-              'session; waiting for a second sample '
-              'before treating it as a drop.',
-          ok: false,
-        );
-        return;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (_disposed || bridgeSessionActive) return;
+        try {
+          sample = await XrayPlatform.stateStrict();
+        } catch (_) {
+          _dropFalseSamples++;
+          if (!_stateReadFailureJournaled) {
+            _stateReadFailureJournaled = true;
+            diagnostics.add(
+              'connect',
+              'One state sample read not-running for a live '
+                  'session and the confirming read failed; '
+                  'keeping the last known session state.',
+              ok: false,
+            );
+          }
+          return;
+        }
+        if (_disposed || bridgeSessionActive) return;
+        _stateReadFailureJournaled = false;
+        if (!sample.running &&
+            !sample.paused &&
+            !sample.userStopped &&
+            !sample.killSwitchHeld) {
+          diagnostics.add(
+            'connect',
+            'Two consecutive state samples read not-running '
+                'for a live session; treating it as a drop.',
+            ok: false,
+          );
+        }
       }
       _dropFalseSamples = 0;
     }
