@@ -786,3 +786,11 @@ h1,.poster-h1{font-size:var(--h1)}
  * everywhere else in the top band, #win-controls (300) stay on
  * top. Appearance unchanged — only hit-testing is repaired. */
 .app{z-index:auto}
+/* H-LAY1 round 2 (CI 53252577426): z-index alone still lost —
+ * the app-region:drag strip hit-tests above the brand at centre
+ * on every page/size even with .app z-index:auto. Geometry is
+ * the reliable fix: the strip starts right of the brand's max
+ * right edge (pad<=66 + shield 30 + gap 12 + EMBER ~140 +
+ * gap 26 + sub ~130 = ~404px), so it never covers the brand;
+ * the remaining top band (480px..right-190px) still drags. */
+#win-dragstrip{left:480px}

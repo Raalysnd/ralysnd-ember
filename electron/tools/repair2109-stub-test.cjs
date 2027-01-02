@@ -58,6 +58,9 @@ ok(pre.includes('ELECTRON_RUN_AS_NODE') && pre.includes('GetCurrentProcessId'), 
   ok(brandZ > stripZ, 'H-LAY1 brand z' + brandZ + ' above dragstrip z' + stripZ);
   ok(!pre.includes('win-dragstrip'), 'H-LAY1 occlusion gate does not exempt drag strip');
   ok(pre.includes('<hit:'), 'H-LAY1 occlusion report names occluding element');
+  const stripLeft = [...css.matchAll(/#win-dragstrip\{[^}]*left:(\d+)px/g)].map(m => Number(m[1]));
+  ok(stripLeft.length > 0 && stripLeft[stripLeft.length - 1] >= 460,
+    'H-LAY1 dragstrip starts right of brand (geometry, CI 53252577426), saw ' + stripLeft.join(','));
 }
 /* M-ENG1 owned union (behavioural) */
 {
