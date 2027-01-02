@@ -141,7 +141,10 @@ check('harness: Connected resolution removes the pulse, lights the card button, 
 /* ================= 3 — scroll preservation ================= */
 const R3 = {};
 (function harness3() {
-  const chunk = sliceOf(appSrc, 'function captureScrollState', 'function disableWithReason');
+  // BUILD 2109 M-LAY4: capture/restore resolve the scroller via
+  // emberScroller2109 (defined later in app.js) — extract it too.
+  const chunk = sliceOf(appSrc, 'function emberScroller2109', 'let mozillaPingRunId') +
+    sliceOf(appSrc, 'function captureScrollState', 'function disableWithReason');
   check('extracted scroll helpers', chunk.includes('restoreScrollState'));
   let currentScreen = 'settings';
   const oldContent = { scrollTop: 437 };
