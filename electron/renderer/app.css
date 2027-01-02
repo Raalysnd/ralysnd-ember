@@ -775,3 +775,14 @@ h1,.poster-h1{font-size:var(--h1)}
 .poster-bottom-main{min-width:0}
 .setcard .srow .val{max-width:55%;overflow:hidden;text-overflow:ellipsis}
 .kv .v{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* H-LAY1 follow-up (CI 53249321134, every page x size): .brand
+ * z-index:291 never beat the drag strip — .app z-index:1 made a
+ * stacking context confining 291 inside it, while #win-dragstrip
+ * z-index:290 sits at root above the whole app, so the transparent
+ * strip hit-tested over the brand and its Home click (no-drag)
+ * never landed. .app stays position:relative (paints above
+ * .stage::before by DOM order) with z-index:auto, letting .brand
+ * 291 compete at root above the strip; the strip still drags
+ * everywhere else in the top band, #win-controls (300) stay on
+ * top. Appearance unchanged — only hit-testing is repaired. */
+.app{z-index:auto}

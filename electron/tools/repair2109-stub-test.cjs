@@ -43,6 +43,22 @@ for (const s of ['1100, 700', '1280, 688', '1366, 728', '1440, 900', '1920, 1080
 ok(pre.includes('containerOverflow') && pre.includes('elementFromPoint') &&
    pre.includes('primaryOut'), 'H-LAY1 overflow/occlusion checks');
 ok(pre.includes('ELECTRON_RUN_AS_NODE') && pre.includes('GetCurrentProcessId'), 'H-LAY1 koffi specific+load');
+/* H-LAY1 follow-up (CI 53249321134): brand occluded at centre on
+ * every page x size. .brand z291 was confined by .app z-index:1's
+ * stacking context under the root-level drag strip z290. Lock the
+ * whole chain, not just the numbers (the 2104 number-only lock is
+ * what let this ship): last .app z-index wins and must be auto so
+ * 291 competes at root; gate must NOT exempt the drag strip. */
+{
+  const appZ = [...css.matchAll(/\.app\{[^}]*z-index:([^;}]+)/g)].map(m => m[1].trim());
+  ok(appZ.length > 0 && appZ[appZ.length - 1] === 'auto',
+    'H-LAY1 .app z-index auto (no stacking-context confinement), saw ' + appZ.join(','));
+  const brandZ = Number((css.match(/\.brand\{z-index:(\d+)\}/) || [])[1]);
+  const stripZ = Number((css.match(/#win-dragstrip\{[^}]*z-index:(\d+)/) || [])[1]);
+  ok(brandZ > stripZ, 'H-LAY1 brand z' + brandZ + ' above dragstrip z' + stripZ);
+  ok(!pre.includes('win-dragstrip'), 'H-LAY1 occlusion gate does not exempt drag strip');
+  ok(pre.includes('<hit:'), 'H-LAY1 occlusion report names occluding element');
+}
 /* M-ENG1 owned union (behavioural) */
 {
   const { registerOwnedChild, ownedPids } = require('../host/owned-pids');

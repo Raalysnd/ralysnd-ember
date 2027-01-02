@@ -197,7 +197,14 @@ async function main() {
                * overlay scrollable content beneath them. */
               if (hit.closest && hit.closest('.poster-bottombar,#svcbar,.ember-menu,.ember-dialog-wrap,#win-controls,.rail')) return false;
               return true; })
-            .map(el => (el.getAttribute('data-action') || el.id || el.textContent.trim().slice(0, 30))),
+            /* Name the occluding element too (CI 53249321134 cost a
+             * screenshot round-trip because only the control was
+             * named); the occlusion predicate above is unchanged. */
+            .map(el => { const r = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              return (el.getAttribute('data-action') || el.id || el.textContent.trim().slice(0, 30)) +
+                ' <hit:' + (hit ? (hit.id ||
+                  (typeof hit.className === 'string' && hit.className) || hit.tagName) : 'none') + '>'; }),
           hClipped: q('button,[data-action],[role=button],.tgl,.chipbtn')
             .filter(vis).filter(el => { const r = el.getBoundingClientRect();
               return r.left < -2 || r.right > innerWidth + 2; })
